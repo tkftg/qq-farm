@@ -2195,6 +2195,21 @@ async function handleApiCall(msg) {
                 result = await getActivityGroupSnapshot(args[0], args[1]);
                 break;
             }
+            case 'getMapleMarketActivity': {
+                const { getMapleMarketActivity } = require('../services/maple-market-activity');
+                result = await getMapleMarketActivity();
+                break;
+            }
+            case 'queryMapleMarketActivity': {
+                const { queryMapleMarketActivity } = require('../services/maple-market-activity');
+                result = await queryMapleMarketActivity(args[0], args[1]);
+                break;
+            }
+            case 'operateMapleMarket': {
+                const { operateMapleMarket } = require('../services/maple-market-activity');
+                result = await operateMapleMarket(args[0], args[1]);
+                break;
+            }
             // 奶茶热销中（S4，2026110100 族）已于 2026-11-16 退役归档：
             // getMilkTeaActivity / queryMilkTeaActivity / operateMilkTea 三个 Worker
             // case 与 provider 转发一并移除，服务/路由/proto/前端面板移至

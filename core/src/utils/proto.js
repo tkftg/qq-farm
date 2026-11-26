@@ -50,6 +50,7 @@ async function performLoad() {
         getResourcePath('proto', 'interactpb.proto'),
         getResourcePath('proto', 'dogpb.proto'),
         getResourcePath('proto', 'activitypb.proto'),
+        getResourcePath('proto', 'maple-market.proto'),
         getResourcePath('proto', 'pet-diary.proto'),
         getResourcePath('proto', 'mysteryshoppb.proto'),
         getResourcePath('proto', 'acepb.proto'),
@@ -207,6 +208,9 @@ async function performLoad() {
     resolved.ActivityListReply = newRoot.lookupType('gamepb.activitypb.ListReply');
     resolved.ActivityStarRecordInfo = newRoot.lookupType('gamepb.activitypb.StarRecordInfo');
     resolved.ActivityStarRecordClaimResult = newRoot.lookupType('gamepb.activitypb.StarRecordClaimResult');
+    resolved.MapleMarketGetGroupReply = newRoot.lookupType('gamepb.maplemarketpb.MapleMarketGetGroupReply');
+    resolved.MapleMarketOperateRequest = newRoot.lookupType('gamepb.maplemarketpb.MapleMarketOperateRequest');
+    resolved.MapleMarketOperateReply = newRoot.lookupType('gamepb.maplemarketpb.MapleMarketOperateReply');
     // 奶茶热销中（S4，2026110100 族）已于 2026-11-16 退役归档（core/archive/milk-tea/）：
     // milktea.proto 与 MilkTeaGetGroupReply/MilkTeaOperateRequest/MilkTeaOperateReply
     // 三个解析类型一并移出，旧链路不可达。

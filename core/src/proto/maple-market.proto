@@ -1,0 +1,196 @@
+syntax = "proto3";
+
+package gamepb.maplemarketpb;
+
+import "corepb.proto";
+
+// 以薯换福（2026111707 族）协议定义，对照 QQ 小游戏客户端展开源码（1112386029_3_9ce565142522183a3c24f5ae0a6b35b5/game.js）提取。
+
+message MapleMarketActivityHead {
+    int64 activity_id = 1;
+    int64 parent_id = 2;
+    int32 type = 3;
+    string title = 4;
+    string payload = 5;
+    int64 begin_time = 6;
+    int64 end_time = 7;
+    int32 sort = 8;
+    bool visible = 20;
+    int32 status = 21;
+    bool enabled = 22;
+    int64 settle_start_time = 24;
+}
+
+message MapleMarketDailyState {
+    bool seed_claimed = 1;
+    bool shared_today = 2;
+}
+
+message MapleMarketShareBoost {
+    int64 bonus_price = 1;
+    int64 arg2 = 2;
+    int64 arg3 = 3;
+    bool boosted = 4;
+    int64 arg5 = 5;
+}
+
+message MapleMarketRedDot {
+    bool f1 = 1;
+    bool f2 = 2;
+    bool f3 = 3;
+    bool f4 = 4;
+    bool f5 = 5;
+    bool has_pending_reward = 6;
+}
+
+// ActivityNode 字段 130
+message MapleMarketBody {
+    MapleMarketDailyState daily_state = 1;
+    MapleMarketShareBoost share_boost = 2;
+    int64 coin_balance = 3;
+    MapleMarketRedDot red_dot = 4;
+    int64 base_price = 5;
+    int64 bonus_price = 6;
+    int64 daily_quota_or_extra = 7;
+    int64 yesterday_settled_coin = 8;
+    int64 yesterday_extra_1 = 9;
+    int64 yesterday_extra_2 = 10;
+    int64 pending_commission_coin = 11;
+    int64 pending_commission_gold = 12;
+    int64 pending_reward_count = 13;
+}
+
+message MapleMarketActivityData {
+    MapleMarketActivityHead head = 1;
+    MapleMarketBody maple_market = 130;
+}
+
+message MapleMarketActivityGroup {
+    MapleMarketActivityHead head = 1;
+    repeated MapleMarketActivityData children = 2;
+}
+
+message MapleMarketGetGroupReply {
+    MapleMarketActivityGroup group = 1;
+}
+
+message MapleMarketEmptyReq {}
+
+message MapleMarketGetStallReq {
+    int64 target_gid = 1;
+}
+
+message MapleMarketSellReq {
+    int64 target_gid = 1;
+    int64 sell_count = 2;
+}
+
+message MapleMarketExchangeReq {
+    int64 goods_id = 1;
+    int64 exchange_count = 2;
+}
+
+message MapleMarketOperateRequest {
+    int64 id = 1;
+    int64 cmd = 2;
+    MapleMarketEmptyReq claim_seed = 191;
+    MapleMarketGetStallReq get_stall = 192;
+    MapleMarketSellReq sell = 193;
+    MapleMarketEmptyReq get_records = 195;
+    MapleMarketExchangeReq exchange = 196;
+    MapleMarketEmptyReq get_shop = 197;
+    MapleMarketEmptyReq claim_reward = 199;
+}
+
+message MapleMarketOwner {
+    int64 gid = 1;
+    string name = 2;
+    string avatar = 3;
+    int64 level = 4;
+    int32 extra = 5;
+}
+
+message MapleMarketStallInfo {
+    int64 base_price = 1;
+    int64 bonus_price = 2;
+    int64 remain_quota = 3;
+    MapleMarketOwner owner = 4;
+}
+
+message MapleMarketClaimSeedRsp {
+    corepb.Item reward = 1;
+}
+
+message MapleMarketGetStallRsp {
+    MapleMarketStallInfo stall = 1;
+    bool is_self = 2;
+}
+
+message MapleMarketSellRsp {
+    int64 sold_count = 1;
+    int64 unit_price = 2;
+    int64 earned_coin = 3;
+    int64 remain_quota = 4;
+    int64 coin_balance = 5;
+    int64 owner_commission = 6;
+}
+
+message MapleMarketRecord {
+    int64 seller_gid = 1;
+    int64 sell_time = 2;
+    int64 sell_count = 3;
+    int64 earned_coin = 4;
+    int64 commission_coin = 5;
+    string seller_name = 6;
+    string seller_avatar = 7;
+    int64 unit_price = 8;
+    int64 arg9 = 9;
+    int64 arg10 = 10;
+}
+
+message MapleMarketRecordsRsp {
+    repeated MapleMarketRecord records = 1;
+}
+
+message MapleMarketExchangeRsp {
+    int64 cost_coin = 1;
+    repeated corepb.Item rewards = 2;
+    int64 coin_balance = 3;
+    int64 daily_bought = 4;
+    int64 total_bought = 5;
+}
+
+message MapleMarketShopGoods {
+    int64 goods_id = 1;
+    int64 price = 2;
+    int32 restriction_type = 3;
+    int64 restriction_times = 4;
+    int64 daily_bought = 5;
+    int64 total_bought = 6;
+    bool can_exchange = 7;
+}
+
+message MapleMarketShopRsp {
+    repeated MapleMarketShopGoods goods = 1;
+    int64 coin_balance = 2;
+}
+
+message MapleMarketClaimRewardRsp {
+    int64 claimed_coin = 1;
+    int64 claimed_gold = 2;
+    int64 extra = 3;
+    int64 coin_balance = 4;
+}
+
+message MapleMarketOperateReply {
+    int64 id = 1;
+    int32 cmd = 2;
+    MapleMarketActivityData group = 3;
+    MapleMarketClaimSeedRsp claim_seed = 191;
+    MapleMarketGetStallRsp get_stall = 192;
+    MapleMarketSellRsp sell = 193;
+    MapleMarketRecordsRsp get_records = 195;
+    MapleMarketExchangeRsp exchange = 196;
+    MapleMarketShopRsp get_shop = 197;
+    MapleMarketClaimRewardRsp claim_reward = 199;
+}

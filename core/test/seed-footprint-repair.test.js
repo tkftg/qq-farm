@@ -64,7 +64,7 @@ test('new mappings do not allow selling milk-tea recipe ingredients with conditi
 test('unrelated entries and rare/golden meanings are preserved; reviewed defaults are explicit', () => {
   const plants = JSON.parse(fs.readFileSync(path.join(base, 'EventPlants.json'))); const items = JSON.parse(fs.readFileSync(path.join(base, 'EventItems.json')));
   const hash = x => crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
-  const selectedPlants = new Set([...cases.map(x => x[1]), 1020165]); const selectedFruits = new Set(cases.map(x => x[2]));
+  const selectedPlants = new Set([...cases.map(x => x[1]), 1020165, 1020307, 1120307]); const selectedFruits = new Set(cases.map(x => x[2]));
   assert.equal(hash(plants.filter(x => !selectedPlants.has(x.id))), '74e6c25a895ffe9d969e1bdf17486181a82c1e9fbca3da295a36bc877d652a9d');
   // Preserve the original reviewed rows/hash while permitting the separately
   // verified reward additions, this one resolved image-provenance annotation,
@@ -74,8 +74,10 @@ test('unrelated entries and rare/golden meanings are preserved; reviewed default
     210031, 210032, 210033, 210034, 210035, 210036, 210037]);
   // 2026-11-03: 1041435 黄金·森野柿子，Plant 1021435 (EventPlants) + 果实 41435 已有官方行。
   const goldenFruitAdditions = new Set([1040165, 1040526, 1040527, 1049005, 1040021, 1040528, 1041435]);
+  // 2026-11-25: 「以薯换福」MapleMarket 植物(1020307/1120307)与道具(1032/1033/20307/40307/1040307/101627/204013)已按本地客户端配置核验新增。
+  const mapleMarketAdditions = new Set([1032, 1033, 20307, 40307, 1040307, 101627, 204013]);
   const originalItems = items.filter(x => !selectedFruits.has(x.id) && !rewardAdditions.has(x.id)
-    && !goldenFruitAdditions.has(x.id))
+    && !goldenFruitAdditions.has(x.id) && !mapleMarketAdditions.has(x.id))
     .map(x => x.id !== 210048 ? x : { ...x, evidence: x.evidence.replace(
       '专属图按固定客户端提取快照核验，精确来源见seed_images_named/event-seed-sources.json',
       '专属图标暂缺官方资源证据，保留通用回退，不以其他道具图顶替',

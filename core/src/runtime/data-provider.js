@@ -204,6 +204,9 @@ function createDataProvider(deps) {
         getActivityDiscoveryList: (ref) => callWorkerApi(resolveAccountId(ref), 'getActivityDiscoveryList'),
         getOfficialAnnouncements: (ref) => callWorkerApi(resolveAccountId(ref), 'getOfficialAnnouncements'),
         getActivityGroupSnapshot: (ref, activityId, uid = '') => callWorkerApi(resolveAccountId(ref), 'getActivityGroupSnapshot', activityId, uid),
+        getMapleMarketActivity: (ref) => callWorkerApi(resolveAccountId(ref), 'getMapleMarketActivity'),
+        queryMapleMarketActivity: (ref, kind, params) => callWorkerApi(resolveAccountId(ref), 'queryMapleMarketActivity', kind, params),
+        operateMapleMarket: (ref, action, input) => callWorkerApi(resolveAccountId(ref), 'operateMapleMarket', action, input),
         // 奶茶热销中（S4）已于 2026-11-16 退役归档（core/archive/milk-tea/）：
         // getMilkTeaActivity/queryMilkTeaActivity/operateMilkTea 转发与对应
         // Worker case 一并移除，旧链路不可达。

@@ -1,34 +1,81 @@
 <script setup lang="ts">
-import { storeToRefs } from 'pinia'
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-// 活动页当前无进行中的活动。退役记录（仅留定位，实现均已移除或归档）：
+// 历史退役记录（仅留定位，旧实现均已移除或归档）：
 //   - 2026-10-09 星砂 / 七夕类旧活动页面停用（历史协议解析仍在 activity 服务里）
 //   - 2026-10-15 S3 萌宠 / 秋祈良愿 / 快乐不独享 随 S4 轮换下架
-//   - 2026-11-16 奶茶热销中（S4）结算期结束后退役
-// 奶茶面板已归档到 core/archive/milk-tea/。本页只保留 admin 的活动分析入口 ——
-// AdminActivityUpdatePanel 是在线发现未适配活动的唯一工具，将来新活动上线靠它。
+//   - 2026-11-16 奶茶热销中（S4）结算期结束后退役（core/archive/milk-tea/）
+import type { MapleMarketQueryKind } from '@/stores/activity'
+import { storeToRefs } from 'pinia'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import MapleMarketActivityPanel from '@/components/activity/MapleMarketActivityPanel.vue'
 import AdminActivityUpdatePanel from '@/components/admin/AdminActivityUpdatePanel.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountStore } from '@/stores/account'
+import { useActivityStore } from '@/stores/activity'
 import { useUserStore } from '@/stores/user'
 
 const accountStore = useAccountStore()
+const activityStore = useActivityStore()
 const userStore = useUserStore()
 const { currentAccountId, currentAccount } = storeToRefs(accountStore)
+const {
+  mapleMarketActivity,
+  mapleMarketLoading,
+  mapleMarketError,
+  mapleMarketRetired,
+  mapleMarketOperating,
+  mapleMarketQueries,
+} = storeToRefs(activityStore)
 
 const showActivityAnalysis = ref(false)
+const actionFeedback = ref<{ ok: boolean, message: string } | null>(null)
 
-// 非管理员不应保留弹窗状态（切换账号后权限可能变化）
 watch(userStore, () => {
   if (!userStore.isAdmin)
     showActivityAnalysis.value = false
 }, { immediate: true })
 
+watch(currentAccountId, (id) => {
+  actionFeedback.value = null
+  activityStore.clearActivityData()
+  if (id)
+    void activityStore.fetchMapleMarketActivity(id)
+}, { immediate: true })
+
 onBeforeUnmount(() => {
   showActivityAnalysis.value = false
+  activityStore.cancelActivityReads()
 })
 
-onMounted(() => {})
+onMounted(() => {
+  if (currentAccountId.value && !mapleMarketActivity.value && !mapleMarketLoading.value)
+    void activityStore.fetchMapleMarketActivity(currentAccountId.value)
+})
+
+function refreshActivity() {
+  if (!currentAccountId.value)
+    return
+  actionFeedback.value = null
+  void activityStore.fetchMapleMarketActivity(currentAccountId.value, { force: true })
+}
+
+function handleQuery(kind: MapleMarketQueryKind, params: Record<string, unknown>) {
+  if (!currentAccountId.value)
+    return
+  void activityStore.queryMapleMarket(currentAccountId.value, kind, params)
+}
+
+async function handleOperate(action: string, input: Record<string, unknown>) {
+  if (!currentAccountId.value)
+    return
+  actionFeedback.value = null
+  const result = await activityStore.operateMapleMarket(currentAccountId.value, action, input)
+  if ((result as any)?.cancelled)
+    return
+  actionFeedback.value = {
+    ok: result?.ok === true,
+    message: String((result as any)?.message || (result as any)?.error || (result?.ok ? '操作成功' : '操作失败')),
+  }
+}
 </script>
 
 <template>
@@ -45,11 +92,20 @@ onMounted(() => {})
               活动中心
             </h1>
             <div class="mt-1 text-xs text-sky-100/75">
-              当前账号 {{ currentAccount?.name || '未选择' }} · 查看进行中的活动与奖励
+              当前账号 {{ currentAccount?.name || '未选择' }} · 查看与操作进行中的限时活动
             </div>
           </div>
         </div>
         <div class="min-w-0 flex flex-wrap items-center gap-2">
+          <BaseButton
+            v-if="currentAccountId"
+            variant="secondary"
+            :loading="mapleMarketLoading"
+            @click="refreshActivity"
+          >
+            <span class="i-carbon-renew mr-1.5" />
+            刷新活动
+          </BaseButton>
           <BaseButton v-if="userStore.isAdmin" variant="secondary" @click="showActivityAnalysis = true">
             <span class="i-carbon-analytics mr-1.5" />
             活动分析
@@ -58,15 +114,47 @@ onMounted(() => {})
       </div>
     </header>
 
+    <div
+      v-if="actionFeedback"
+      class="flex items-center justify-between gap-2 rounded-lg px-4 py-2.5 text-sm"
+      :class="actionFeedback.ok
+        ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-200'
+        : 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300'"
+    >
+      <span>{{ actionFeedback.message }}</span>
+      <button class="text-xs underline" @click="actionFeedback = null">
+        关闭
+      </button>
+    </div>
+
     <div v-if="!currentAccountId" class="rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
       请先选择账号，再查看活动数据。
     </div>
     <template v-else>
-      <p class="rounded-lg bg-white p-8 text-center text-sm text-gray-500 dark:bg-gray-800">
+      <div v-if="mapleMarketLoading && !mapleMarketActivity" class="rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+        正在读取「以薯换福」活动数据...
+      </div>
+      <div v-else-if="mapleMarketRetired" class="rounded-lg bg-white p-8 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+        {{ mapleMarketRetired.message }}
+      </div>
+      <div v-else-if="mapleMarketError && !mapleMarketActivity" class="rounded-lg bg-white p-8 text-center text-sm text-red-600 shadow dark:bg-gray-800 dark:text-red-400">
+        <p>{{ mapleMarketError }}</p>
+        <BaseButton class="mt-3" variant="secondary" size="sm" @click="refreshActivity">
+          重试读取
+        </BaseButton>
+      </div>
+      <MapleMarketActivityPanel
+        v-else-if="mapleMarketActivity"
+        :activity="mapleMarketActivity"
+        :loading="mapleMarketLoading"
+        :operating="mapleMarketOperating"
+        :queries="mapleMarketQueries"
+        @refresh="refreshActivity"
+        @query="handleQuery"
+        @operate="handleOperate"
+      />
+      <p v-else class="rounded-lg bg-white p-8 text-center text-sm text-gray-500 dark:bg-gray-800">
         暂无进行中的活动。
-      </p>
-      <p class="px-2 text-xs text-gray-400 dark:text-gray-500">
-        奶茶热销中（2026-11-15 结算期结束）已归档；新活动由管理员用「活动分析」在线发现。
       </p>
     </template>
 

@@ -1,6 +1,8 @@
-// 活动 store 已随奶茶热销中退役归档（2026-11-16）→ core/archive/milk-tea/。
-// 本文件只保留历史活动（天气/公益/河露/星愿/青玫/秋祈/萌宠）的类型导出，
-// 供现存历史组件编译；无运行态逻辑，也不应再新增活动到此处。
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+import api from '@/api'
+
+// 本文件在保留历史活动类型导出的同时，维护当前活动「以薯换福（MapleMarket）」状态管理。
 
 export interface ActivityExchangeShopItem {
   id: number
@@ -609,3 +611,302 @@ export interface ClaimAllItemResult {
   status: 'success' | 'failed' | 'skipped'
   detail: string
 }
+
+export interface MapleMarketPriceTier {
+  tierId: number
+  tierName: string
+  priceMin?: number
+  priceMax?: number
+}
+
+export interface MapleMarketGoodsItem {
+  goodsId: number
+  name: string
+  itemId: number
+  itemName: string
+  itemCount: number
+  image: string
+  price: number
+  currencyId: number
+  currencyName: string
+  restrictionType: number
+  restrictionTimes: number
+  dailyBought: number
+  totalBought: number
+  usedCount: number
+  remainingLimit: number | null
+  affordableCount: number
+  maxExchangeCount: number
+  canExchange: boolean
+  blockReason: string
+}
+
+export interface MapleMarketStallInfo {
+  isSelf: boolean
+  basePrice: number
+  bonusPrice: number
+  finalPrice: number
+  basePriceTier: MapleMarketPriceTier
+  finalPriceTier: MapleMarketPriceTier
+  remainQuota: number
+  owner: {
+    gid: string
+    name: string
+    avatar: string
+    level: number
+  } | null
+}
+
+export interface MapleMarketRecordItem {
+  sellerGid: string
+  sellerName: string
+  sellerAvatar: string
+  sellTime: number
+  sellCount: number
+  unitPrice: number
+  earnedCoin: number
+  commissionCoin: number
+}
+
+export interface MapleMarketActivityData {
+  activityId: number
+  mainActivityId: number
+  subActivityId: number
+  title: string
+  timing: { startTime: number, endTime: number, phase: string }
+  selfGid: string
+  market: {
+    dailyState: { seedClaimed: boolean, sharedToday: boolean }
+    shareBoost: { bonusPrice: number, boosted: boolean }
+    coinBalance: number
+    hasPendingRedDot: boolean
+    basePrice: number
+    bonusPrice: number
+    finalPrice: number
+    basePriceTier: MapleMarketPriceTier
+    finalPriceTier: MapleMarketPriceTier
+    dailyQuotaOrExtra: number
+    yesterdaySettledCoin: number
+    pendingCommissionCoin: number
+    pendingCommissionGold: number
+    pendingRewardCount: number
+    hasPendingReward: boolean
+  } | null
+  selfStall: MapleMarketStallInfo | null
+  inventory: {
+    available: boolean
+    seedItemId: number
+    seedName: string
+    seedImage: string
+    seedCount: number
+    cropItemId: number
+    cropName: string
+    cropImage: string
+    sweetPotatoCount: number
+    coinItemId: number
+    coinName: string
+    coinBalance: number
+  }
+  exchangeShop: {
+    synced: boolean
+    coinBalance: number
+    items: MapleMarketGoodsItem[]
+  }
+  priceTiers: MapleMarketPriceTier[]
+  finalPriceTiers: MapleMarketPriceTier[]
+  rulesTitle: string
+  rules: string[]
+  config: {
+    baseSeedCount: number
+    shareRewardCount: number
+    ownerCommissionRateBp: number
+  }
+}
+
+export type MapleMarketQueryKind = 'stall' | 'shop' | 'records'
+
+export interface MapleMarketQueryState {
+  data: any
+  loading: boolean
+  error: string
+}
+
+export const useActivityStore = defineStore('activity', () => {
+  const mapleMarketActivity = ref<MapleMarketActivityData | null>(null)
+  const mapleMarketLoading = ref(false)
+  const mapleMarketError = ref('')
+  const mapleMarketRetired = ref<{ reason: 'unavailable' | 'expired', message: string } | null>(null)
+  const mapleMarketOperating = ref('')
+  const mapleMarketQueries = ref<Record<MapleMarketQueryKind, MapleMarketQueryState>>({
+    stall: { data: null, loading: false, error: '' },
+    shop: { data: null, loading: false, error: '' },
+    records: { data: null, loading: false, error: '' },
+  })
+
+  let activityLifecycleSeq = 0
+  let fetchSeq = 0
+  let operateSeq = 0
+  const querySeq: Record<MapleMarketQueryKind, number> = { stall: 0, shop: 0, records: 0 }
+  let activeAccountId = ''
+
+  function cancelActivityReads() {
+    ++activityLifecycleSeq
+    ++fetchSeq
+    ++querySeq.stall
+    ++querySeq.shop
+    ++querySeq.records
+    mapleMarketLoading.value = false
+  }
+
+  function clearActivityData() {
+    cancelActivityReads()
+    activeAccountId = ''
+    mapleMarketActivity.value = null
+    mapleMarketError.value = ''
+    mapleMarketRetired.value = null
+    mapleMarketOperating.value = ''
+    mapleMarketQueries.value = {
+      stall: { data: null, loading: false, error: '' },
+      shop: { data: null, loading: false, error: '' },
+      records: { data: null, loading: false, error: '' },
+    }
+  }
+
+  async function fetchMapleMarketActivity(accountId: string, options: { force?: boolean } = {}) {
+    if (!accountId)
+      return { ok: false, error: '未选择账号' }
+    if (options.force && mapleMarketRetired.value)
+      mapleMarketRetired.value = null
+    activeAccountId = String(accountId)
+    const reqId = ++fetchSeq
+    const lifecycle = activityLifecycleSeq
+    mapleMarketLoading.value = true
+    mapleMarketError.value = ''
+    try {
+      const { data } = await api.get('/api/activity/maple-market', {
+        headers: { 'x-account-id': accountId },
+      })
+      if (reqId !== fetchSeq || lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      if (data?.unavailable) {
+        mapleMarketActivity.value = null
+        mapleMarketRetired.value = {
+          reason: data.expired ? 'expired' : 'unavailable',
+          message: String(data.error || '以薯换福暂不可用'),
+        }
+        return { ok: false, unavailable: true, error: mapleMarketRetired.value.message }
+      }
+      if (data?.ok && data.activity) {
+        mapleMarketActivity.value = data.activity
+        mapleMarketRetired.value = null
+        if (data.activity.selfStall) {
+          mapleMarketQueries.value.stall = { data: data.activity.selfStall, loading: false, error: '' }
+        }
+        if (data.activity.exchangeShop) {
+          mapleMarketQueries.value.shop = { data: data.activity.exchangeShop, loading: false, error: '' }
+        }
+        return { ok: true, activity: data.activity }
+      }
+      mapleMarketError.value = String(data?.error || '读取以薯换福活动失败')
+      return { ok: false, error: mapleMarketError.value }
+    }
+    catch (err: any) {
+      if (reqId !== fetchSeq || lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      mapleMarketError.value = String(err?.response?.data?.error || err?.message || '读取以薯换福活动失败')
+      return { ok: false, error: mapleMarketError.value }
+    }
+    finally {
+      if (reqId === fetchSeq)
+        mapleMarketLoading.value = false
+    }
+  }
+
+  async function queryMapleMarket(accountId: string, kind: MapleMarketQueryKind, params: Record<string, unknown> = {}) {
+    if (!accountId)
+      return { ok: false, error: '未选择账号' }
+    const reqId = ++querySeq[kind]
+    const lifecycle = activityLifecycleSeq
+    mapleMarketQueries.value[kind] = { ...mapleMarketQueries.value[kind], loading: true, error: '' }
+    try {
+      const { data } = await api.post('/api/activity/maple-market/query', { kind, params }, {
+        headers: { 'x-account-id': accountId },
+      })
+      if (reqId !== querySeq[kind] || lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      if (data?.ok) {
+        mapleMarketQueries.value[kind] = { data: data.data ?? null, loading: false, error: '' }
+        if (kind === 'shop' && mapleMarketActivity.value && data.data) {
+          mapleMarketActivity.value = {
+            ...mapleMarketActivity.value,
+            exchangeShop: data.data,
+            inventory: {
+              ...mapleMarketActivity.value.inventory,
+              coinBalance: Number(data.data.coinBalance ?? mapleMarketActivity.value.inventory.coinBalance),
+            },
+          }
+        }
+        return { ok: true, data: data.data }
+      }
+      const error = String(data?.error || '查询失败')
+      mapleMarketQueries.value[kind] = { ...mapleMarketQueries.value[kind], loading: false, error }
+      return { ok: false, error }
+    }
+    catch (err: any) {
+      if (reqId !== querySeq[kind] || lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      const error = String(err?.response?.data?.error || err?.message || '查询失败')
+      mapleMarketQueries.value[kind] = { ...mapleMarketQueries.value[kind], loading: false, error }
+      return { ok: false, error, code: err?.response?.data?.code }
+    }
+  }
+
+  async function operateMapleMarket(accountId: string, action: string, input: Record<string, unknown> = {}) {
+    if (!accountId)
+      return { ok: false, error: '未选择账号' }
+    if (mapleMarketOperating.value)
+      return { ok: false, error: '已有操作正在执行中，请稍候' }
+    const opId = ++operateSeq
+    const lifecycle = activityLifecycleSeq
+    mapleMarketOperating.value = action
+    try {
+      const { data } = await api.post('/api/activity/maple-market/operate', { action, input }, {
+        headers: { 'x-account-id': accountId },
+      })
+      if (lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      if (data?.ok) {
+        await fetchMapleMarketActivity(accountId, { force: true })
+        return data
+      }
+      return { ok: false, error: String(data?.error || '操作失败'), ...(data || {}) }
+    }
+    catch (err: any) {
+      if (lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      return {
+        ok: false,
+        error: String(err?.response?.data?.error || err?.message || '操作失败'),
+        code: err?.response?.data?.code,
+      }
+    }
+    finally {
+      if (opId === operateSeq)
+        mapleMarketOperating.value = ''
+    }
+  }
+
+  return {
+    mapleMarketActivity,
+    mapleMarketLoading,
+    mapleMarketError,
+    mapleMarketRetired,
+    mapleMarketOperating,
+    mapleMarketQueries,
+    fetchMapleMarketActivity,
+    queryMapleMarket,
+    operateMapleMarket,
+    clearActivityData,
+    cancelActivityReads,
+  }
+})
