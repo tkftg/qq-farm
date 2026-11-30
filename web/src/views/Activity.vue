@@ -11,12 +11,15 @@ import AdminActivityUpdatePanel from '@/components/admin/AdminActivityUpdatePane
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountStore } from '@/stores/account'
 import { useActivityStore } from '@/stores/activity'
+import { useSettingStore } from '@/stores/setting'
 import { useUserStore } from '@/stores/user'
 
 const accountStore = useAccountStore()
 const activityStore = useActivityStore()
+const settingStore = useSettingStore()
 const userStore = useUserStore()
 const { currentAccountId, currentAccount } = storeToRefs(accountStore)
+const { settings } = storeToRefs(settingStore)
 const {
   mapleMarketActivity,
   mapleMarketLoading,
@@ -28,6 +31,16 @@ const {
 
 const showActivityAnalysis = ref(false)
 const actionFeedback = ref<{ ok: boolean, message: string } | null>(null)
+const mapleAutoSaving = ref(false)
+let autoRefreshTimer: ReturnType<typeof setTimeout> | null = null
+let isUnmounted = false
+
+function clearAutoRefreshTimer() {
+  if (autoRefreshTimer) {
+    clearTimeout(autoRefreshTimer)
+    autoRefreshTimer = null
+  }
+}
 
 watch(userStore, () => {
   if (!userStore.isAdmin)
@@ -35,20 +48,27 @@ watch(userStore, () => {
 }, { immediate: true })
 
 watch(currentAccountId, (id) => {
+  clearAutoRefreshTimer()
   actionFeedback.value = null
   activityStore.clearActivityData()
-  if (id)
+  if (id) {
     void activityStore.fetchMapleMarketActivity(id)
+    void settingStore.fetchSettings(id)
+  }
 }, { immediate: true })
 
 onBeforeUnmount(() => {
+  isUnmounted = true
+  clearAutoRefreshTimer()
   showActivityAnalysis.value = false
   activityStore.cancelActivityReads()
 })
 
 onMounted(() => {
-  if (currentAccountId.value && !mapleMarketActivity.value && !mapleMarketLoading.value)
+  if (currentAccountId.value && !mapleMarketActivity.value && !mapleMarketLoading.value) {
     void activityStore.fetchMapleMarketActivity(currentAccountId.value)
+    void settingStore.fetchSettings(currentAccountId.value)
+  }
 })
 
 function refreshActivity() {
@@ -74,6 +94,45 @@ async function handleOperate(action: string, input: Record<string, unknown>) {
   actionFeedback.value = {
     ok: result?.ok === true,
     message: String((result as any)?.message || (result as any)?.error || (result?.ok ? '操作成功' : '操作失败')),
+  }
+}
+
+async function handleToggleMapleAuto(
+  key: 'maple_market_auto_claim_seed' | 'maple_market_auto_share_boost',
+  value: boolean,
+) {
+  const accountId = currentAccountId.value
+  if (!accountId || mapleAutoSaving.value)
+    return
+  mapleAutoSaving.value = true
+  actionFeedback.value = null
+  try {
+    const res = await settingStore.updateAutomation(accountId, { [key]: value })
+    if (!res.ok) {
+      actionFeedback.value = {
+        ok: false,
+        message: String(res.error || '保存每日自动开关失败'),
+      }
+      return
+    }
+    const label = key === 'maple_market_auto_claim_seed' ? '每日自动领取红薯种子' : '每日自动分享暴击价格'
+    actionFeedback.value = {
+      ok: true,
+      message: value
+        ? `已开启「${label}」，若今日尚未完成将在数秒内自动处理`
+        : `已关闭「${label}」`,
+    }
+    if (value) {
+      clearAutoRefreshTimer()
+      autoRefreshTimer = setTimeout(() => {
+        autoRefreshTimer = null
+        if (!isUnmounted && currentAccountId.value === accountId)
+          void activityStore.fetchMapleMarketActivity(accountId, { force: true })
+      }, 2500)
+    }
+  }
+  finally {
+    mapleAutoSaving.value = false
   }
 }
 </script>
@@ -149,9 +208,13 @@ async function handleOperate(action: string, input: Record<string, unknown>) {
         :loading="mapleMarketLoading"
         :operating="mapleMarketOperating"
         :queries="mapleMarketQueries"
+        :auto-claim-seed="settings.automation.maple_market_auto_claim_seed === true"
+        :auto-share-boost="settings.automation.maple_market_auto_share_boost === true"
+        :auto-saving="mapleAutoSaving"
         @refresh="refreshActivity"
         @query="handleQuery"
         @operate="handleOperate"
+        @toggle-auto="handleToggleMapleAuto"
       />
       <p v-else class="rounded-lg bg-white p-8 text-center text-sm text-gray-500 dark:bg-gray-800">
         暂无进行中的活动。

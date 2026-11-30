@@ -13,6 +13,7 @@
  *   95 = 查询交易/分红记录（get_records，field 195）
  *   96 = 兑换商店购买（exchange，field 196）
  *   97 = 查询兑换商店状态（get_shop，field 197）
+ *   98 = 分享暴击价格（share_boost，field 198）
  *   99 = 领取待领分红/结算奖励（仅传 { id, cmd: 99 }，不附带请求体，回包 field 199）
  */
 
@@ -37,6 +38,7 @@ const OPERATIONS = {
   queryRecords: [MAPLE_MARKET_MAIN_ACTIVITY_ID, 95, 'get_records'],
   exchange: [MAPLE_MARKET_MAIN_ACTIVITY_ID, 96, 'exchange'],
   queryShop: [MAPLE_MARKET_MAIN_ACTIVITY_ID, 97, 'get_shop'],
+  shareBoost: [MAPLE_MARKET_MAIN_ACTIVITY_ID, 98, 'share_boost'],
   // 官方客户端发 cmd=99 时不设置 field 199 子消息，回包位于 OperateReply field 199 (claim_reward)
   claimReward: [MAPLE_MARKET_MAIN_ACTIVITY_ID, 99, 'claim_reward', { emptyBody: true }],
 };
@@ -55,6 +57,7 @@ const QUERY_PARAM_KEYS = {
 
 const MANUAL_ACTIONS = new Set([
   'claimSeed',
+  'shareBoost',
   'sell',
   'exchange',
   'claimReward',
@@ -344,6 +347,7 @@ function assertTimingOpen(timing) {
 
 function defaultDeps() {
   const warehouse = require('./warehouse');
+  const store = require('../models/store');
   return {
     sendMsgAsync,
     getWs,
@@ -351,6 +355,7 @@ function defaultDeps() {
     isConnected,
     getBag: warehouse.getBag,
     getBagItems: warehouse.getBagItems,
+    getAutomation: () => store.getAutomation(),
     now: Date.now,
   };
 }
@@ -797,6 +802,48 @@ async function operateMapleMarket(action, input = {}, customDeps = {}) {
       };
     }
 
+    if (action === 'shareBoost') {
+      if (market?.dailyState?.sharedToday === true || market?.shareBoost?.boosted === true) {
+        fail('SEASON_WISH_MAPLE_MARKET_ALREADY_SHARED', '今日已完成分享暴击价格，无需重复分享');
+      }
+      const reply = await sendMapleMarketOperate(OPERATIONS.shareBoost, {}, deps);
+      const boostRsp = reply.share_boost;
+      if (!boostRsp) {
+        return { action, ok: false, outcome: 'unknown', command: 98, error: '分享暴击回复缺少明细数据，请刷新确认' };
+      }
+      const bonusPrice = num64(boostRsp.bonus_price);
+      const finalPrice = num64(boostRsp.final_price);
+      const isCrit = boostRsp.is_crit === true;
+      const rw = boostRsp.reward;
+      const rwCount = rw ? num64(rw.count) : 0;
+      const rewards = rw && rwCount > 0
+        ? [{
+            itemId: num64(rw.id) || SEED_ITEM_ID,
+            itemName: getItemById(num64(rw.id) || SEED_ITEM_ID)?.name || '红薯种子',
+            count: rwCount,
+          }]
+        : [];
+      const rewardSuffix = rewards.length > 0
+        ? `，额外获得 ${rewards[0].itemName} × ${rewards[0].count}`
+        : '';
+      const message = bonusPrice > 0
+        ? `分享暴击成功：收购价 +${bonusPrice}（最新 ${finalPrice || (market?.basePrice || 0) + bonusPrice} 福气币）${rewardSuffix}`
+        : `分享完成（最新收购价 ${finalPrice || market?.finalPrice || 0} 福气币）${rewardSuffix}`;
+      log('活动', `以薯换福${message}`, {
+        module: 'activity', event: 'maple_market_operate', action, command: 98, bonusPrice, finalPrice, isCrit,
+      });
+      return {
+        action,
+        ok: true,
+        command: 98,
+        bonusPrice,
+        finalPrice,
+        isCrit,
+        rewards,
+        message,
+      };
+    }
+
     // action === 'claimReward'
     if (!market?.hasPendingReward) {
       fail('SEASON_WISH_MAPLE_MARKET_NO_REWARD', '当前没有可领取的待领分红/结算奖励');
@@ -826,6 +873,150 @@ async function operateMapleMarket(action, input = {}, customDeps = {}) {
   }
 }
 
+const DAILY_CHECK_COOLDOWN_MS = 10 * 60 * 1000;
+
+const dailyAutoStates = {
+  claimSeed: { key: 'maple_market_claim_seed', doneDateKey: '', lastCheckAt: 0, lastDoneAt: 0 },
+  shareBoost: { key: 'maple_market_share_boost', doneDateKey: '', lastCheckAt: 0, lastDoneAt: 0 },
+};
+
+const DAILY_TASK_META = {
+  claimSeed: {
+    autoKey: 'maple_market_auto_claim_seed',
+    label: '每日自动领取红薯种子',
+    doneErrorCode: 'SEASON_WISH_MAPLE_MARKET_SEED_CLAIMED',
+    isDone: market => market?.dailyState?.seedClaimed === true,
+  },
+  shareBoost: {
+    autoKey: 'maple_market_auto_share_boost',
+    label: '每日自动分享暴击价格',
+    doneErrorCode: 'SEASON_WISH_MAPLE_MARKET_ALREADY_SHARED',
+    isDone: market => market?.dailyState?.sharedToday === true || market?.shareBoost?.boosted === true,
+  },
+};
+
+function getDateKey(nowMs) {
+  const d = new Date(nowMs);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+async function runDailyMapleMarketTask(taskKind, force = false, customDeps = {}) {
+  const meta = DAILY_TASK_META[taskKind];
+  const state = dailyAutoStates[taskKind];
+  if (!meta || !state) return false;
+
+  const deps = { ...defaultDeps(), ...customDeps };
+  const autoConfig = typeof deps.getAutomation === 'function' ? deps.getAutomation() : {};
+  if (autoConfig?.[meta.autoKey] !== true) {
+    // 开关关闭时绝不标记完成，以便当天随时打开开关能立即执行一次。
+    return false;
+  }
+
+  const now = typeof deps.now === 'function' ? deps.now() : Date.now();
+  const today = getDateKey(now);
+  if (!force && state.doneDateKey === today) return false;
+  if (!force && state.lastCheckAt > 0 && now - state.lastCheckAt < DAILY_CHECK_COOLDOWN_MS) return false;
+
+  const ready = typeof deps.isConnected === 'function' ? deps.isConnected() : true;
+  if (!ready) return false;
+
+  state.lastCheckAt = now;
+
+  try {
+    const root = await fetchListRoot(deps);
+    const timing = timingOf(root, Math.floor(now / 1000));
+    if (timing.phase !== 'open') {
+      state.doneDateKey = today;
+      return false;
+    }
+
+    const decoded = await fetchMapleMarketGroup(deps);
+    const market = normalizeMarketBody(decoded.body);
+    if (meta.isDone(market)) {
+      state.doneDateKey = today;
+      return false;
+    }
+
+    const res = await operateMapleMarket(taskKind, {}, deps);
+    if (res && res.ok === true) {
+      state.doneDateKey = today;
+      state.lastDoneAt = now;
+      log('活动', `${meta.label}: ${res.message || '执行成功'}`, {
+        module: 'activity',
+        event: state.key,
+        result: 'ok',
+      });
+      return true;
+    }
+    return false;
+  } catch (err) {
+    if (err && err.code === meta.doneErrorCode) {
+      state.doneDateKey = today;
+      return false;
+    }
+    if (err && err.code === 'SEASON_WISH_MAPLE_MARKET_ENDED') {
+      state.doneDateKey = today;
+      return false;
+    }
+    if (
+      err
+      && err.code === 'SEASON_WISH_MAPLE_MARKET_UNAVAILABLE'
+      && String(err.message || '').includes('未由当前 ActivityService.List 下发')
+    ) {
+      state.doneDateKey = today;
+      return false;
+    }
+    if (err && err.code === 'SEASON_WISH_MAPLE_MARKET_BUSY') {
+      return false;
+    }
+    log('活动', `${meta.label}失败: ${err?.message || err}`, {
+      module: 'activity',
+      event: state.key,
+      result: 'warn',
+    });
+    return false;
+  }
+}
+
+function readDailyTaskState(taskKind) {
+  const state = dailyAutoStates[taskKind];
+  const today = getDateKey(Date.now());
+  return {
+    key: state.key,
+    doneToday: state.doneDateKey === today,
+    lastCheckAt: state.lastCheckAt,
+    lastDoneAt: state.lastDoneAt,
+  };
+}
+
+function performDailyMapleMarketClaimSeed(force = false, customDeps = {}) {
+  return runDailyMapleMarketTask('claimSeed', force, customDeps);
+}
+
+function getMapleMarketClaimSeedDailyState() {
+  return readDailyTaskState('claimSeed');
+}
+
+function performDailyMapleMarketShareBoost(force = false, customDeps = {}) {
+  return runDailyMapleMarketTask('shareBoost', force, customDeps);
+}
+
+function getMapleMarketShareBoostDailyState() {
+  return readDailyTaskState('shareBoost');
+}
+
+function resetMapleMarketDailyStateForTest() {
+  dailyAutoStates.claimSeed.doneDateKey = '';
+  dailyAutoStates.claimSeed.lastCheckAt = 0;
+  dailyAutoStates.claimSeed.lastDoneAt = 0;
+  dailyAutoStates.shareBoost.doneDateKey = '';
+  dailyAutoStates.shareBoost.lastCheckAt = 0;
+  dailyAutoStates.shareBoost.lastDoneAt = 0;
+}
+
 module.exports = {
   MAPLE_MARKET_ROOT_ACTIVITY_ID,
   MAPLE_MARKET_MAIN_ACTIVITY_ID,
@@ -845,4 +1036,9 @@ module.exports = {
   getMapleMarketActivity,
   queryMapleMarketActivity,
   operateMapleMarket,
+  performDailyMapleMarketClaimSeed,
+  getMapleMarketClaimSeedDailyState,
+  performDailyMapleMarketShareBoost,
+  getMapleMarketShareBoostDailyState,
+  resetMapleMarketDailyStateForTest,
 };

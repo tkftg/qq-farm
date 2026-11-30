@@ -105,6 +105,12 @@ const {
     getShareDailyState
 } = require('../services/share');
 const {
+    performDailyMapleMarketClaimSeed,
+    getMapleMarketClaimSeedDailyState,
+    performDailyMapleMarketShareBoost,
+    getMapleMarketShareBoostDailyState,
+} = require('../services/maple-market-activity');
+const {
     resetSessionGains,
     recordOperation,
     initStatsWithPersistence,
@@ -309,6 +315,8 @@ async function runDailyRoutines(force = false) {
         await runDailyRoutineStep('month_card_gift', performDailyMonthCardGift, getMonthCardDailyState, force);
         await runDailyRoutineStep('mall_free_gifts', buyFreeGifts, getFreeGiftDailyState, force);
         await runDailyRoutineStep('vip_daily_gift', performDailyVipGift, getVipDailyState, force);
+        await runDailyRoutineStep('maple_market_claim_seed', performDailyMapleMarketClaimSeed, getMapleMarketClaimSeedDailyState, force);
+        await runDailyRoutineStep('maple_market_share_boost', performDailyMapleMarketShareBoost, getMapleMarketShareBoostDailyState, force);
     } catch (err) {
         log('系统', `每日任务调度失败: ${  err.message}`, {
             module: 'system',
@@ -320,6 +328,7 @@ async function runDailyRoutines(force = false) {
 
 function stopDailyRoutineTimer() {
     workerScheduler.clear('daily_routine_interval');
+    workerScheduler.clear('maple_market_daily_after_save');
 }
 
 function startDailyRoutineTimer() {
@@ -1403,6 +1412,32 @@ function applyRuntimeConfig(config, syncStatusAfter = false) {
             if (newAuto?.mystery_shop_auto_buy && mysteryShopConfigChanged) {
                 workerScheduler.setTimeoutTask('mystery_shop_auto_buy_after_save', 2000, () => {
                     runMysteryShopAutoBuy().catch(() => null);
+                });
+            }
+
+            const mapleClaimTurnedOn = prevAuto?.maple_market_auto_claim_seed !== true && newAuto?.maple_market_auto_claim_seed === true;
+            const mapleShareTurnedOn = prevAuto?.maple_market_auto_share_boost !== true && newAuto?.maple_market_auto_share_boost === true;
+            if (mapleClaimTurnedOn || mapleShareTurnedOn) {
+                workerScheduler.setTimeoutTask('maple_market_daily_after_save', 1500, async () => {
+                    if (!loginReady || friendSyncPaused || pauseRemainMsNow() > 0) return;
+                    try {
+                        if (mapleClaimTurnedOn) {
+                            await runDailyRoutineStep(
+                                'maple_market_claim_seed',
+                                performDailyMapleMarketClaimSeed,
+                                getMapleMarketClaimSeedDailyState,
+                                false,
+                            );
+                        }
+                        if (mapleShareTurnedOn) {
+                            await runDailyRoutineStep(
+                                'maple_market_share_boost',
+                                performDailyMapleMarketShareBoost,
+                                getMapleMarketShareBoostDailyState,
+                                false,
+                            );
+                        }
+                    } catch { /* ignore */ }
                 });
             }
 

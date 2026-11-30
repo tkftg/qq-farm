@@ -99,6 +99,7 @@ message MapleMarketOperateRequest {
     MapleMarketEmptyReq get_records = 195;
     MapleMarketExchangeReq exchange = 196;
     MapleMarketEmptyReq get_shop = 197;
+    MapleMarketEmptyReq share_boost = 198;
     MapleMarketEmptyReq claim_reward = 199;
 }
 
@@ -175,6 +176,23 @@ message MapleMarketShopRsp {
     int64 coin_balance = 2;
 }
 
+message MapleMarketShareInfo {
+    int64 gid = 1;
+    string title = 2;
+    string desc = 3;
+    int32 type = 4;
+    bytes payload = 5;
+}
+
+message MapleMarketShareBoostRsp {
+    corepb.Item reward = 1;
+    int64 bonus_price = 2;
+    int64 final_price = 3;
+    MapleMarketShareInfo share_info = 4;
+    int64 extra_num = 5;
+    bool is_crit = 6;
+}
+
 message MapleMarketClaimRewardRsp {
     int64 claimed_coin = 1;
     int64 claimed_gold = 2;
@@ -192,5 +210,6 @@ message MapleMarketOperateReply {
     MapleMarketRecordsRsp get_records = 195;
     MapleMarketExchangeRsp exchange = 196;
     MapleMarketShopRsp get_shop = 197;
+    MapleMarketShareBoostRsp share_boost = 198;
     MapleMarketClaimRewardRsp claim_reward = 199;
 }

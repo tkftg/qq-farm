@@ -333,7 +333,11 @@ const DEFAULT_AUTOMATION = {
     // 场景模式：把动作执行放进「牧场场景」（game_scene_id=2）里跑，
     // 结束后切回原场景。默认关 —— 不进场景也能读能写（已实测），
     // 开着只是多两次 PlayerSceneLogin/轮，换来确定拿到场景初始快照。
-    pasture_use_scene: false
+    pasture_use_scene: false,
+
+    // ─── 限时活动：以薯换福（MapleMarket）───
+    maple_market_auto_claim_seed: false,
+    maple_market_auto_share_boost: false,
 };
 
 /** 默认间隔配置（秒） */

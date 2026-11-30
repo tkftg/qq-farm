@@ -8,18 +8,23 @@ import type {
 } from '@/stores/activity'
 import { computed, nextTick, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseSwitch from '@/components/ui/BaseSwitch.vue'
 
 const props = defineProps<{
   activity: MapleMarketActivityData | null
   loading?: boolean
   operating?: string
   queries: Record<MapleMarketQueryKind, MapleMarketQueryState>
+  autoClaimSeed?: boolean
+  autoShareBoost?: boolean
+  autoSaving?: boolean
 }>()
 
 const emit = defineEmits<{
   refresh: []
   query: [kind: MapleMarketQueryKind, params: Record<string, unknown>]
   operate: [action: string, input: Record<string, unknown>]
+  toggleAuto: [key: 'maple_market_auto_claim_seed' | 'maple_market_auto_share_boost', value: boolean]
 }>()
 
 const stallMode = ref<'self' | 'friend'>('self')
@@ -175,6 +180,15 @@ function handleExchangeClick(item: MapleMarketGoodsItem) {
     `确认消耗 ${cost.toLocaleString()} 福气币兑换「${item.name}」× ${cnt}？`,
   )
 }
+
+function handleToggleAuto(
+  key: 'maple_market_auto_claim_seed' | 'maple_market_auto_share_boost',
+  value: boolean | undefined,
+) {
+  if (props.autoSaving)
+    return
+  emit('toggleAuto', key, value === true)
+}
 </script>
 
 <template>
@@ -205,6 +219,16 @@ function handleExchangeClick(item: MapleMarketGoodsItem) {
           >
             <span class="i-carbon-sprout mr-1" />
             {{ market?.dailyState?.seedClaimed ? '今日已领红薯种子' : `领取今日红薯种子 (${activity.config.baseSeedCount} 颗)` }}
+          </BaseButton>
+          <BaseButton
+            variant="secondary"
+            size="sm"
+            :disabled="busy || market?.dailyState?.sharedToday === true || market?.shareBoost?.boosted === true"
+            :loading="operating === 'shareBoost'"
+            @click="emit('operate', 'shareBoost', {})"
+          >
+            <span class="i-carbon-share mr-1" />
+            {{ (market?.dailyState?.sharedToday || market?.shareBoost?.boosted) ? '今日已分享暴击' : '分享暴击价格' }}
           </BaseButton>
           <BaseButton
             variant="success"
@@ -280,6 +304,29 @@ function handleExchangeClick(item: MapleMarketGoodsItem) {
           <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
             昨日自动结算：+{{ (market?.yesterdaySettledCoin ?? 0).toLocaleString() }}
           </div>
+        </div>
+      </div>
+
+      <!-- 每日自动任务开关 -->
+      <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-gray-50 px-3.5 py-2.5 dark:bg-gray-900/40">
+        <div class="text-xs text-gray-500 dark:text-gray-400">
+          <span class="text-gray-700 font-medium dark:text-gray-200">每日自动任务</span>
+          <span class="ml-1.5">按当前账号保存；开启后若今日尚未完成将自动补跑，后续跨零点自动执行</span>
+        </div>
+        <div
+          class="flex flex-wrap items-center gap-5"
+          :class="{ 'pointer-events-none opacity-60': autoSaving }"
+        >
+          <BaseSwitch
+            :model-value="autoClaimSeed === true"
+            label="每日自动领取红薯种子"
+            @update:model-value="handleToggleAuto('maple_market_auto_claim_seed', $event)"
+          />
+          <BaseSwitch
+            :model-value="autoShareBoost === true"
+            label="每日自动分享暴击价格"
+            @update:model-value="handleToggleAuto('maple_market_auto_share_boost', $event)"
+          />
         </div>
       </div>
     </div>

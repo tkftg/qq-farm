@@ -13,7 +13,13 @@ const {
   getMapleMarketActivity,
   queryMapleMarketActivity,
   operateMapleMarket,
+  performDailyMapleMarketClaimSeed,
+  getMapleMarketClaimSeedDailyState,
+  performDailyMapleMarketShareBoost,
+  getMapleMarketShareBoostDailyState,
+  resetMapleMarketDailyStateForTest,
 } = require('../src/services/maple-market-activity');
+const { getDefaultAccountConfig } = require('../src/models/store');
 const { registerAdminMapleMarketActivityRoutes } = require('../src/controllers/admin-maple-market-activity-routes');
 
 function encodeListReply(endTimeOffsetSec = 86400) {
@@ -429,4 +435,184 @@ test('admin-maple-market-activity-routes 路由鉴权、白名单、缓存与 40
   await routes.get('POST /api/activity/maple-market/operate')({ headers: { 'x-account-id': 'acc1' }, body: { action: 'sell', input: { count: 1 } } }, rOk);
   assert.equal(rOk.out.body.ok, true);
   assert.equal(cleared, 'acc1');
+
+  // POST operate shareBoost 放行并清理缓存
+  cleared = '';
+  const rShare = mockRes();
+  await routes.get('POST /api/activity/maple-market/operate')({ headers: { 'x-account-id': 'acc1' }, body: { action: 'shareBoost', input: {} } }, rShare);
+  assert.equal(rShare.out.statusCode, 200);
+  assert.equal(rShare.out.body.ok, true);
+  assert.equal(rShare.out.body.action, 'shareBoost');
+  assert.equal(cleared, 'acc1');
+});
+
+test('cmd=98 shareBoost Proto 编解码与服务端读写/重复拦截校验', async () => {
+  loadConfigs();
+  loadProto();
+
+  const reqBytes = types.MapleMarketOperateRequest.encode(types.MapleMarketOperateRequest.create({
+    id: MAPLE_MARKET_MAIN_ACTIVITY_ID,
+    cmd: 98,
+    share_boost: {},
+  })).finish();
+  const decodedReq = types.MapleMarketOperateRequest.decode(reqBytes);
+  assert.equal(Number(decodedReq.cmd), 98);
+  assert.ok(decodedReq.share_boost, 'cmd=98 request should carry share_boost field 198');
+
+  // 正常分享暴击并附带额外种子奖励
+  const { deps, operateCalls } = makeDeps({
+    onOperate: (cmd) => {
+      if (cmd === 98) {
+        return {
+          body: types.MapleMarketOperateReply.encode(types.MapleMarketOperateReply.create({
+            id: MAPLE_MARKET_MAIN_ACTIVITY_ID,
+            cmd: 98,
+            share_boost: {
+              reward: { id: SEED_ITEM_ID, count: 4 },
+              bonus_price: 100,
+              final_price: 250,
+              share_info: { gid: 10001, title: '分享暴击', desc: '高价收薯', type: 1, payload: Buffer.from('ok') },
+              extra_num: 4,
+              is_crit: true,
+            },
+          })).finish(),
+        };
+      }
+      return null;
+    },
+  });
+
+  const shareRes = await operateMapleMarket('shareBoost', {}, deps);
+  assert.equal(shareRes.ok, true);
+  assert.equal(shareRes.command, 98);
+  assert.equal(shareRes.bonusPrice, 100);
+  assert.equal(shareRes.finalPrice, 250);
+  assert.equal(shareRes.isCrit, true);
+  assert.deepEqual(shareRes.rewards, [{ itemId: SEED_ITEM_ID, itemName: '红薯种子', count: 4 }]);
+  assert.equal(operateCalls.length, 1);
+  assert.equal(operateCalls[0].cmd, 98);
+
+  // 已分享拦截（daily_state.shared_today = true）
+  const alreadyShared = makeDeps({
+    bodyOverrides: { daily_state: { seed_claimed: false, shared_today: true } },
+  });
+  await assert.rejects(
+    () => operateMapleMarket('shareBoost', {}, alreadyShared.deps),
+    err => err.business === true && err.code === 'SEASON_WISH_MAPLE_MARKET_ALREADY_SHARED',
+  );
+  assert.equal(alreadyShared.operateCalls.length, 0);
+
+  // 已分享拦截（share_boost.boosted = true）
+  const alreadyBoosted = makeDeps({
+    bodyOverrides: { share_boost: { bonus_price: 80, boosted: true } },
+  });
+  await assert.rejects(
+    () => operateMapleMarket('shareBoost', {}, alreadyBoosted.deps),
+    err => err.business === true && err.code === 'SEASON_WISH_MAPLE_MARKET_ALREADY_SHARED',
+  );
+  assert.equal(alreadyBoosted.operateCalls.length, 0);
+});
+
+test('以薯换福每日自动领种子/分享暴击开关默认值与调度生命周期', async () => {
+  loadConfigs();
+  loadProto();
+  resetMapleMarketDailyStateForTest();
+
+  // store.js 默认两个新开关均为 false
+  const defaultAuto = getDefaultAccountConfig().automation;
+  assert.equal(defaultAuto.maple_market_auto_claim_seed, false);
+  assert.equal(defaultAuto.maple_market_auto_share_boost, false);
+
+  // 1) 开关关闭时不触发任何请求且不标记今日完成；随后打开开关可立即补跑一次，之后同日不再重复
+  const nowMs = Date.now();
+  let autoEnabled = false;
+  const calls1 = [];
+  const { deps: rawDeps1 } = makeDeps({
+    onOperate: (cmd) => {
+      calls1.push(cmd);
+      if (cmd === 91) {
+        return {
+          body: types.MapleMarketOperateReply.encode(types.MapleMarketOperateReply.create({
+            id: MAPLE_MARKET_MAIN_ACTIVITY_ID,
+            cmd: 91,
+            claim_seed: { reward: { id: SEED_ITEM_ID, count: 28 } },
+          })).finish(),
+        };
+      }
+      if (cmd === 98) {
+        return {
+          body: types.MapleMarketOperateReply.encode(types.MapleMarketOperateReply.create({
+            id: MAPLE_MARKET_MAIN_ACTIVITY_ID,
+            cmd: 98,
+            share_boost: { bonus_price: 90, final_price: 240, is_crit: true },
+          })).finish(),
+        };
+      }
+      return null;
+    },
+  });
+  const deps1 = {
+    ...rawDeps1,
+    now: () => nowMs,
+    getAutomation: () => ({
+      maple_market_auto_claim_seed: autoEnabled,
+      maple_market_auto_share_boost: autoEnabled,
+    }),
+  };
+
+  assert.equal(await performDailyMapleMarketClaimSeed(false, deps1), false);
+  assert.equal(await performDailyMapleMarketShareBoost(false, deps1), false);
+  assert.deepEqual(calls1, []);
+  assert.equal(getMapleMarketClaimSeedDailyState().doneToday, false);
+  assert.equal(getMapleMarketShareBoostDailyState().doneToday, false);
+
+  // 打开开关后立即自动执行
+  autoEnabled = true;
+  assert.equal(await performDailyMapleMarketClaimSeed(false, deps1), true);
+  assert.equal(await performDailyMapleMarketShareBoost(false, deps1), true);
+  assert.deepEqual(calls1, [91, 98]);
+  assert.equal(getMapleMarketClaimSeedDailyState().doneToday, true);
+  assert.equal(getMapleMarketShareBoostDailyState().doneToday, true);
+
+  // 当天重复调用去重
+  assert.equal(await performDailyMapleMarketClaimSeed(false, deps1), false);
+  assert.equal(await performDailyMapleMarketShareBoost(false, deps1), false);
+  assert.deepEqual(calls1, [91, 98]);
+
+  // 2) 服务端已领/已分享时跳过实际 Operate 并标记今日已完成
+  resetMapleMarketDailyStateForTest();
+  const { deps: rawDepsDone, operateCalls: doneCalls } = makeDeps({
+    bodyOverrides: {
+      daily_state: { seed_claimed: true, shared_today: true },
+    },
+  });
+  const depsDone = {
+    ...rawDepsDone,
+    now: () => nowMs,
+    getAutomation: () => ({
+      maple_market_auto_claim_seed: true,
+      maple_market_auto_share_boost: true,
+    }),
+  };
+  assert.equal(await performDailyMapleMarketClaimSeed(false, depsDone), false);
+  assert.equal(await performDailyMapleMarketShareBoost(false, depsDone), false);
+  assert.equal(doneCalls.length, 0);
+  assert.equal(getMapleMarketClaimSeedDailyState().doneToday, true);
+  assert.equal(getMapleMarketShareBoostDailyState().doneToday, true);
+
+  // 3) 活动未由 List 下发时安全退出并标记今日完成，避免反复探测
+  resetMapleMarketDailyStateForTest();
+  const emptyListDeps = {
+    isConnected: () => true,
+    now: () => nowMs,
+    getAutomation: () => ({ maple_market_auto_claim_seed: true }),
+    sendMsgAsync: async (_svc, method) => {
+      if (method === 'List') {
+        return { body: types.ActivityListReply.encode(types.ActivityListReply.create({ groups: [] })).finish() };
+      }
+      throw new Error(`unexpected ${method}`);
+    },
+  };
+  assert.equal(await performDailyMapleMarketClaimSeed(false, emptyListDeps), false);
+  assert.equal(getMapleMarketClaimSeedDailyState().doneToday, true);
 });

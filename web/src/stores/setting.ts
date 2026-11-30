@@ -40,8 +40,12 @@ export interface AutomationConfig {
   pasture_refill?: boolean
   pasture_grass?: boolean
   pasture_buy_animal?: boolean
+  // 场景模式：把动作执行放进牧场场景
   pasture_steal?: boolean
   pasture_task?: boolean
+  // 限时活动：以薯换福
+  maple_market_auto_claim_seed?: boolean
+  maple_market_auto_share_boost?: boolean
 }
 
 export interface IntervalsConfig {
@@ -222,9 +226,9 @@ export const useSettingStore = defineStore('setting', () => {
     settings.value = {
       plantingStrategy: 'max_exp',
       preferredSeedId: 0,
-    pasturePreferredAnimal: 0,
-    pastureGrassThreshold: 30,
-    pastureStealWhitelist: [],
+      pasturePreferredAnimal: 0,
+      pastureGrassThreshold: 30,
+      pastureStealWhitelist: [],
       prioritize2x2Crops: false,
       bagSeedPriority: [],
       bagSeedKnownIds: [],
@@ -419,6 +423,27 @@ export const useSettingStore = defineStore('setting', () => {
     }
   }
 
+  async function updateAutomation(accountId: string, patch: Partial<AutomationConfig>) {
+    if (!accountId)
+      return { ok: false, error: '未选择账号' }
+    try {
+      const { data } = await api.post('/api/automation', patch, {
+        headers: { 'x-account-id': accountId },
+      })
+      if (data && data.ok) {
+        const nextAuto = data.data && typeof data.data === 'object'
+          ? { ...settings.value.automation, ...data.data }
+          : { ...settings.value.automation, ...patch }
+        settings.value.automation = nextAuto
+        return { ok: true, data: nextAuto }
+      }
+      return { ok: false, error: data?.error || '保存失败' }
+    }
+    catch (e: any) {
+      return { ok: false, error: e.response?.data?.error || e.message || '保存失败' }
+    }
+  }
+
   return {
     settings,
     loading,
@@ -428,5 +453,6 @@ export const useSettingStore = defineStore('setting', () => {
     saveOfflineConfig,
     saveAutoCodeRefresh,
     runAutoCodeRefresh,
+    updateAutomation,
   }
 })
