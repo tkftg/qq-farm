@@ -249,6 +249,40 @@ export function useStrategySettings({
       .filter(itemSeedId => itemSeedId !== Number(seedId))
   }
 
+  function reorderBagSeed(sourceSeedId: number, targetSeedId: number) {
+    const srcId = Number(sourceSeedId)
+    const dstId = Number(targetSeedId)
+    if (!srcId || !dstId || srcId === dstId)
+      return
+
+    const nextOrder = getCurrentBagSeedOrder()
+    const sourceIndex = nextOrder.indexOf(srcId)
+    const targetIndex = nextOrder.indexOf(dstId)
+    if (sourceIndex < 0 || targetIndex < 0)
+      return
+
+    const [moved] = nextOrder.splice(sourceIndex, 1)
+    if (moved === undefined)
+      return
+    nextOrder.splice(targetIndex, 0, moved)
+    localStrategySettings.value.bagSeedPriority = nextOrder
+  }
+
+  function pinBagSeedToTop(seedId: number) {
+    const id = Number(seedId)
+    if (!id)
+      return
+    const nextOrder = getCurrentBagSeedOrder()
+    const index = nextOrder.indexOf(id)
+    if (index <= 0)
+      return
+    const [moved] = nextOrder.splice(index, 1)
+    if (moved === undefined)
+      return
+    nextOrder.unshift(moved)
+    localStrategySettings.value.bagSeedPriority = nextOrder
+  }
+
   function startBagSeedDrag(seedId: number, event: DragEvent) {
     draggingBagSeedId.value = seedId
     if (event.dataTransfer) {
@@ -268,26 +302,10 @@ export function useStrategySettings({
   function dropBagSeed(seedId: number, event: DragEvent) {
     event.preventDefault()
     const sourceSeedId = draggingBagSeedId.value ?? Number(event.dataTransfer?.getData('text/plain') || '')
-    if (!sourceSeedId || sourceSeedId === seedId) {
-      draggingBagSeedId.value = null
-      return
-    }
-
-    const nextOrder = getCurrentBagSeedOrder()
-    const sourceIndex = nextOrder.indexOf(sourceSeedId)
-    const targetIndex = nextOrder.indexOf(seedId)
-
-    if (sourceIndex < 0 || targetIndex < 0) {
-      draggingBagSeedId.value = null
-      return
-    }
-
-    const [moved] = nextOrder.splice(sourceIndex, 1)
-    const newTargetIndex = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex
-    nextOrder.splice(newTargetIndex, 0, moved!)
-
-    localStrategySettings.value.bagSeedPriority = nextOrder
     draggingBagSeedId.value = null
+    if (!sourceSeedId || sourceSeedId === seedId)
+      return
+    reorderBagSeed(sourceSeedId, seedId)
   }
 
   // 只观察运行态布尔值与策略的实际变化：账号列表对象整体替换（约 3 秒一次）或
@@ -474,6 +492,8 @@ export function useStrategySettings({
     strategyPreviewLabel,
     resetBagSeedPriority,
     moveBagSeed,
+    reorderBagSeed,
+    pinBagSeedToTop,
     removeBagSeedPriority,
     addBagSeedToPriority,
     addAllBagSeedsToPriority,

@@ -283,6 +283,29 @@ function removeBagSeedPriority(seedId: number) {
   strategySettings.value.bagSeedPriority = strategySettings.value.bagSeedPriority.filter(id => id !== seedId)
 }
 
+function reorderBagSeed(sourceSeedId: number, targetSeedId: number) {
+  if (!sourceSeedId || !targetSeedId || sourceSeedId === targetSeedId)
+    return
+  const list = strategySettings.value.bagSeedPriority
+  const from = list.indexOf(sourceSeedId)
+  const to = list.indexOf(targetSeedId)
+  if (from < 0 || to < 0)
+    return
+  const [moved] = list.splice(from, 1)
+  if (moved !== undefined)
+    list.splice(to, 0, moved)
+}
+
+function pinBagSeedToTop(seedId: number) {
+  const list = strategySettings.value.bagSeedPriority
+  const index = list.indexOf(seedId)
+  if (index <= 0)
+    return
+  const [moved] = list.splice(index, 1)
+  if (moved !== undefined)
+    list.unshift(moved)
+}
+
 function startBagSeedDrag(seedId: number) {
   draggedSeedId = seedId
 }
@@ -290,14 +313,7 @@ function startBagSeedDrag(seedId: number) {
 function dropBagSeed(seedId: number) {
   if (!draggedSeedId || draggedSeedId === seedId)
     return
-  const list = strategySettings.value.bagSeedPriority
-  const from = list.indexOf(draggedSeedId)
-  const to = list.indexOf(seedId)
-  if (from < 0 || to < 0)
-    return
-  const [moved] = list.splice(from, 1)
-  if (moved !== undefined)
-    list.splice(to, 0, moved)
+  reorderBagSeed(draggedSeedId, seedId)
   draggedSeedId = null
 }
 
@@ -387,6 +403,8 @@ onMounted(fetchPlan)
       :bag-seeds-error="bagSeedsError"
       @reset-bag-seed-priority="resetBagSeedPriority"
       @move-bag-seed="moveBagSeed"
+      @reorder-bag-seed="reorderBagSeed"
+      @pin-bag-seed-top="pinBagSeedToTop"
       @remove-bag-seed="removeBagSeedPriority"
       @add-bag-seed="addBagSeedToPriority"
       @add-all-bag-seeds="addAllBagSeedsToPriority"

@@ -650,6 +650,53 @@ test('composable：识别语义回归——迁移追加含四格种子、列表�
   });
 });
 
+test('composable：reorderBagSeed、dropBagSeed 双向精准拖拽排序与 pinBagSeedToTop 一键置顶', async () => {
+  await withStrategyTest({ running: true, accountId: '1' }, async (harness) => {
+    apiState.bagSeedsResponder = () => ({
+      ok: true,
+      data: [
+        { seedId: 11, name: 'S11', count: 1, requiredLevel: 1, plantSize: 1 },
+        { seedId: 22, name: 'S22', count: 2, requiredLevel: 2, plantSize: 1 },
+        { seedId: 33, name: 'S33', count: 3, requiredLevel: 3, plantSize: 1 },
+      ],
+    });
+    await enableBagPriority(harness);
+    await settle();
+    assert.deepEqual(harness.controls.localStrategySettings.value.bagSeedPriority, [11, 22, 33]);
+
+    // 相邻向后拖 0 -> 1（旧实现 targetIndex - 1 会原地不动）：11 与 22 正确互换位置。
+    harness.controls.reorderBagSeed(11, 22);
+    assert.deepEqual(harness.controls.localStrategySettings.value.bagSeedPriority, [22, 11, 33]);
+
+    // 跨位向后拖 0 -> 2：22 落到第 3 位（原 33 的位置）。
+    harness.controls.reorderBagSeed(22, 33);
+    assert.deepEqual(harness.controls.localStrategySettings.value.bagSeedPriority, [11, 33, 22]);
+
+    // 向前拖 2 -> 0：22 回到第 1 位。
+    harness.controls.reorderBagSeed(22, 11);
+    assert.deepEqual(harness.controls.localStrategySettings.value.bagSeedPriority, [22, 11, 33]);
+
+    // HTML5 startBagSeedDrag + dropBagSeed 与 reorderBagSeed 保持一致（向后相邻 0 -> 1）。
+    const dragEvent = {
+      preventDefault() {},
+      dataTransfer: {
+        effectAllowed: '',
+        dropEffect: '',
+        data: {},
+        setData(k, v) { this.data[k] = v; },
+        getData(k) { return this.data[k] || ''; },
+      },
+    };
+    harness.controls.startBagSeedDrag(22, dragEvent);
+    harness.controls.dropBagSeed(11, dragEvent);
+    assert.deepEqual(harness.controls.localStrategySettings.value.bagSeedPriority, [11, 22, 33]);
+
+    // 一键置顶：把末位 33 直接移到第 1 位。
+    harness.controls.pinBagSeedToTop(33);
+    assert.deepEqual(harness.controls.localStrategySettings.value.bagSeedPriority, [33, 11, 22]);
+  });
+});
+
 // ---- Settings.vue 真实接线（渲染真实组件脚本，子组件/router/api 隔离） ----
 function makeNode(tag) {
   return { tag, children: [], props: {}, text: '', parent: null, querySelector: () => null };

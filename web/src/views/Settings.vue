@@ -179,6 +179,8 @@ const {
   strategyPreviewLabel,
   resetBagSeedPriority,
   moveBagSeed,
+  reorderBagSeed,
+  pinBagSeedToTop,
   removeBagSeedPriority,
   addBagSeedToPriority,
   addAllBagSeedsToPriority,
@@ -337,6 +339,8 @@ onMounted(async () => {
           :bag-seeds-error="bagSeedsError"
           @reset-bag-seed-priority="resetBagSeedPriority"
           @move-bag-seed="moveBagSeed"
+          @reorder-bag-seed="reorderBagSeed"
+          @pin-bag-seed-top="pinBagSeedToTop"
           @remove-bag-seed="removeBagSeedPriority"
           @add-bag-seed="addBagSeedToPriority"
           @add-all-bag-seeds="addAllBagSeedsToPriority"

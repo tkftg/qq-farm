@@ -81,6 +81,8 @@ withDefaults(defineProps<{
 const emit = defineEmits<{
   resetBagSeedPriority: []
   moveBagSeed: [seedId: number, direction: -1 | 1]
+  reorderBagSeed: [sourceSeedId: number, targetSeedId: number]
+  pinBagSeedToTop: [seedId: number]
   removeBagSeed: [seedId: number]
   addBagSeed: [seedId: number]
   addAllBagSeeds: []
@@ -171,6 +173,8 @@ const settings = defineModel<StrategySettings>('settings', { required: true })
           :error="bagSeedsError"
           @reset="emit('resetBagSeedPriority')"
           @move="(seedId, direction) => emit('moveBagSeed', seedId, direction)"
+          @reorder="(sourceSeedId, targetSeedId) => emit('reorderBagSeed', sourceSeedId, targetSeedId)"
+          @pin-top="seedId => emit('pinBagSeedToTop', seedId)"
           @remove="seedId => emit('removeBagSeed', seedId)"
           @add="seedId => emit('addBagSeed', seedId)"
           @add-all="emit('addAllBagSeeds')"
