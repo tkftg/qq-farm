@@ -27,6 +27,27 @@ export interface CaptureConfig {
   autoImportQqGids: boolean
 }
 
+export interface CodePushLastRecord {
+  pushedAt: number
+  accountId: string
+  accountName: string
+  source: string
+  action: string
+  codePreview: string
+  clientVersionUpdated: boolean
+}
+
+export interface CodePushConfig {
+  enabled: boolean
+  token: string
+  tokenConfigured: boolean
+  tokenMasked: string
+  defaultAccountId: string
+  syncClientVersion: boolean
+  pushPath: string
+  lastPush: CodePushLastRecord | null
+}
+
 export interface LoginLinks {
   logoUrl: string
   title: string
@@ -66,6 +87,17 @@ const defaultCaptureConfig: CaptureConfig = {
   autoImportQqGids: true,
 }
 
+const defaultCodePushConfig: CodePushConfig = {
+  enabled: false,
+  token: '',
+  tokenConfigured: false,
+  tokenMasked: '',
+  defaultAccountId: '',
+  syncClientVersion: true,
+  pushPath: '/api/public/code-push',
+  lastPush: null,
+}
+
 const defaultLoginLinks: LoginLinks = {
   logoUrl: '',
   title: 'QQ农场智能助手',
@@ -81,6 +113,8 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
   const wxConfigSaving = ref(false)
   const captureConfigSaving = ref(false)
   const captureConfigTesting = ref(false)
+  const codePushSaving = ref(false)
+  const codePushLastGeneratedToken = ref('')
   const loginLinksSaving = ref(false)
   const loginLogoUploading = ref(false)
 
@@ -94,6 +128,7 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
   const defaultSystemConfig = ref<SystemConfig>({ ...defaultSystemConfigValues })
   const localWxConfig = ref<WxConfig>({ ...defaultWxConfig })
   const localCaptureConfig = ref<CaptureConfig>({ ...defaultCaptureConfig })
+  const localCodePushConfig = ref<CodePushConfig>({ ...defaultCodePushConfig })
   const localLoginLinks = ref<LoginLinks>({ ...defaultLoginLinks })
 
   async function loadLoginLinks() {
@@ -264,6 +299,71 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
     }
   }
 
+  async function loadCodePushConfig() {
+    try {
+      const { data } = await api.get('/api/admin/code-push-config')
+      if (data?.ok && data.data)
+        localCodePushConfig.value = { ...defaultCodePushConfig, ...data.data, token: '' }
+    }
+    catch (e: any) {
+      console.error('加载推 Code 接口配置失败:', e)
+    }
+  }
+
+  async function handleSaveCodePushConfig() {
+    codePushSaving.value = true
+    try {
+      const typedToken = String(localCodePushConfig.value.token || '').trim()
+      const { data } = await api.post('/api/admin/code-push-config', {
+        enabled: localCodePushConfig.value.enabled,
+        token: typedToken,
+        defaultAccountId: localCodePushConfig.value.defaultAccountId,
+        syncClientVersion: localCodePushConfig.value.syncClientVersion,
+      })
+      if (data?.ok && data.data) {
+        localCodePushConfig.value = { ...defaultCodePushConfig, ...data.data, token: '' }
+        if (typedToken)
+          codePushLastGeneratedToken.value = typedToken
+        options.showAlert('手机专用推 Code 配置已保存', 'primary')
+      }
+      else {
+        options.showAlert(data?.error || '保存失败', 'danger')
+      }
+    }
+    catch (e: any) {
+      options.showAlert(e?.response?.data?.error || `保存失败: ${e.message || '未知错误'}`, 'danger')
+    }
+    finally {
+      codePushSaving.value = false
+    }
+  }
+
+  async function handleRotateCodePushToken() {
+    codePushSaving.value = true
+    try {
+      const { data } = await api.post('/api/admin/code-push-config', {
+        enabled: localCodePushConfig.value.enabled,
+        defaultAccountId: localCodePushConfig.value.defaultAccountId,
+        syncClientVersion: localCodePushConfig.value.syncClientVersion,
+        rotateToken: true,
+      })
+      if (data?.ok && data.data) {
+        localCodePushConfig.value = { ...defaultCodePushConfig, ...data.data, token: '' }
+        codePushLastGeneratedToken.value = String(data.generatedToken || '')
+        options.showAlert('已生成新的推送密钥，请立即复制保存到手机端', 'primary')
+      }
+      else {
+        options.showAlert(data?.error || '生成密钥失败', 'danger')
+      }
+    }
+    catch (e: any) {
+      options.showAlert(e?.response?.data?.error || `生成密钥失败: ${e.message || '未知错误'}`, 'danger')
+    }
+    finally {
+      codePushSaving.value = false
+    }
+  }
+
   async function handleSaveWxConfig() {
     showSaveWxConfigConfirm.value = false
     wxConfigSaving.value = true
@@ -376,6 +476,8 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
     wxConfigSaving,
     captureConfigSaving,
     captureConfigTesting,
+    codePushSaving,
+    codePushLastGeneratedToken,
     loginLinksSaving,
     loginLogoUploading,
     showResetSystemConfirm,
@@ -387,6 +489,7 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
     defaultSystemConfig,
     localWxConfig,
     localCaptureConfig,
+    localCodePushConfig,
     localLoginLinks,
     platformOptions,
     osOptions,
@@ -394,6 +497,9 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
     loadCaptureConfig,
     handleTestCaptureConfig,
     handleSaveCaptureConfig,
+    loadCodePushConfig,
+    handleSaveCodePushConfig,
+    handleRotateCodePushToken,
     loadLoginLinks,
     handleSaveLoginLinks,
     handleResetLoginLinks,

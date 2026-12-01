@@ -782,6 +782,13 @@ const DEFAULT_CAPTURE_CONFIG = {
     autoImportQqGids: true
 };
 
+const DEFAULT_CODE_PUSH_CONFIG = {
+    enabled: false,
+    token: '',
+    defaultAccountId: '',
+    syncClientVersion: true
+};
+
 let accountFallbackConfig = (() => {
     const cfg = { ...DEFAULT_ACCOUNT_CONFIG };
     cfg.automation = { ...DEFAULT_ACCOUNT_CONFIG.automation };
@@ -808,6 +815,7 @@ const globalConfig = {
     loginLinks: null,
     globalWxConfig: null,
     captureConfig: null,
+    codePushConfig: null,
     deviceProtocol: null,
     userDeviceProtocols: {},
     accountDeviceProtocols: {},
@@ -1269,6 +1277,16 @@ function loadGlobalConfig() {
                 apiBase: String(data.captureConfig.apiBase || DEFAULT_CAPTURE_CONFIG.apiBase).trim(),
                 apiToken: String(data.captureConfig.apiToken || '').trim(),
                 autoImportQqGids: data.captureConfig.autoImportQqGids !== false
+            };
+        }
+
+        // 手机端专用推 Code 配置
+        if (data.codePushConfig && typeof data.codePushConfig === 'object') {
+            globalConfig.codePushConfig = {
+                enabled: data.codePushConfig.enabled === true,
+                token: String(data.codePushConfig.token || '').trim(),
+                defaultAccountId: String(data.codePushConfig.defaultAccountId || '').trim(),
+                syncClientVersion: data.codePushConfig.syncClientVersion !== false
             };
         }
 
@@ -2374,6 +2392,37 @@ function setCaptureConfig(config) {
     return { ...globalConfig.captureConfig };
 }
 
+// ==================== 手机端专用推 Code 配置 ====================
+
+function getCodePushConfig() {
+    return globalConfig.codePushConfig
+        ? { ...DEFAULT_CODE_PUSH_CONFIG, ...globalConfig.codePushConfig }
+        : { ...DEFAULT_CODE_PUSH_CONFIG };
+}
+
+function setCodePushConfig(config) {
+    if (!config || typeof config !== 'object') return null;
+    const current = getCodePushConfig();
+    let nextToken = current.token;
+    if (config.clearToken === true) {
+        nextToken = '';
+    } else if (config.token !== undefined && config.token !== null && String(config.token).trim() !== '') {
+        nextToken = String(config.token).trim();
+    }
+    globalConfig.codePushConfig = {
+        enabled: config.enabled === undefined ? current.enabled : config.enabled === true,
+        token: nextToken,
+        defaultAccountId: config.defaultAccountId === undefined
+            ? current.defaultAccountId
+            : String(config.defaultAccountId || '').trim().slice(0, 64),
+        syncClientVersion: config.syncClientVersion === undefined
+            ? current.syncClientVersion
+            : config.syncClientVersion !== false
+    };
+    saveGlobalConfig();
+    return { ...globalConfig.codePushConfig };
+}
+
 // ==================== 设备协议 ====================
 
 const DEFAULT_DEVICE_PROTOCOL = {
@@ -2621,6 +2670,9 @@ module.exports = {
     getCaptureConfig,
     setCaptureConfig,
     DEFAULT_CAPTURE_CONFIG,
+    getCodePushConfig,
+    setCodePushConfig,
+    DEFAULT_CODE_PUSH_CONFIG,
     getDeviceProtocol,
     setDeviceProtocol,
     DEFAULT_DEVICE_PROTOCOL,

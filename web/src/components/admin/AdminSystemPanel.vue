@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { CaptureConfig, LoginLinks, SystemConfig, WxConfig } from '@/composables/useAdminSystemConfig'
-import { ref, watch } from 'vue'
+import type { CaptureConfig, CodePushConfig, LoginLinks, SystemConfig, WxConfig } from '@/composables/useAdminSystemConfig'
+import { computed, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSwitch from '@/components/ui/BaseSwitch.vue'
@@ -10,7 +10,7 @@ interface OptionItem {
   value: string
 }
 
-defineProps<{
+const props = defineProps<{
   defaultSystemConfig: SystemConfig
   platformOptions: OptionItem[]
   osOptions: OptionItem[]
@@ -18,6 +18,8 @@ defineProps<{
   wxConfigSaving: boolean
   captureConfigSaving: boolean
   captureConfigTesting: boolean
+  codePushSaving: boolean
+  codePushLastGeneratedToken: string
   loginLinksSaving: boolean
   loginLogoUploading: boolean
 }>()
@@ -29,6 +31,8 @@ const emit = defineEmits<{
   saveWx: []
   testCapture: []
   saveCapture: []
+  saveCodePush: []
+  rotateCodePushToken: []
   resetLoginLinks: []
   saveLoginLinks: []
   uploadLoginLogo: [file: File]
@@ -37,9 +41,43 @@ const emit = defineEmits<{
 const localSystemConfig = defineModel<SystemConfig>('localSystemConfig', { required: true })
 const localWxConfig = defineModel<WxConfig>('localWxConfig', { required: true })
 const localCaptureConfig = defineModel<CaptureConfig>('localCaptureConfig', { required: true })
+const localCodePushConfig = defineModel<CodePushConfig>('localCodePushConfig', { required: true })
 const localLoginLinks = defineModel<LoginLinks>('localLoginLinks', { required: true })
 const previewLogoFailed = ref(false)
 const logoFileInput = ref<HTMLInputElement | null>(null)
+const copyFeedback = ref('')
+
+const codePushEndpointUrl = computed(() => {
+  const path = localCodePushConfig.value.pushPath || '/api/public/code-push'
+  if (typeof window === 'undefined' || !window.location?.origin)
+    return path
+  return `${window.location.origin}${path}`
+})
+
+const codePushCurlExample = computed(() => {
+  const tokenText = props.codePushLastGeneratedToken || '<你的推送密钥>'
+  const accountId = localCodePushConfig.value.defaultAccountId || '1'
+  return `curl -k -X POST "${codePushEndpointUrl.value}" -H "Content-Type: application/json" -H "X-Push-Token: ${tokenText}" -d '{"accountId":"${accountId}","gatewayUrl":"wss://gate-obt.nqf.qq.com/prod/ws?platform=qq&ver=1.17.0.3_20261116&code=你的CODE","source":"android-root"}'`
+})
+
+async function copyText(text: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    copyFeedback.value = `已复制${label}`
+    setTimeout(() => {
+      copyFeedback.value = ''
+    }, 2200)
+  }
+  catch {
+    copyFeedback.value = '复制失败，请手动选中复制'
+  }
+}
+
+function formatPushTime(ts?: number) {
+  if (!ts)
+    return '暂无记录'
+  return new Date(ts).toLocaleString('zh-CN', { hour12: false })
+}
 
 watch(() => localLoginLinks.value.logoUrl, () => {
   previewLogoFailed.value = false
@@ -483,6 +521,157 @@ function handleLogoFileChange(event: Event) {
             size="sm"
             :loading="captureConfigSaving"
             @click="$emit('saveCapture')"
+          >
+            保存
+          </BaseButton>
+        </div>
+      </div>
+
+      <div class="border border-gray-200 rounded-lg bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h4 class="flex items-center gap-2 text-base text-gray-900 font-bold dark:text-gray-100">
+            <div class="i-carbon-mobile-add" />
+            Root / LSPosed 自动推 Code 接口
+          </h4>
+          <span v-if="copyFeedback" class="text-xs text-emerald-600 font-medium dark:text-emerald-400">
+            {{ copyFeedback }}
+          </span>
+        </div>
+
+        <div class="mb-3 rounded-lg bg-gray-50 px-4 py-3 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+          配合 Root 安卓 LSPosed 模块、Frida 或 Termux 脚本使用：手机打开 QQ/微信农场后自动把最新网关 URL 或 Code 推送到此接口，使用独立密钥鉴权并立即更新重连目标账号（不暴露管理员权限）。
+        </div>
+
+        <div class="grid mb-3 gap-3 md:grid-cols-3">
+          <div class="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:bg-gray-900/40 dark:text-gray-200">
+            <div class="text-xs text-gray-500 dark:text-gray-400">
+              接口状态
+            </div>
+            <div class="mt-1 font-semibold">
+              {{ localCodePushConfig.enabled ? '已启用' : '已关闭' }}
+            </div>
+          </div>
+          <div class="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:bg-gray-900/40 dark:text-gray-200">
+            <div class="text-xs text-gray-500 dark:text-gray-400">
+              推送密钥
+            </div>
+            <div class="mt-1 font-semibold">
+              {{ localCodePushConfig.tokenConfigured ? (localCodePushConfig.tokenMasked || '已配置') : '未配置' }}
+            </div>
+          </div>
+          <div class="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:bg-gray-900/40 dark:text-gray-200">
+            <div class="text-xs text-gray-500 dark:text-gray-400">
+              最近一次推送
+            </div>
+            <div class="mt-1 truncate text-xs font-medium">
+              <template v-if="localCodePushConfig.lastPush">
+                {{ localCodePushConfig.lastPush.accountName }} · {{ localCodePushConfig.lastPush.action }} · {{ formatPushTime(localCodePushConfig.lastPush.pushedAt) }}
+              </template>
+              <template v-else>
+                暂无推送记录
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 text-sm">
+          <div class="col-span-2">
+            <BaseSwitch
+              v-model="localCodePushConfig.enabled"
+              label="启用专用推 Code 接口（POST /api/public/code-push）"
+            />
+          </div>
+
+          <div class="col-span-2">
+            <label class="mb-1 block text-xs text-gray-600 font-medium dark:text-gray-300">
+              推送接口地址（复制到手机端）
+            </label>
+            <div class="flex items-center gap-2">
+              <input
+                :value="codePushEndpointUrl"
+                type="text"
+                readonly
+                class="w-full border border-gray-200 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-700 font-mono dark:border-gray-700 dark:bg-gray-900/60 dark:text-gray-200"
+              >
+              <BaseButton
+                variant="secondary"
+                size="sm"
+                @click="copyText(codePushEndpointUrl, '推送地址')"
+              >
+                复制
+              </BaseButton>
+            </div>
+          </div>
+
+          <div class="col-span-2">
+            <BaseInput
+              v-model="localCodePushConfig.token"
+              label="自定义推送密钥（16~128 位，留空保持不变）"
+              type="password"
+              :placeholder="localCodePushConfig.tokenConfigured ? '已配置，留空保持不变，或点击下方生成新密钥' : '点击“生成新密钥”或输入 16 位以上密钥'"
+            />
+          </div>
+
+          <div
+            v-if="codePushLastGeneratedToken"
+            class="col-span-2 border border-amber-300 rounded-lg bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-amber-200"
+          >
+            <div class="mb-1 flex items-center justify-between gap-2 font-semibold">
+              <span>新生成的推送密钥（刷新页面后不再明文展示，请及时复制到手机端）</span>
+              <BaseButton
+                variant="secondary"
+                size="sm"
+                @click="copyText(codePushLastGeneratedToken, '推送密钥')"
+              >
+                复制密钥
+              </BaseButton>
+            </div>
+            <div class="break-all rounded bg-white/80 px-2 py-1.5 font-mono dark:bg-gray-900/60">
+              {{ codePushLastGeneratedToken }}
+            </div>
+          </div>
+
+          <BaseInput
+            v-model="localCodePushConfig.defaultAccountId"
+            label="默认目标账号 ID / 备注（可选，留空由手机端指定）"
+            type="text"
+            placeholder="例如：1 或留空（仅 1 个账号时自动匹配）"
+            class="col-span-2"
+          />
+
+          <div class="col-span-2">
+            <BaseSwitch
+              v-model="localCodePushConfig.syncClientVersion"
+              label="收到网关 URL 时自动同步客户端版本号（ver）"
+            />
+          </div>
+        </div>
+
+        <div class="mt-3 flex flex-wrap justify-between gap-2">
+          <div class="flex flex-wrap gap-2">
+            <BaseButton
+              variant="secondary"
+              size="sm"
+              :loading="codePushSaving"
+              @click="$emit('rotateCodePushToken')"
+            >
+              <span class="i-carbon-password" />
+              生成新密钥
+            </BaseButton>
+            <BaseButton
+              variant="secondary"
+              size="sm"
+              @click="copyText(codePushCurlExample, 'curl 测试命令')"
+            >
+              <span class="i-carbon-copy" />
+              复制 curl 示例
+            </BaseButton>
+          </div>
+          <BaseButton
+            variant="primary"
+            size="sm"
+            :loading="codePushSaving"
+            @click="$emit('saveCodePush')"
           >
             保存
           </BaseButton>

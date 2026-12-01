@@ -181,6 +181,8 @@ const {
   wxConfigSaving,
   captureConfigSaving,
   captureConfigTesting,
+  codePushSaving,
+  codePushLastGeneratedToken,
   loginLinksSaving,
   loginLogoUploading,
   showResetSystemConfirm,
@@ -192,6 +194,7 @@ const {
   defaultSystemConfig,
   localWxConfig,
   localCaptureConfig,
+  localCodePushConfig,
   localLoginLinks,
   platformOptions,
   osOptions,
@@ -199,6 +202,9 @@ const {
   loadCaptureConfig,
   handleTestCaptureConfig,
   handleSaveCaptureConfig,
+  loadCodePushConfig,
+  handleSaveCodePushConfig,
+  handleRotateCodePushToken,
   loadLoginLinks,
   handleSaveLoginLinks,
   handleResetLoginLinks,
@@ -222,6 +228,7 @@ onMounted(() => {
   loadSystemConfig()
   loadWxConfig()
   loadCaptureConfig()
+  loadCodePushConfig()
   loadLoginLinks()
   fetchCardClaimStatus()
 })
@@ -317,6 +324,7 @@ onMounted(() => {
         v-model:local-system-config="localSystemConfig"
         v-model:local-wx-config="localWxConfig"
         v-model:local-capture-config="localCaptureConfig"
+        v-model:local-code-push-config="localCodePushConfig"
         v-model:local-login-links="localLoginLinks"
         :default-system-config="defaultSystemConfig"
         :platform-options="platformOptions"
@@ -325,6 +333,8 @@ onMounted(() => {
         :wx-config-saving="wxConfigSaving"
         :capture-config-saving="captureConfigSaving"
         :capture-config-testing="captureConfigTesting"
+        :code-push-saving="codePushSaving"
+        :code-push-last-generated-token="codePushLastGeneratedToken"
         :login-links-saving="loginLinksSaving"
         :login-logo-uploading="loginLogoUploading"
         @reset-system="openResetSystemConfirm"
@@ -334,6 +344,8 @@ onMounted(() => {
         @save-wx="openSaveWxConfigConfirm"
         @test-capture="handleTestCaptureConfig"
         @save-capture="handleSaveCaptureConfig"
+        @save-code-push="handleSaveCodePushConfig"
+        @rotate-code-push-token="handleRotateCodePushToken"
         @save-login-links="handleSaveLoginLinks"
         @upload-login-logo="handleUploadLoginLogo"
       />

@@ -40,6 +40,7 @@ const { registerAdminBagRoutes } = require("./admin-bag-routes");
 const { registerAdminCardRoutes } = require("./admin-card-routes");
 const { registerAdminCareerRoutes } = require("./admin-career-routes");
 const { registerAdminCaptureRoutes, setEmbeddedCapture } = require("./admin-capture-routes");
+const { registerAdminCodePushRoutes } = require("./admin-code-push-routes");
 const { createCaptureCore } = require("../capture/index");
 const { registerAdminCurrentUserRoutes } = require("./admin-current-user-routes");
 const {
@@ -91,6 +92,7 @@ const PUBLIC_API_PATHS = new Set([
   "/public/renew",
   "/public/reset-password/verify",
   "/public/reset-password/confirm",
+  "/public/code-push",
   "/health",
 ]);
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -145,7 +147,7 @@ function configureCorsMiddleware(expressApp) {
     res.header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS, PUT");
     res.header(
       "Access-Control-Allow-Headers",
-      "Content-Type, x-account-id, x-admin-token, x-feedback-id, x-proxy-api-key, x-proxy-api-url, x-proxy-app-id",
+      "Content-Type, Authorization, x-account-id, x-admin-token, x-push-token, x-feedback-id, x-proxy-api-key, x-proxy-api-url, x-proxy-app-id",
     );
     res.header("Access-Control-Allow-Credentials", "true");
     res.header("Access-Control-Max-Age", "86400");
@@ -612,6 +614,17 @@ function startAdminServer(dataProvider) {
     sendProviderError,
     store,
     updateRuntimeConfig,
+  });
+  registerAdminCodePushRoutes({
+    app,
+    provider,
+    store,
+    addOrUpdateAccount,
+    findAccountByRef,
+    resolveAccountReference,
+    updateRuntimeConfig,
+    requireAdminRole,
+    logger: adminLogger,
   });
   registerAdminQrLoginRoutes({ app });
   registerAdminWxLoginReminderRoutes({
