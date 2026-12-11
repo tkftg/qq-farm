@@ -179,6 +179,10 @@ function createDataProvider(deps) {
         petTravelBuyGoods: (ref, input) => callWorkerApi(resolveAccountId(ref), 'petTravelBuyGoods', input || {}),
         getPetTravelMap: (ref) => callWorkerApi(resolveAccountId(ref), 'getPetTravelMap'),
         getPetTravelDiaries: (ref, beforeTripId = 0, limit = 20) => callWorkerApi(resolveAccountId(ref), 'getPetTravelDiaries', beforeTripId, limit),
+        petTravelDeployDog: (ref, dogId) => callWorkerApi(resolveAccountId(ref), 'petTravelDeployDog', dogId),
+        petTravelWithdrawDog: (ref) => callWorkerApi(resolveAccountId(ref), 'petTravelWithdrawDog'),
+        getPetTravelInvites: (ref) => callWorkerApi(resolveAccountId(ref), 'getPetTravelInvites'),
+        petTravelSendInvite: (ref, gids) => callWorkerApi(resolveAccountId(ref), 'petTravelSendInvite', gids),
 
         // ========== Friend API ==========
         getFriends: (ref, force = false) => callWorkerApi(resolveAccountId(ref), 'getFriends', force,
@@ -214,6 +218,7 @@ function createDataProvider(deps) {
         getRareShop: (ref, force = false) => callWorkerApi(resolveAccountId(ref), 'getRareShop', force),
         buyRareShopGoods: (ref, input) => callWorkerApi(resolveAccountId(ref), 'buyRareShopGoods', input || {}),
         refreshRareShop: (ref, input) => callWorkerApi(resolveAccountId(ref), 'refreshRareShop', input || {}),
+        refreshRareShopByAd: (ref) => callWorkerApi(resolveAccountId(ref), 'refreshRareShopByAd'),
         runRareShopAutoBuy: (ref) => callWorkerApi(resolveAccountId(ref), 'runRareShopAutoBuy'),
 
         // ========== Close Friends ==========
@@ -294,6 +299,8 @@ function createDataProvider(deps) {
                 petTravelPreferredDog: s.petTravelPreferredDog,
                 petTravelFoodStrategy: s.petTravelFoodStrategy,
                 petTravelPreferredFood: s.petTravelPreferredFood,
+                petTravelAcceptInviteGids: s.petTravelAcceptInviteGids,
+                petTravelSendInviteGids: s.petTravelSendInviteGids,
                 closeFriendHelpPlantSeedId: s.closeFriendHelpPlantSeedId,
             };
             store.applyConfigSnapshot(patch, { accountId: id });
@@ -330,6 +337,8 @@ function createDataProvider(deps) {
                 petTravelPreferredDog: store.getPetTravelPreferredDog(id),
                 petTravelFoodStrategy: store.getPetTravelFoodStrategy(id),
                 petTravelPreferredFood: store.getPetTravelPreferredFood(id),
+                petTravelAcceptInviteGids: store.getPetTravelAcceptInviteGids(id),
+                petTravelSendInviteGids: store.getPetTravelSendInviteGids(id),
                 configRevision: rev
             };
         },

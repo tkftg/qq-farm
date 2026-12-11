@@ -350,6 +350,9 @@ const DEFAULT_AUTOMATION = {
     // 缺食物时仅允许金币（1001）自动购买，钻石（1004）只能手动确认购买
     pet_travel_auto_buy_food: true,
     pet_travel_auto_toy: true,
+    // 结伴邀请自动化默认关闭，避免未指定策略时意外加队/刷屏邀请
+    pet_travel_auto_accept_invite: false,
+    pet_travel_auto_send_invite: false,
 
     // ─── 稀有商店（每周一、周五刷新）───
     rare_shop_auto_buy: true,
@@ -502,6 +505,9 @@ const DEFAULT_ACCOUNT_CONFIG = {
     petTravelPreferredDog: 0,
     petTravelFoodStrategy: 'highest_gold',
     petTravelPreferredFood: 0,
+    // 宠物旅行结伴邀请指定好友 GID 列表（空数组 = 不限制）
+    petTravelAcceptInviteGids: [],
+    petTravelSendInviteGids: [],
     // 密友帮种默认使用自己背包的普通单格种子（0=自动挑选）
     closeFriendHelpPlantSeedId: 0,
     friendBadRetryDate: '',
@@ -547,6 +553,10 @@ function normalizeKnownFriendGids(rawGids, fallback = []) {
         result.push(gid);
     }
     return result;
+}
+
+function normalizeGidArray(rawList) {
+    return normalizeKnownFriendGids(rawList, []);
 }
 
 function normalizeBagSeedPriority(rawList) {
@@ -775,6 +785,8 @@ function cloneAccountConfig(config = DEFAULT_ACCOUNT_CONFIG) {
         petTravelFoodStrategy: PET_TRAVEL_FOOD_STRATEGIES.includes(String(config.petTravelFoodStrategy || ''))
             ? String(config.petTravelFoodStrategy) : DEFAULT_ACCOUNT_CONFIG.petTravelFoodStrategy,
         petTravelPreferredFood: Math.max(0, Number.parseInt(config.petTravelPreferredFood, 10) || 0),
+        petTravelAcceptInviteGids: normalizeGidArray(config.petTravelAcceptInviteGids),
+        petTravelSendInviteGids: normalizeGidArray(config.petTravelSendInviteGids),
         closeFriendHelpPlantSeedId: Math.max(0, Number.parseInt(config.closeFriendHelpPlantSeedId, 10) || 0),
         prioritize2x2Crops: config.prioritize2x2Crops === true,
         plantBlacklist: plantBlacklist.map(Number).filter(n => Number.isFinite(n) && n > 0),
@@ -926,6 +938,12 @@ function normalizeAccountConfig(raw, fallbackConfig = accountFallbackConfig) {
     if (input.petTravelPreferredFood !== undefined && input.petTravelPreferredFood !== null) {
         cfg.petTravelPreferredFood = Math.max(0, Number.parseInt(input.petTravelPreferredFood, 10) || 0);
     }
+    if (Array.isArray(input.petTravelAcceptInviteGids)) {
+        cfg.petTravelAcceptInviteGids = normalizeGidArray(input.petTravelAcceptInviteGids);
+    }
+    if (Array.isArray(input.petTravelSendInviteGids)) {
+        cfg.petTravelSendInviteGids = normalizeGidArray(input.petTravelSendInviteGids);
+    }
     if (input.closeFriendHelpPlantSeedId !== undefined && input.closeFriendHelpPlantSeedId !== null) {
         cfg.closeFriendHelpPlantSeedId = Math.max(0, Number.parseInt(input.closeFriendHelpPlantSeedId, 10) || 0);
     }
@@ -1068,6 +1086,8 @@ function pickDefaultPlanConfig(raw) {
         petTravelPreferredDog: cfg.petTravelPreferredDog,
         petTravelFoodStrategy: cfg.petTravelFoodStrategy,
         petTravelPreferredFood: cfg.petTravelPreferredFood,
+        petTravelAcceptInviteGids: [...cfg.petTravelAcceptInviteGids],
+        petTravelSendInviteGids: [...cfg.petTravelSendInviteGids],
         closeFriendHelpPlantSeedId: cfg.closeFriendHelpPlantSeedId,
         prioritize2x2Crops: cfg.prioritize2x2Crops === true,
         intervals: { ...cfg.intervals },
@@ -1486,6 +1506,7 @@ const PANEL_OWNED_FIELDS = [
     'plantingStrategy', 'preferredSeedId', 'prioritize2x2Crops', 'autoCodeRefresh',
     'pastureBuyStrategy', 'pasturePreferredAnimal', 'pastureStealWhitelist',
     'petTravelDogStrategy', 'petTravelPreferredDog', 'petTravelFoodStrategy', 'petTravelPreferredFood',
+    'petTravelAcceptInviteGids', 'petTravelSendInviteGids',
     'closeFriendHelpPlantSeedId',
     'friendQuietHours', 'kickoutRelogin',
     'fertilizerBuyOrganicCount', 'fertilizerBuyOrganicThresholdHours',
@@ -1595,6 +1616,8 @@ function getConfigSnapshot(accountId) {
         petTravelPreferredDog: cfg.petTravelPreferredDog,
         petTravelFoodStrategy: cfg.petTravelFoodStrategy,
         petTravelPreferredFood: cfg.petTravelPreferredFood,
+        petTravelAcceptInviteGids: [...cfg.petTravelAcceptInviteGids || []],
+        petTravelSendInviteGids: [...cfg.petTravelSendInviteGids || []],
         closeFriendHelpPlantSeedId: cfg.closeFriendHelpPlantSeedId,
         prioritize2x2Crops: cfg.prioritize2x2Crops === true,
         friendBadRetryDate: String(cfg.friendBadRetryDate || ''),
@@ -1680,6 +1703,12 @@ function applyConfigSnapshot(patch = {}, opts = {}) {
     }
     if (patch.petTravelPreferredFood !== undefined && patch.petTravelPreferredFood !== null) {
         cfg.petTravelPreferredFood = Math.max(0, Number.parseInt(patch.petTravelPreferredFood, 10) || 0);
+    }
+    if (Array.isArray(patch.petTravelAcceptInviteGids)) {
+        cfg.petTravelAcceptInviteGids = normalizeGidArray(patch.petTravelAcceptInviteGids);
+    }
+    if (Array.isArray(patch.petTravelSendInviteGids)) {
+        cfg.petTravelSendInviteGids = normalizeGidArray(patch.petTravelSendInviteGids);
     }
     if (patch.closeFriendHelpPlantSeedId !== undefined && patch.closeFriendHelpPlantSeedId !== null) {
         cfg.closeFriendHelpPlantSeedId = Math.max(0, Number.parseInt(patch.closeFriendHelpPlantSeedId, 10) || 0);
@@ -2075,6 +2104,14 @@ function getPetTravelFoodStrategy(accountId) {
 
 function getPetTravelPreferredFood(accountId) {
     return getAccountConfigSnapshot(accountId).petTravelPreferredFood;
+}
+
+function getPetTravelAcceptInviteGids(accountId) {
+    return [...getAccountConfigSnapshot(accountId).petTravelAcceptInviteGids || []];
+}
+
+function getPetTravelSendInviteGids(accountId) {
+    return [...getAccountConfigSnapshot(accountId).petTravelSendInviteGids || []];
 }
 
 function getCloseFriendHelpPlantSeedId(accountId) {
@@ -2753,6 +2790,8 @@ module.exports = {
     getPetTravelPreferredDog,
     getPetTravelFoodStrategy,
     getPetTravelPreferredFood,
+    getPetTravelAcceptInviteGids,
+    getPetTravelSendInviteGids,
     getCloseFriendHelpPlantSeedId,
     setStealWhitelist,
     getDefaultAccountConfig,

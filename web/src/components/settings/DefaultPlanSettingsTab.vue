@@ -59,6 +59,8 @@ function createStrategySettings() {
     petTravelPreferredDog: 0,
     petTravelFoodStrategy: 'highest_gold',
     petTravelPreferredFood: 0,
+    petTravelAcceptInviteGids: [] as number[],
+    petTravelSendInviteGids: [] as number[],
     prioritize2x2Crops: false,
     bagSeedPriority: [] as number[],
     bagSeedFallbackStrategy: 'level',
@@ -106,6 +108,8 @@ function createAutomationSettings() {
       pet_travel_auto_depart: true,
       pet_travel_auto_buy_food: true,
       pet_travel_auto_toy: true,
+      pet_travel_auto_accept_invite: false,
+      pet_travel_auto_send_invite: false,
       fertilizer_gift: false,
       fertilizer_buy_organic: false,
       fertilizer_buy_normal: false,
@@ -149,6 +153,8 @@ function applyPlan(data: any) {
     intervals: { ...createStrategySettings().intervals, ...(config.intervals || {}) },
     friendQuietHours: { ...createStrategySettings().friendQuietHours, ...(config.friendQuietHours || {}) },
     bagSeedPriority: Array.isArray(config.bagSeedPriority) ? [...config.bagSeedPriority] : [],
+    petTravelAcceptInviteGids: Array.isArray(config.petTravelAcceptInviteGids) ? [...config.petTravelAcceptInviteGids] : [],
+    petTravelSendInviteGids: Array.isArray(config.petTravelSendInviteGids) ? [...config.petTravelSendInviteGids] : [],
   }
   const automationDefaults = createAutomationSettings()
   automationSettings.value = {

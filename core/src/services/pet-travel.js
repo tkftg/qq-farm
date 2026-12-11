@@ -16,6 +16,10 @@ module.exports = {
     manualBuyGoods: orchestrator.manualBuyGoods,
     getTravelMapView: orchestrator.getTravelMapView,
     getTravelDiariesView: orchestrator.getTravelDiariesView,
+    getTravelInvitesView: orchestrator.getTravelInvitesView,
+    manualSendInvite: orchestrator.manualSendInvite,
+    manualDeployDog: orchestrator.manualDeployDog,
+    manualWithdrawDog: orchestrator.manualWithdrawDog,
     getNextPetTravelReadyInMs: orchestrator.getNextPetTravelReadyInMs,
     resetPetTravelStateForTests: orchestrator.resetPetTravelStateForTests,
 
@@ -23,12 +27,19 @@ module.exports = {
     GOLD_ITEM_ID: analyzer.GOLD_ITEM_ID,
     DIAMOND_ITEM_ID: analyzer.DIAMOND_ITEM_ID,
     TRAVEL_PET_PHASE: analyzer.TRAVEL_PET_PHASE,
+    TRAVEL_INVITE_STATE: analyzer.TRAVEL_INVITE_STATE,
+    TRAVEL_INVITE_FRIEND_STATE: analyzer.TRAVEL_INVITE_FRIEND_STATE,
+    TRAVEL_FRIEND_BUSY_STATE: analyzer.TRAVEL_FRIEND_BUSY_STATE,
     resolveGoodsCurrency: analyzer.resolveGoodsCurrency,
     analyzeTravelSummary: analyzer.analyzeTravelSummary,
     selectAutoDog: analyzer.selectAutoDog,
     selectAutoFood: analyzer.selectAutoFood,
     selectAutoToy: analyzer.selectAutoToy,
     buildPanelView: analyzer.buildPanelView,
+    normalizeReceivedInvites: analyzer.normalizeReceivedInvites,
+    normalizeSentInvites: analyzer.normalizeSentInvites,
+    selectAutoAcceptInvite: analyzer.selectAutoAcceptInvite,
+    selectAutoSendInviteGids: analyzer.selectAutoSendInviteGids,
 
     // 底层 RPC 与缓存
     getTravelInfo: api.getTravelInfo,
@@ -44,4 +55,7 @@ module.exports = {
     getDiaries: api.getDiaries,
     getTravelRedDot: api.getTravelRedDot,
     markRedDot: api.markRedDot,
+    listSentInvites: api.listSentInvites,
+    listReceivedInvites: api.listReceivedInvites,
+    sendInvite: api.sendInvite,
 };

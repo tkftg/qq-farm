@@ -422,6 +422,15 @@ export const useShopStore = defineStore('shop', () => {
     return data
   }
 
+  async function refreshRareShopByAd(accountId: string) {
+    const { data } = await api.post('/api/shop/rare/refresh-ad', {}, {
+      headers: { 'x-account-id': accountId },
+    })
+    if (data?.ok && data.data?.shop && isCurrentAccount(accountId))
+      rareShop.value = data.data.shop
+    return data
+  }
+
   async function runRareShopAutoBuy(accountId: string) {
     const { data } = await api.post('/api/shop/rare/run-auto', {}, {
       headers: { 'x-account-id': accountId },
@@ -478,6 +487,7 @@ export const useShopStore = defineStore('shop', () => {
     abandonMysteryShop,
     buyRareGoods,
     refreshRareShop,
+    refreshRareShopByAd,
     runRareShopAutoBuy,
   }
 })

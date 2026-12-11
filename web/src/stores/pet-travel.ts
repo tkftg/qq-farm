@@ -80,6 +80,46 @@ export interface PetTravelRewardItem {
   rewardType: number
 }
 
+export interface PetTravelReceivedInvite {
+  tripId: number
+  hostGid: number
+  name: string
+  avatar: string
+  totalSeconds: number
+  elapsedSeconds: number
+  remainSeconds: number
+  standardMinutes: number
+  state: number
+  stateName: string
+  inviteToken: string
+  canAccept: boolean
+}
+
+export interface PetTravelSentInviteFriend {
+  gid: number
+  name: string
+  avatar: string
+  level: number
+  inviteState: number
+  inviteStateName: string
+  busyState: number
+  busyStateName: string
+  travelStartSec: number
+  travelEndSec: number
+  canInviteNow: boolean
+}
+
+export interface PetTravelInvitesData {
+  received: PetTravelReceivedInvite[]
+  receivedError?: string
+  sent: {
+    canInvite: boolean
+    total: number
+    friends: PetTravelSentInviteFriend[]
+  }
+  sentError?: string
+}
+
 export interface PetTravelView {
   tripId: number
   profile: { level: number, exp: number, nextLevelExp: number }
@@ -106,7 +146,8 @@ export interface PetTravelView {
   foodItems: PetTravelBagItem[]
   toyItems: PetTravelBagItem[]
   goods: PetTravelGoods[]
-  partner: { gid: number, name: string, avatar: string, role: number } | null
+  partner: { gid: number, name: string, avatar: string, role: number, roleName?: string } | null
+  inviteToken?: string
   nextWakeAtMs: number
   catalog?: {
     foods: any[]
@@ -146,9 +187,11 @@ export const usePetTravelStore = defineStore('pet-travel', () => {
   const cities = ref<PetTravelCity[]>([])
   const diaries = ref<PetTravelDiary[]>([])
   const diariesHasMore = ref(false)
+  const invites = ref<PetTravelInvitesData | null>(null)
   const loading = ref(false)
   const mapLoading = ref(false)
   const diariesLoading = ref(false)
+  const invitesLoading = ref(false)
   const operating = ref(false)
   const error = ref('')
   const updatedAt = ref(0)
@@ -299,13 +342,95 @@ export const usePetTravelStore = defineStore('pet-travel', () => {
     }
   }
 
-  async function depart(payload: { dogId: number, foodId: number, foodCount?: number, toyId?: number, toyCount?: number }, accountId?: string) {
+  async function depart(payload: {
+    dogId: number
+    foodId: number
+    foodCount?: number
+    toyId?: number
+    toyCount?: number
+    hostGid?: number
+    tripId?: number
+    inviteToken?: string
+  }, accountId?: string) {
     const headers = accountHeaders(accountId)
     operating.value = true
     try {
       const { data } = await api.post('/api/pet-travel/depart', payload, { headers })
       if (!data?.ok)
         throw new Error(data?.error || '派遣出发失败')
+      if (data.data?.view) {
+        view.value = data.data.view
+        updatedAt.value = Date.now()
+      }
+      return data.data
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
+  async function fetchInvites(accountId?: string) {
+    const headers = accountHeaders(accountId)
+    if (!headers['x-account-id'])
+      return null
+    invitesLoading.value = true
+    try {
+      const { data } = await api.get('/api/pet-travel/invites', { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '获取结伴邀请列表失败')
+      invites.value = data.data || null
+      return invites.value
+    }
+    catch (err: any) {
+      error.value = err?.response?.data?.error || err?.message || '获取结伴邀请列表失败'
+      return null
+    }
+    finally {
+      invitesLoading.value = false
+    }
+  }
+
+  async function sendInvite(gids: number[], accountId?: string) {
+    const headers = accountHeaders(accountId)
+    operating.value = true
+    try {
+      const { data } = await api.post('/api/pet-travel/invite', { gids }, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '发送结伴邀请失败')
+      if (data.data?.invites)
+        invites.value = data.data.invites
+      return data.data
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
+  async function deployDog(dogId: number, accountId?: string) {
+    const headers = accountHeaders(accountId)
+    operating.value = true
+    try {
+      const { data } = await api.post('/api/pet-travel/deploy-dog', { dogId }, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '切换看家犬失败')
+      if (data.data?.view) {
+        view.value = data.data.view
+        updatedAt.value = Date.now()
+      }
+      return data.data
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
+  async function withdrawDog(accountId?: string) {
+    const headers = accountHeaders(accountId)
+    operating.value = true
+    try {
+      const { data } = await api.post('/api/pet-travel/withdraw-dog', {}, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '收回看家犬失败')
       if (data.data?.view) {
         view.value = data.data.view
         updatedAt.value = Date.now()
@@ -343,6 +468,7 @@ export const usePetTravelStore = defineStore('pet-travel', () => {
     cities.value = []
     diaries.value = []
     diariesHasMore.value = false
+    invites.value = null
     error.value = ''
     updatedAt.value = 0
   }
@@ -352,20 +478,26 @@ export const usePetTravelStore = defineStore('pet-travel', () => {
     cities,
     diaries,
     diariesHasMore,
+    invites,
     loading,
     mapLoading,
     diariesLoading,
+    invitesLoading,
     operating,
     error,
     updatedAt,
     fetchOverview,
     fetchMap,
     fetchDiaries,
+    fetchInvites,
     runOperateAuto,
     claimInitial,
     claimSettle,
     claimLetter,
     depart,
+    sendInvite,
+    deployDog,
+    withdrawDog,
     buyGoods,
     reset,
   }

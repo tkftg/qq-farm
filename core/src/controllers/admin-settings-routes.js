@@ -114,6 +114,14 @@ function buildSettingsPayload(store, accountId, currentUser) {
       accountId && typeof store.getPetTravelPreferredFood === "function"
         ? store.getPetTravelPreferredFood(accountId)
         : 0,
+    petTravelAcceptInviteGids:
+      accountId && typeof store.getPetTravelAcceptInviteGids === "function"
+        ? store.getPetTravelAcceptInviteGids(accountId)
+        : [],
+    petTravelSendInviteGids:
+      accountId && typeof store.getPetTravelSendInviteGids === "function"
+        ? store.getPetTravelSendInviteGids(accountId)
+        : [],
     closeFriendHelpPlantSeedId:
       accountId && typeof store.getCloseFriendHelpPlantSeedId === "function"
         ? store.getCloseFriendHelpPlantSeedId(accountId)

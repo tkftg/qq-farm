@@ -61,6 +61,8 @@ export interface AutomationConfig {
   pet_travel_auto_depart?: boolean
   pet_travel_auto_buy_food?: boolean
   pet_travel_auto_toy?: boolean
+  pet_travel_auto_accept_invite?: boolean
+  pet_travel_auto_send_invite?: boolean
 }
 
 export interface IntervalsConfig {
@@ -137,6 +139,8 @@ export interface SettingsState {
   petTravelPreferredDog?: number
   petTravelFoodStrategy?: string
   petTravelPreferredFood?: number
+  petTravelAcceptInviteGids?: number[]
+  petTravelSendInviteGids?: number[]
   closeFriendHelpPlantSeedId?: number
   prioritize2x2Crops: boolean
   bagSeedPriority: number[]
@@ -214,6 +218,8 @@ export const useSettingStore = defineStore('setting', () => {
     petTravelPreferredDog: 0,
     petTravelFoodStrategy: 'highest_gold',
     petTravelPreferredFood: 0,
+    petTravelAcceptInviteGids: [],
+    petTravelSendInviteGids: [],
     prioritize2x2Crops: false,
     bagSeedPriority: [],
     bagSeedKnownIds: [],
@@ -257,6 +263,8 @@ export const useSettingStore = defineStore('setting', () => {
       petTravelPreferredDog: 0,
       petTravelFoodStrategy: 'highest_gold',
       petTravelPreferredFood: 0,
+      petTravelAcceptInviteGids: [],
+      petTravelSendInviteGids: [],
       prioritize2x2Crops: false,
       bagSeedPriority: [],
       bagSeedKnownIds: [],
@@ -342,6 +350,8 @@ export const useSettingStore = defineStore('setting', () => {
         settings.value.petTravelPreferredDog = d.petTravelPreferredDog ?? 0
         settings.value.petTravelFoodStrategy = d.petTravelFoodStrategy || 'highest_gold'
         settings.value.petTravelPreferredFood = d.petTravelPreferredFood ?? 0
+        settings.value.petTravelAcceptInviteGids = Array.isArray(d.petTravelAcceptInviteGids) ? d.petTravelAcceptInviteGids : []
+        settings.value.petTravelSendInviteGids = Array.isArray(d.petTravelSendInviteGids) ? d.petTravelSendInviteGids : []
         settings.value.closeFriendHelpPlantSeedId = d.closeFriendHelpPlantSeedId ?? 0
       }
     }
@@ -384,6 +394,12 @@ export const useSettingStore = defineStore('setting', () => {
         petTravelPreferredDog: newSettings.petTravelPreferredDog,
         petTravelFoodStrategy: newSettings.petTravelFoodStrategy,
         petTravelPreferredFood: newSettings.petTravelPreferredFood,
+        ...(Array.isArray(newSettings.petTravelAcceptInviteGids)
+          ? { petTravelAcceptInviteGids: newSettings.petTravelAcceptInviteGids }
+          : {}),
+        ...(Array.isArray(newSettings.petTravelSendInviteGids)
+          ? { petTravelSendInviteGids: newSettings.petTravelSendInviteGids }
+          : {}),
         closeFriendHelpPlantSeedId: newSettings.closeFriendHelpPlantSeedId ?? 0,
       }
 

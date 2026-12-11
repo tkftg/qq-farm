@@ -1,7 +1,7 @@
 const { getItemById } = require('../config/gameConfig');
 const { sendMsgAsync } = require('../utils/network');
 const { types } = require('../utils/proto');
-const { toNum } = require('../utils/utils');
+const { toNum, toLong } = require('../utils/utils');
 const { createModuleLogger } = require('./logger');
 
 const DOG_SKILL_GIFT_ITEM_ID = 101351;
@@ -72,6 +72,35 @@ async function claimSkillGifts() {
   return types.ClaimSkillGiftsReply.decode(body);
 }
 
+/** 启用指定看家犬（已启用其它狗时由服务端自动替换下阵） */
+async function deployDog(dogId) {
+  const id = toNum(dogId);
+  if (id <= 0) {
+    throw new Error('无效的宠物 ID');
+  }
+  const payload = types.DeployDogRequest.encode(types.DeployDogRequest.create({
+    dog_id: toLong(id),
+  })).finish();
+  const { body } = await sendMsgAsync('gamepb.dogpb.DogService', 'DeployDog', payload);
+  invalidatePanelDogInfoCache();
+  const reply = types.DeployDogReply.decode(body);
+  return {
+    deployedDogId: toNum(reply && (reply.deployed_dog_id ?? reply.deployedDogId)) || id,
+    previousDeployedDogId: toNum(reply && (reply.previous_deployed_dog_id ?? reply.previousDeployedDogId)),
+  };
+}
+
+/** 收回当前看家犬 */
+async function withdrawDog() {
+  const payload = types.WithdrawDogRequest.encode(types.WithdrawDogRequest.create({})).finish();
+  const { body } = await sendMsgAsync('gamepb.dogpb.DogService', 'WithdrawDog', payload);
+  invalidatePanelDogInfoCache();
+  const reply = types.WithdrawDogReply.decode(body);
+  return {
+    withdrawnDogId: toNum(reply && (reply.withdrawn_dog_id ?? reply.withdrawnDogId)),
+  };
+}
+
 function getPendingGiftCount(reply) {
   return Math.max(0, toNum(reply && (reply.pending_gift_count ?? reply.pendingGiftCount)));
 }
@@ -117,6 +146,8 @@ module.exports = {
   getDogInfoForPanel,
   invalidatePanelDogInfoCache,
   claimSkillGifts,
+  deployDog,
+  withdrawDog,
   getPendingGiftCount,
   checkAndClaimDogSkillGifts
 };

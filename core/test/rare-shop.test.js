@@ -288,3 +288,124 @@ test('稀有商店 HTTP 路由鉴权、错误码透传与转发', async () => {
     assert.equal(rAuto.out.statusCode, 200);
     assert.deepEqual(calls[2], ['runAuto', '1']);
 });
+
+test('IaaRequestAd 编解码往返一致且支持免广告刷新与普通账号中止提示（绝不伪造 ReportAd）', async () => {
+    await loadProto();
+
+    const reqBytes = types.IaaRequestAdRequest.encode(
+        types.IaaRequestAdRequest.create({ ad_id: 9001, ssv: false })
+    ).finish();
+    const reqDec = types.IaaRequestAdRequest.decode(reqBytes);
+    assert.equal(Number(reqDec.ad_id), 9001);
+    assert.equal(reqDec.ssv, false);
+
+    // 1. 免看特权生效（status=2）直接刷新货架
+    const rewardedCalls = [];
+    const rewardedSvc = loadRareShopWithMocks({
+        automation: {},
+        sendMsgAsync: async (svc, method) => {
+            rewardedCalls.push(`${svc}.${method}`);
+            if (method === 'RefreshShopInfo') {
+                return {
+                    body: types.RefreshShopInfoReply.encode(types.RefreshShopInfoReply.create({
+                        version: rewardedCalls.length === 1 ? 10 : 11,
+                        slots: [],
+                        channels: [{ channel: 1, used: rewardedCalls.length === 1 ? 0 : 1, limit: 2 }],
+                        ad_id: 9001,
+                    })).finish(),
+                };
+            }
+            if (method === 'RequestAd') {
+                return {
+                    body: types.IaaRequestAdReply.encode(types.IaaRequestAdReply.create({
+                        ad_token: 'tok-1',
+                        status: 2,
+                    })).finish(),
+                };
+            }
+            throw new Error(`Unexpected RPC: ${svc}.${method}`);
+        },
+    });
+    const okAd = await rewardedSvc.tryRefreshRareShopByAd();
+    assert.equal(okAd.refreshed, true);
+    assert.equal(okAd.adWatchRequired, false);
+    assert.equal(okAd.shop.version, 11);
+    assert.equal(rewardedCalls.some(c => c.includes('ReportAd')), false);
+
+    // 2. 普通账号（status=1 PENDING）必须中止并提示，严禁调 ReportAd
+    const pendingCalls = [];
+    const pendingSvc = loadRareShopWithMocks({
+        automation: {},
+        sendMsgAsync: async (svc, method) => {
+            pendingCalls.push(`${svc}.${method}`);
+            if (method === 'RefreshShopInfo') {
+                return {
+                    body: types.RefreshShopInfoReply.encode(types.RefreshShopInfoReply.create({
+                        version: 20,
+                        slots: [],
+                        channels: [{ channel: 1, used: 0, limit: 1 }],
+                        ad_id: 9002,
+                    })).finish(),
+                };
+            }
+            if (method === 'RequestAd') {
+                return {
+                    body: types.IaaRequestAdReply.encode(types.IaaRequestAdReply.create({
+                        ad_token: 'tok-pending',
+                        status: 1,
+                    })).finish(),
+                };
+            }
+            throw new Error(`Unexpected RPC: ${svc}.${method}`);
+        },
+    });
+    const waitAd = await pendingSvc.tryRefreshRareShopByAd();
+    assert.equal(waitAd.refreshed, false);
+    assert.equal(waitAd.adWatchRequired, true);
+    assert.equal(pendingCalls.some(c => c.includes('ReportAd')), false);
+
+    // 3. 广告次数为 0 时直接拦截
+    const exhaustedSvc = loadRareShopWithMocks({
+        automation: {},
+        sendMsgAsync: async (_svc, method) => {
+            if (method === 'RefreshShopInfo') {
+                return {
+                    body: types.RefreshShopInfoReply.encode(types.RefreshShopInfoReply.create({
+                        version: 21,
+                        channels: [{ channel: 1, used: 1, limit: 1 }],
+                        ad_id: 9002,
+                    })).finish(),
+                };
+            }
+            throw new Error(`Unexpected RPC: ${method}`);
+        },
+    });
+    await assert.rejects(
+        () => exhaustedSvc.tryRefreshRareShopByAd(),
+        err => err.code === 'RARE_AD_LIMIT_REACHED',
+    );
+});
+
+test('稀有商店广告刷新 HTTP 路由转发', async () => {
+    const { app, routes } = buildApp();
+    let calledId = '';
+    registerAdminRareShopRoutes({
+        app,
+        provider: {
+            getStatus: () => ({ connection: { connected: true } }),
+            getRareShop: async () => ({}),
+            buyRareShopGoods: async () => ({}),
+            refreshRareShop: async () => ({}),
+            refreshRareShopByAd: async (id) => { calledId = id; return { refreshed: false, adWatchRequired: true }; },
+            runRareShopAutoBuy: async () => ({}),
+        },
+        getAccountIdFromRequest: () => '99',
+        canAccessAccount: () => true,
+        sendProviderError: (res, err) => res.status(500).json({ ok: false, error: err.message }),
+    });
+    const { res, out } = buildRes();
+    await routes.post['/api/shop/rare/refresh-ad']({ body: {} }, res);
+    assert.equal(out.statusCode, 200);
+    assert.equal(calledId, '99');
+    assert.equal(out.body.data.adWatchRequired, true);
+});

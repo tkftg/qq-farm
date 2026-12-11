@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package gamepb.iaapb;
+
+// 广告服务协议（IaaService），字段号提取自官方客户端 iaapb.ts
+
+enum IaaAdStatus {
+    IAAS_UNKNOWN = 0;
+    IAAS_PENDING = 1;
+    IAAS_REWARDED = 2;
+    IAAS_EXPIRED = 3;
+    IAAS_LIMIT_REACHED = 4;
+}
+
+message GetAdUnitsRequest {
+    bool ssv = 1;
+}
+
+message AdUnitInfo {
+    int64 ad_id = 1;
+    string res_id = 2;
+    string wx_ad_unit_id = 3;
+    string qq_from = 4;
+}
+
+message GetAdUnitsReply {
+    repeated AdUnitInfo ad_units = 1;
+}
+
+message RequestAdRequest {
+    int64 ad_id = 1;
+    bool ssv = 2;
+}
+
+message RequestAdReply {
+    string ad_token = 1;
+    string schema = 2;
+    string custom_data = 3;
+    int32 status = 4;
+    string qq_from = 5;
+    string wx_ad_unit_id = 6;
+}
+
+message ReportAdRequest {
+    string ad_token = 1;
+    bool watch_failed = 2;
+}
+
+message ReportAdReply {
+    int32 status = 1;
+}

@@ -17,9 +17,12 @@ const { toNum, log, logWarn, randomDelay } = require('../utils/utils');
 const { getBag, getBagItems } = require('./warehouse');
 
 const SHOP_SERVICE = 'gamepb.shoppb.ShopService';
+const IAA_SERVICE = 'gamepb.iaapb.IaaService';
 const RARE_SHOP_ID = 8;
 const GOLD_ITEM_ID = 1001;
 const DIAMOND_ITEM_ID = 1004;
+const IAAS_REWARDED = 2;
+const IAAS_LIMIT_REACHED = 4;
 
 const CURRENCY_NAMES = {
     [GOLD_ITEM_ID]: '金币',
@@ -285,6 +288,74 @@ async function refreshRareShopByDiamond({ version = 0, confirmDiamond = false } 
     return normalizeRareShopInfo(reply);
 }
 
+/**
+ * 尝试通过 IaaService.RequestAd 触发稀有商店广告刷新：
+ * - 若账号享有免看特权且服务端返回 IAAS_REWARDED，可立即刷新货架；
+ * - 普通账号返回待观看状态时直接中止并返回提示，严禁调用 ReportAd 伪造完播。
+ */
+async function tryRefreshRareShopByAd() {
+    const info = await getRareShopInfo();
+    const adChannel = info.channels && info.channels.ad ? info.channels.ad : { left: 0 };
+    if (toNum(adChannel.left) <= 0) {
+        const err = new Error('本周期广告刷新次数已用完');
+        err.code = 'RARE_AD_LIMIT_REACHED';
+        err.business = true;
+        throw err;
+    }
+    if (toNum(info.adId) <= 0) {
+        const err = new Error('当前稀有商店未返回有效的广告位 ID');
+        err.code = 'RARE_AD_UNAVAILABLE';
+        err.business = true;
+        throw err;
+    }
+
+    const request = types.IaaRequestAdRequest.encode(
+        types.IaaRequestAdRequest.create({
+            ad_id: info.adId,
+            ssv: false,
+        })
+    ).finish();
+    const { body } = await sendMsgAsync(IAA_SERVICE, 'RequestAd', request);
+    const reply = types.IaaRequestAdReply.decode(body);
+    const status = toNum(reply && reply.status);
+
+    if (status === IAAS_REWARDED) {
+        invalidatePanelRareShopCache();
+        const latestInfo = await getRareShopInfo();
+        log('商城', '稀有商店免广告刷新成功', {
+            module: 'shop',
+            event: '稀有商店广告刷新',
+            result: 'rewarded',
+            adId: info.adId,
+        });
+        return {
+            refreshed: true,
+            adWatchRequired: false,
+            status,
+            shop: latestInfo,
+            message: '免广告特权生效，稀有商店货架已刷新',
+        };
+    }
+
+    if (status === IAAS_LIMIT_REACHED) {
+        return {
+            refreshed: false,
+            adWatchRequired: false,
+            status,
+            shop: info,
+            message: '本周期广告刷新次数已达上限',
+        };
+    }
+
+    return {
+        refreshed: false,
+        adWatchRequired: true,
+        status,
+        shop: info,
+        message: '当前账号无免广告特权，需在手机端微信/QQ小程序内观看广告刷新',
+    };
+}
+
 function isSlotAllowedByAutomation(slotCard, automation) {
     if (!slotCard || slotCard.leftCount <= 0) return { allowed: false, reason: 'sold_out' };
     if (slotCard.currencyId === GOLD_ITEM_ID) {
@@ -469,6 +540,7 @@ module.exports = {
     invalidatePanelRareShopCache,
     buyRareShopGoods,
     refreshRareShopByDiamond,
+    tryRefreshRareShopByAd,
     isSlotAllowedByAutomation,
     checkAndAutoBuyRareShop,
     nextRareShopCheckDelayMs,

@@ -17,10 +17,10 @@ function getAuthorizedAccountId({
 }
 
 function sendRouteError(res, error, sendProviderError) {
-  if (error && error.code === 'DIAMOND_CONFIRM_REQUIRED') {
+  if (error && (error.code === 'DIAMOND_CONFIRM_REQUIRED' || error.business === true)) {
     return res.status(400).json({
       ok: false,
-      code: 'DIAMOND_CONFIRM_REQUIRED',
+      code: error.code || 'BUSINESS_ERROR',
       error: error.message,
     });
   }
@@ -112,6 +112,27 @@ function registerAdminRareShopRoutes({
         version,
         confirmDiamond,
       });
+      res.json({ ok: true, data });
+    } catch (error) {
+      sendRouteError(res, error, sendProviderError);
+    }
+  });
+
+  app.post('/api/shop/rare/refresh-ad', async (req, res) => {
+    const accountId = getAuthorizedAccountId({
+      req,
+      res,
+      getAccountIdFromRequest,
+      canAccessAccount,
+    });
+    if (!accountId) return;
+
+    try {
+      const status = provider.getStatus(accountId);
+      if (!status?.connection?.connected) {
+        return res.status(400).json({ ok: false, error: '广告刷新失败: 账号未运行' });
+      }
+      const data = await provider.refreshRareShopByAd(accountId);
       res.json({ ok: true, data });
     } catch (error) {
       sendRouteError(res, error, sendProviderError);

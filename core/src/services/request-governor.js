@@ -64,6 +64,8 @@ const METHOD_LIMITS = new Map([
     ['gamepb.friendpb.FriendService.GetFriendList', 20],
     // 宠物旅行状态读取（正常靠推送 + 精准时间墙钟唤醒，限额防止异常情况下挤占农场/牧场预算）
     ['gamepb.travelpb.TravelService.GetTravelInfo', 12],
+    ['gamepb.travelpb.TravelService.ListSentInvites', 12],
+    ['gamepb.travelpb.TravelService.ListReceivedInvites', 12],
     // 密友列表与稀有商店读取限额
     ['gamepb.closefriendpb.CloseFriendService.GetCloseFriends', 12],
     ['gamepb.shoppb.ShopService.RefreshShopInfo', 12],

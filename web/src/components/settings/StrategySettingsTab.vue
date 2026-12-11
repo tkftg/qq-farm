@@ -33,6 +33,8 @@ interface StrategySettings {
   petTravelPreferredDog: number
   petTravelFoodStrategy: string
   petTravelPreferredFood: number
+  petTravelAcceptInviteGids: number[]
+  petTravelSendInviteGids: number[]
   prioritize2x2Crops: boolean
   bagSeedPriority: number[]
   bagSeedFallbackStrategy: string

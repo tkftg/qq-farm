@@ -42,6 +42,8 @@ const defaultAutomation = {
   pet_travel_auto_depart: true,
   pet_travel_auto_buy_food: true,
   pet_travel_auto_toy: true,
+  pet_travel_auto_accept_invite: false,
+  pet_travel_auto_send_invite: false,
   fertilizer_gift: false,
   fertilizer_buy_organic: false,
   fertilizer_buy_normal: false,

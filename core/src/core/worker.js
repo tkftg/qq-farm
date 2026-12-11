@@ -2304,6 +2304,18 @@ async function handleApiCall(msg) {
             case 'getPetTravelDiaries':
                 result = await require('../services/pet-travel').getTravelDiariesView(args[0], args[1]);
                 break;
+            case 'petTravelDeployDog':
+                result = await require('../services/pet-travel').manualDeployDog(args[0]);
+                break;
+            case 'petTravelWithdrawDog':
+                result = await require('../services/pet-travel').manualWithdrawDog();
+                break;
+            case 'getPetTravelInvites':
+                result = await require('../services/pet-travel').getTravelInvitesView();
+                break;
+            case 'petTravelSendInvite':
+                result = await require('../services/pet-travel').manualSendInvite(args[0]);
+                break;
             case 'getFriends':
                 result = await getFriendsList(args[0] === true);
                 break;
@@ -2485,6 +2497,11 @@ async function handleApiCall(msg) {
             case 'refreshRareShop': {
                 const { refreshRareShopByDiamond } = require('../services/rare-shop');
                 result = await refreshRareShopByDiamond(args[0] || {});
+                break;
+            }
+            case 'refreshRareShopByAd': {
+                const { tryRefreshRareShopByAd } = require('../services/rare-shop');
+                result = await tryRefreshRareShopByAd();
                 break;
             }
             case 'runRareShopAutoBuy': {

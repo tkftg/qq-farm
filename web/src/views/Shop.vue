@@ -61,6 +61,7 @@ const rareAutoBuyEnabled = ref(true)
 const rareAllowGold = ref(true)
 const rareAllowDiamond = ref(false)
 const rareAutoRunning = ref(false)
+const rareAdRefreshing = ref(false)
 const nowSeconds = ref(Math.floor(Date.now() / 1000))
 let mallExpiryTimer: ReturnType<typeof setInterval> | undefined
 
@@ -450,6 +451,41 @@ async function handleRunRareAutoBuy() {
   }
 }
 
+async function handleRefreshRareShopByAd() {
+  if (!currentAccountId.value || !rareShop.value || rareAdRefreshing.value)
+    return
+  const adCh = rareShop.value.channels.ad
+  if (adCh.left <= 0) {
+    toast.warning('本周期广告刷新次数已用完')
+    return
+  }
+  rareAdRefreshing.value = true
+  try {
+    const res = await shopStore.refreshRareShopByAd(currentAccountId.value)
+    if (res?.ok && res.data) {
+      if (res.data.refreshed) {
+        toast.success(res.data.message || '稀有商店货架已刷新')
+        await shopStore.fetchRareShop(currentAccountId.value, true)
+      }
+      else if (res.data.adWatchRequired) {
+        toast.info(res.data.message || '当前账号无免广告特权，需在手机端微信/QQ小程序内观看广告刷新')
+      }
+      else {
+        toast.warning(res.data.message || '当前无法使用广告刷新')
+      }
+    }
+    else {
+      toast.error(res?.error || '广告刷新请求失败')
+    }
+  }
+  catch (err: any) {
+    toast.error(err?.response?.data?.error || err.message || '广告刷新请求失败')
+  }
+  finally {
+    rareAdRefreshing.value = false
+  }
+}
+
 const rareNextRefreshText = computed(() => {
   const ts = Number(rareShop.value?.refreshState?.nextRefreshTime || 0)
   if (!ts)
@@ -586,6 +622,9 @@ onUnmounted(() => {
             </div>
             <div class="text-xs text-gray-500 dark:text-gray-400">
               每周一、周五自动刷新，下次刷新：{{ rareNextRefreshText }}
+              <span v-if="rareShop && rareShop.channels.ad.limit > 0" class="ml-2 text-amber-600 dark:text-amber-400">
+                · 广告免费刷新剩余 {{ rareShop.channels.ad.left }}/{{ rareShop.channels.ad.limit }}（免看特权可直接刷，普通账号需回手机小程序看广告）
+              </span>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -596,6 +635,15 @@ onUnmounted(() => {
               @click="handleRunRareAutoBuy"
             >
               {{ rareAutoRunning ? '执行中...' : '立即按策略购买' }}
+            </button>
+            <button
+              v-if="rareShop && rareShop.channels.ad.limit > 0"
+              class="rounded-lg bg-amber-500 px-3 py-1.5 text-xs text-white font-medium transition hover:bg-amber-600 disabled:opacity-50"
+              type="button"
+              :disabled="rareAdRefreshing || rareShop.channels.ad.left <= 0"
+              @click="handleRefreshRareShopByAd"
+            >
+              {{ rareAdRefreshing ? '尝试中...' : `广告刷新 (${rareShop.channels.ad.left}/${rareShop.channels.ad.limit})` }}
             </button>
             <button
               v-if="rareShop && rareShop.channels.diamond.limit > 0"

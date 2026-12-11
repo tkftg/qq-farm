@@ -30,6 +30,66 @@ const PHASE_NAMES = Object.freeze({
     [TRAVEL_PET_PHASE.PENDING_CLAIM]: '待结算领奖',
 });
 
+const TRAVEL_INVITE_STATE = Object.freeze({
+    UNKNOWN: 0,
+    OPEN: 1,
+    PAIRED: 2,
+    CLOSED: 3,
+    DONE: 4,
+});
+
+const INVITE_STATE_NAMES = Object.freeze({
+    [TRAVEL_INVITE_STATE.UNKNOWN]: '未知',
+    [TRAVEL_INVITE_STATE.OPEN]: '可加入',
+    [TRAVEL_INVITE_STATE.PAIRED]: '已结伴',
+    [TRAVEL_INVITE_STATE.CLOSED]: '已关闭',
+    [TRAVEL_INVITE_STATE.DONE]: '已完成',
+});
+
+const TRAVEL_INVITE_FRIEND_STATE = Object.freeze({
+    NONE: 0,
+    INVITED: 1,
+    PAIRED: 2,
+});
+
+const INVITE_FRIEND_STATE_NAMES = Object.freeze({
+    [TRAVEL_INVITE_FRIEND_STATE.NONE]: '未邀请',
+    [TRAVEL_INVITE_FRIEND_STATE.INVITED]: '已邀请',
+    [TRAVEL_INVITE_FRIEND_STATE.PAIRED]: '已结伴',
+});
+
+const TRAVEL_FRIEND_BUSY_STATE = Object.freeze({
+    UNKNOWN: 0,
+    AVAILABLE: 1,
+    PREPARING: 2,
+    TRAVELING: 3,
+    FATIGUE: 4,
+    NO_DOG: 5,
+    LOCKED: 6,
+});
+
+const FRIEND_BUSY_STATE_NAMES = Object.freeze({
+    [TRAVEL_FRIEND_BUSY_STATE.UNKNOWN]: '未知',
+    [TRAVEL_FRIEND_BUSY_STATE.AVAILABLE]: '空闲',
+    [TRAVEL_FRIEND_BUSY_STATE.PREPARING]: '准备中',
+    [TRAVEL_FRIEND_BUSY_STATE.TRAVELING]: '旅行中',
+    [TRAVEL_FRIEND_BUSY_STATE.FATIGUE]: '疲劳中',
+    [TRAVEL_FRIEND_BUSY_STATE.NO_DOG]: '无宠物',
+    [TRAVEL_FRIEND_BUSY_STATE.LOCKED]: '未解锁',
+});
+
+const TRAVEL_COMPANION_ROLE = Object.freeze({
+    UNKNOWN: 0,
+    HOST: 1,
+    GUEST: 2,
+});
+
+const COMPANION_ROLE_NAMES = Object.freeze({
+    [TRAVEL_COMPANION_ROLE.UNKNOWN]: '',
+    [TRAVEL_COMPANION_ROLE.HOST]: '发起人',
+    [TRAVEL_COMPANION_ROLE.GUEST]: '受邀搭档',
+});
+
 const foodMap = new Map((CONFIG.foods || []).map(f => [Number(f.id), f]));
 const toyMap = new Map((CONFIG.toys || []).map(t => [Number(t.id), t]));
 const shopGoodsMap = new Map((CONFIG.shopGoods || []).map(g => [Number(g.goodsId), g]));
@@ -415,12 +475,14 @@ function analyzeTravelSummary(summary, dogInfoReply = null, nowMs = Date.now()) 
     };
 
     const partnerRaw = safe.partner || null;
+    const partnerRole = partnerRaw ? toNum(partnerRaw.role) : 0;
     const partner = partnerRaw && toNum(partnerRaw.gid) > 0
         ? {
             gid: toNum(partnerRaw.gid),
             name: String(partnerRaw.name || ''),
             avatar: String(partnerRaw.avatar || ''),
-            role: toNum(partnerRaw.role),
+            role: partnerRole,
+            roleName: COMPANION_ROLE_NAMES[partnerRole] || '',
         }
         : null;
 
@@ -631,6 +693,7 @@ function buildPanelView(analysis) {
         toyItems: analysis.toyItems,
         goods: analysis.goods,
         partner: analysis.partner,
+        inviteToken: analysis.inviteToken || '',
         nextWakeAtMs: analysis.nextWakeAtMs,
         catalog: {
             foods: CONFIG.foods || [],
@@ -641,11 +704,158 @@ function buildPanelView(analysis) {
     };
 }
 
+/** 归一化收到的结伴邀请列表 */
+function normalizeReceivedInvites(reply) {
+    const rawList = Array.isArray(reply && reply.invites) ? reply.invites : [];
+    return rawList
+        .map((inv) => {
+            const tripId = toNum(inv && inv.trip_id);
+            const hostGid = toNum(inv && inv.gid);
+            const totalSeconds = Math.max(0, toNum(inv && inv.total_seconds));
+            const elapsedSeconds = Math.max(0, toNum(inv && inv.elapsed_seconds));
+            const remainSeconds = Math.max(0, totalSeconds - elapsedSeconds);
+            const standardMinutes = Math.max(0, toNum(inv && inv.standard_minutes));
+            const state = toNum(inv && inv.state);
+            const inviteToken = String((inv && inv.invite_token) || '');
+            const canAccept = state === TRAVEL_INVITE_STATE.OPEN
+                && tripId > 0
+                && hostGid > 0
+                && inviteToken.length > 0;
+
+            return {
+                tripId,
+                hostGid,
+                name: String((inv && inv.name) || '') || `好友#${hostGid}`,
+                avatar: String((inv && inv.avatar) || ''),
+                totalSeconds,
+                elapsedSeconds,
+                remainSeconds,
+                standardMinutes,
+                state,
+                stateName: INVITE_STATE_NAMES[state] || '未知',
+                inviteToken,
+                canAccept,
+            };
+        })
+        .filter(item => item.tripId > 0 || item.hostGid > 0);
+}
+
+/** 归一化可邀请好友与已发送邀请状态 */
+function normalizeSentInvites(reply) {
+    const canInvite = Boolean(reply && reply.can_invite);
+    const rawFriends = Array.isArray(reply && reply.friends) ? reply.friends : [];
+    const friends = rawFriends
+        .map((entry) => {
+            const f = (entry && entry.friend) || {};
+            const gid = toNum(f.gid);
+            if (gid <= 0) return null;
+            const inviteState = toNum(entry && entry.invite_state);
+            const busyState = toNum(entry && entry.busy_state);
+            const name = String(f.remark || f.name || '').trim() || `好友#${gid}`;
+            const canInviteNow = canInvite
+                && inviteState === TRAVEL_INVITE_FRIEND_STATE.NONE
+                && (busyState === TRAVEL_FRIEND_BUSY_STATE.AVAILABLE || busyState === TRAVEL_FRIEND_BUSY_STATE.UNKNOWN);
+
+            return {
+                gid,
+                name,
+                avatar: String(f.avatar_url || ''),
+                level: Math.max(0, toNum(f.level)),
+                inviteState,
+                inviteStateName: INVITE_FRIEND_STATE_NAMES[inviteState] || '未知',
+                busyState,
+                busyStateName: FRIEND_BUSY_STATE_NAMES[busyState] || '未知',
+                travelStartSec: toNum(entry && entry.travel_start_s),
+                travelEndSec: toNum(entry && entry.travel_end_s),
+                canInviteNow,
+            };
+        })
+        .filter(Boolean);
+
+    return {
+        canInvite,
+        total: Math.max(friends.length, toNum(reply && reply.total)),
+        friends,
+    };
+}
+
+/**
+ * 自动接受邀请筛选：
+ * - 仅从 canAccept 为 true 的有效邀请中选择；
+ * - 若 acceptWhitelistGids 非空：仅保留白名单内的 hostGid，并按白名单先后顺序优先，同序按 elapsedSeconds 升序取最新；
+ * - 若 acceptWhitelistGids 为空：按 elapsedSeconds 升序取最新一条邀请。
+ */
+function selectAutoAcceptInvite(receivedInvites = [], acceptWhitelistGids = []) {
+    const candidates = (Array.isArray(receivedInvites) ? receivedInvites : [])
+        .filter(inv => inv && inv.canAccept === true);
+    if (candidates.length === 0) return null;
+
+    const whitelist = [];
+    for (const raw of (Array.isArray(acceptWhitelistGids) ? acceptWhitelistGids : [])) {
+        const gid = toNum(raw);
+        if (gid > 0 && !whitelist.includes(gid)) whitelist.push(gid);
+    }
+
+    if (whitelist.length > 0) {
+        const orderMap = new Map(whitelist.map((gid, idx) => [gid, idx]));
+        const matched = candidates
+            .filter(inv => orderMap.has(inv.hostGid))
+            .sort((a, b) => {
+                const orderDiff = orderMap.get(a.hostGid) - orderMap.get(b.hostGid);
+                if (orderDiff !== 0) return orderDiff;
+                return (a.elapsedSeconds - b.elapsedSeconds) || (b.tripId - a.tripId);
+            });
+        return matched[0] || null;
+    }
+
+    const sorted = [...candidates].sort((a, b) => (a.elapsedSeconds - b.elapsedSeconds) || (b.tripId - a.tripId));
+    return sorted[0] || null;
+}
+
+/**
+ * 自动发送邀请筛选：
+ * - canInvite 为 false 时返回 []；
+ * - 仅筛选 inviteState === 0 且空闲的好友（若列表包含明确 busyState > 0 的记录则严格要求 busyState === 1，否则兼容 busyState === 0）；
+ * - 若 sendWhitelistGids 非空：仅保留白名单内且满足条件的好友，并按白名单顺序截取最多 maxPerCall 个；
+ * - 若 sendWhitelistGids 为空：按服务端返回顺序截取最多 maxPerCall 个。
+ */
+function selectAutoSendInviteGids(sentInvitesData, sendWhitelistGids = [], maxPerCall = 10) {
+    if (!sentInvitesData || sentInvitesData.canInvite !== true) return [];
+    const friends = Array.isArray(sentInvitesData.friends) ? sentInvitesData.friends : [];
+    const hasExplicitBusyState = friends.some(f => toNum(f && f.busyState) > TRAVEL_FRIEND_BUSY_STATE.UNKNOWN);
+    const eligible = friends.filter((f) => {
+        if (!f || toNum(f.gid) <= 0) return false;
+        if (toNum(f.inviteState) !== TRAVEL_INVITE_FRIEND_STATE.NONE) return false;
+        const busy = toNum(f.busyState);
+        return hasExplicitBusyState
+            ? busy === TRAVEL_FRIEND_BUSY_STATE.AVAILABLE
+            : (busy === TRAVEL_FRIEND_BUSY_STATE.AVAILABLE || busy === TRAVEL_FRIEND_BUSY_STATE.UNKNOWN);
+    });
+    if (eligible.length === 0) return [];
+
+    const limit = Math.max(1, toNum(maxPerCall) || 10);
+    const whitelist = [];
+    for (const raw of (Array.isArray(sendWhitelistGids) ? sendWhitelistGids : [])) {
+        const gid = toNum(raw);
+        if (gid > 0 && !whitelist.includes(gid)) whitelist.push(gid);
+    }
+
+    if (whitelist.length > 0) {
+        const eligibleSet = new Set(eligible.map(f => toNum(f.gid)));
+        return whitelist.filter(gid => eligibleSet.has(gid)).slice(0, limit);
+    }
+    return eligible.map(f => toNum(f.gid)).slice(0, limit);
+}
+
 module.exports = {
     GOLD_ITEM_ID,
     DIAMOND_ITEM_ID,
     TRAVEL_PET_PHASE,
     PHASE_NAMES,
+    TRAVEL_INVITE_STATE,
+    TRAVEL_INVITE_FRIEND_STATE,
+    TRAVEL_FRIEND_BUSY_STATE,
+    TRAVEL_COMPANION_ROLE,
     getFoodMeta,
     getToyMeta,
     getGoodsMeta,
@@ -663,4 +873,8 @@ module.exports = {
     selectAutoFood,
     selectAutoToy,
     buildPanelView,
+    normalizeReceivedInvites,
+    normalizeSentInvites,
+    selectAutoAcceptInvite,
+    selectAutoSendInviteGids,
 };

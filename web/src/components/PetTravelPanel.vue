@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PetTravelGoods } from '@/stores/pet-travel'
+import type { PetTravelDog, PetTravelGoods, PetTravelReceivedInvite } from '@/stores/pet-travel'
 import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -7,34 +7,42 @@ import ConfirmModal from '@/components/ConfirmModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountStore } from '@/stores/account'
 import { usePetTravelStore } from '@/stores/pet-travel'
+import { useSettingStore } from '@/stores/setting'
 import { useStatusStore } from '@/stores/status'
 import { useToastStore } from '@/stores/toast'
 
 const accountStore = useAccountStore()
 const travelStore = usePetTravelStore()
+const settingStore = useSettingStore()
 const statusStore = useStatusStore()
 const toast = useToastStore()
 
 const { currentAccountId } = storeToRefs(accountStore)
+const { settings } = storeToRefs(settingStore)
 const { realtimeConnected } = storeToRefs(statusStore)
 const {
   view,
   cities,
   diaries,
   diariesHasMore,
+  invites,
   loading,
   mapLoading,
   diariesLoading,
+  invitesLoading,
   operating,
   error,
 } = storeToRefs(travelStore)
 
-const subTab = ref<'main' | 'shop' | 'map' | 'diaries'>('main')
+const subTab = ref<'main' | 'invites' | 'shop' | 'map' | 'diaries'>('main')
 const nowSec = ref(Math.floor(Date.now() / 1000))
 const selectedDogId = ref<number>(0)
 const selectedFoodId = ref<number>(0)
 const selectedToyId = ref<number>(0)
 const buyQuantities = ref<Record<number, number>>({})
+const inviteFriendSearch = ref('')
+const selectedInviteGids = ref<number[]>([])
+const savingWhitelist = ref(false)
 
 const confirmBuyModal = ref<{
   show: boolean
@@ -91,6 +99,16 @@ const expProgressText = computed(() => {
 const availableDogs = computed(() => (view.value?.dogs || []).filter(d => d.canDepart))
 const goldGoods = computed(() => (view.value?.goods || []).filter(g => g.currencyType === 'gold'))
 const diamondOrOtherGoods = computed(() => (view.value?.goods || []).filter(g => g.currencyType !== 'gold'))
+const acceptableInviteCount = computed(() => (invites.value?.received || []).filter(i => i.canAccept).length)
+const acceptWhitelistSet = computed(() => new Set(settings.value.petTravelAcceptInviteGids || []))
+const sendWhitelistSet = computed(() => new Set(settings.value.petTravelSendInviteGids || []))
+const filteredInviteFriends = computed(() => {
+  const friends = invites.value?.sent?.friends || []
+  const kw = inviteFriendSearch.value.trim().toLowerCase()
+  if (!kw)
+    return friends
+  return friends.filter(f => f.name.toLowerCase().includes(kw) || String(f.gid).includes(kw))
+})
 
 function syncDefaults() {
   if (!view.value)
@@ -125,6 +143,106 @@ async function loadOverview(force = false) {
   if (!currentAccountId.value)
     return
   await travelStore.fetchOverview(force, String(currentAccountId.value))
+}
+
+async function handleDeployDog(dog: PetTravelDog) {
+  if (!currentAccountId.value)
+    return
+  try {
+    await travelStore.deployDog(dog.dogId, String(currentAccountId.value))
+    toast.success(`已将 ${dog.name} 设为看家犬`)
+  }
+  catch (err: any) {
+    toast.error(err?.response?.data?.error || err?.message || '切换看家犬失败')
+  }
+}
+
+async function handleWithdrawDog() {
+  if (!currentAccountId.value)
+    return
+  try {
+    await travelStore.withdrawDog(String(currentAccountId.value))
+    toast.success('已收回当前看家犬')
+  }
+  catch (err: any) {
+    toast.error(err?.response?.data?.error || err?.message || '收回看家犬失败')
+  }
+}
+
+async function handleAcceptInviteDepart(invite: PetTravelReceivedInvite) {
+  if (!currentAccountId.value)
+    return
+  if (!selectedDogId.value || !selectedFoodId.value) {
+    toast.warning('请先在上方选择出发宠物与食物')
+    return
+  }
+  try {
+    await travelStore.depart({
+      dogId: selectedDogId.value,
+      foodId: selectedFoodId.value,
+      foodCount: 1,
+      toyId: selectedToyId.value || 0,
+      toyCount: 1,
+      hostGid: invite.hostGid,
+      tripId: invite.tripId,
+      inviteToken: invite.inviteToken,
+    }, String(currentAccountId.value))
+    toast.success(`已接受 ${invite.name} 的结伴邀请并出发`)
+    await travelStore.fetchInvites(String(currentAccountId.value))
+  }
+  catch (err: any) {
+    toast.error(err?.response?.data?.error || err?.message || '结伴出发失败')
+  }
+}
+
+function toggleSelectedInviteGid(gid: number) {
+  if (selectedInviteGids.value.includes(gid))
+    selectedInviteGids.value = selectedInviteGids.value.filter(id => id !== gid)
+  else
+    selectedInviteGids.value = [...selectedInviteGids.value, gid]
+}
+
+async function handleSendInvites(gids: number[]) {
+  if (!currentAccountId.value || gids.length === 0)
+    return
+  try {
+    await travelStore.sendInvite(gids, String(currentAccountId.value))
+    selectedInviteGids.value = selectedInviteGids.value.filter(id => !gids.includes(id))
+    toast.success(`已发送 ${gids.length} 位好友的结伴邀请`)
+  }
+  catch (err: any) {
+    toast.error(err?.response?.data?.error || err?.message || '发送结伴邀请失败')
+  }
+}
+
+async function toggleInviteWhitelist(key: 'petTravelAcceptInviteGids' | 'petTravelSendInviteGids', gid: number, name: string) {
+  if (!currentAccountId.value || savingWhitelist.value)
+    return
+  const accountId = String(currentAccountId.value)
+  savingWhitelist.value = true
+  try {
+    await settingStore.fetchSettings(accountId)
+    const currentList = Array.isArray(settings.value[key]) ? [...settings.value[key]!] : []
+    const exists = currentList.includes(gid)
+    const nextList = exists ? currentList.filter(id => id !== gid) : [...currentList, gid]
+    const res = await settingStore.saveSettings(accountId, {
+      ...settings.value,
+      [key]: nextList,
+    })
+    if (res.ok) {
+      const scopeLabel = key === 'petTravelAcceptInviteGids' ? '自动接受名单' : '自动邀请名单'
+      toast.success(exists ? `已将 ${name} 移出${scopeLabel}` : `已将 ${name} 加入${scopeLabel}`)
+    }
+    else {
+      toast.error(res.error || '更新名单失败')
+    }
+  }
+  catch (err: any) {
+    toast.error(err?.response?.data?.error || err?.message || '更新名单失败')
+  }
+  finally {
+    savingWhitelist.value = false
+  }
 }
 
 async function handleOperateAuto() {
@@ -234,9 +352,15 @@ function handleClickBuy(goods: PetTravelGoods) {
   void executeBuy(goods, num, false)
 }
 
-async function switchSubTab(next: 'main' | 'shop' | 'map' | 'diaries') {
+async function switchSubTab(next: 'main' | 'invites' | 'shop' | 'map' | 'diaries') {
   subTab.value = next
-  if (next === 'map' && cities.value.length === 0) {
+  if (next === 'invites') {
+    await Promise.all([
+      travelStore.fetchInvites(String(currentAccountId.value)),
+      settingStore.fetchSettings(String(currentAccountId.value)),
+    ])
+  }
+  else if (next === 'map' && cities.value.length === 0) {
     await travelStore.fetchMap(String(currentAccountId.value))
   }
   else if (next === 'diaries' && diaries.value.length === 0) {
@@ -255,14 +379,19 @@ useIntervalFn(() => {
 }, 20_000)
 
 watch(currentAccountId, () => {
+  selectedInviteGids.value = []
   travelStore.reset()
-  if (currentAccountId.value)
+  if (currentAccountId.value) {
     void loadOverview(true)
+    void settingStore.fetchSettings(String(currentAccountId.value))
+  }
 })
 
 onMounted(() => {
-  if (currentAccountId.value)
+  if (currentAccountId.value) {
     void loadOverview(false)
+    void settingStore.fetchSettings(String(currentAccountId.value))
+  }
 })
 </script>
 
@@ -303,18 +432,26 @@ onMounted(() => {
         <button
           v-for="tab in [
             { key: 'main', label: '出行概览' },
+            { key: 'invites', label: '结伴邀请', badge: acceptableInviteCount },
             { key: 'shop', label: '旅行商店' },
             { key: 'map', label: '地图解锁' },
             { key: 'diaries', label: '旅行游记' },
           ]"
           :key="tab.key"
-          class="rounded-md px-3 py-1.5 text-sm font-medium transition-colors"
+          class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors"
           :class="subTab === tab.key
             ? 'bg-amber-500 text-white shadow-sm'
             : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600'"
           @click="switchSubTab(tab.key as any)"
         >
-          {{ tab.label }}
+          <span>{{ tab.label }}</span>
+          <span
+            v-if="tab.badge && tab.badge > 0"
+            class="rounded-full px-1.5 py-0.2 text-[10px] font-bold"
+            :class="subTab === tab.key ? 'bg-white/25 text-white' : 'bg-rose-500 text-white'"
+          >
+            {{ tab.badge }}
+          </span>
         </button>
       </div>
 
@@ -346,6 +483,13 @@ onMounted(() => {
               </div>
               <div v-if="liveRemainSec > 0" class="mt-1 text-xs text-emerald-600 dark:text-emerald-400">
                 剩余时间：{{ formatDuration(liveRemainSec) }}
+              </div>
+              <div v-if="view.partner" class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-blue-700 dark:text-blue-300">
+                <span class="i-carbon-friendship text-sm" />
+                <span>结伴搭档：{{ view.partner.name || `好友#${view.partner.gid}` }}</span>
+                <span v-if="view.partner.roleName" class="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] dark:bg-blue-900/40">
+                  {{ view.partner.roleName }}
+                </span>
               </div>
             </div>
 
@@ -411,16 +555,36 @@ onMounted(() => {
                     速度 {{ dog.speed }} · {{ !dog.owned ? '未拥有' : !dog.activated ? '未激活' : dog.expired ? '已过期' : dog.fatigueRemainSec > 0 ? `疲劳 ${formatDuration(Math.max(0, dog.fatigueUntil - nowSec))}` : dog.phaseName }}
                   </div>
                 </div>
-                <span
-                  class="rounded px-2 py-0.5 text-[11px] font-medium"
-                  :class="dog.canDepart
-                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
-                    : dog.phase > 0
-                      ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
-                      : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'"
-                >
-                  {{ dog.canDepart ? '可出发' : dog.phase > 0 ? dog.phaseName : '不可用' }}
-                </span>
+                <div class="flex shrink-0 items-center gap-1.5">
+                  <button
+                    v-if="dog.owned && dog.activated && !dog.expired && dog.isDeployed"
+                    type="button"
+                    class="border border-blue-200 rounded bg-blue-50 px-2 py-0.5 text-[11px] text-blue-700 font-medium transition dark:border-blue-800 dark:bg-blue-900/30 hover:bg-blue-100 dark:text-blue-300 disabled:opacity-50"
+                    :disabled="!connected || operating"
+                    @click="handleWithdrawDog"
+                  >
+                    收回看家
+                  </button>
+                  <button
+                    v-else-if="dog.owned && dog.activated && !dog.expired && dog.phase === 0"
+                    type="button"
+                    class="border border-gray-200 rounded bg-white px-2 py-0.5 text-[11px] text-gray-700 font-medium transition dark:border-gray-600 dark:bg-gray-800 hover:bg-gray-100 dark:text-gray-200 disabled:opacity-50"
+                    :disabled="!connected || operating"
+                    @click="handleDeployDog(dog)"
+                  >
+                    设为看家
+                  </button>
+                  <span
+                    class="rounded px-2 py-0.5 text-[11px] font-medium"
+                    :class="dog.canDepart
+                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+                      : dog.phase > 0
+                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
+                        : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'"
+                  >
+                    {{ dog.canDepart ? '可出发' : dog.phase > 0 ? dog.phaseName : '不可用' }}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -505,7 +669,224 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- 子标签 2：旅行商店 -->
+        <!-- 子标签 2：结伴邀请 -->
+        <div v-else-if="subTab === 'invites'" class="mt-4 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2 text-xs dark:bg-gray-900/30">
+            <div class="text-gray-600 dark:text-gray-300">
+              <span v-if="view.partner" class="text-blue-700 font-medium dark:text-blue-300">
+                当前已与 {{ view.partner.name || `好友#${view.partner.gid}` }} 结伴旅行中
+              </span>
+              <span v-else-if="view.activeDog">
+                {{ view.activeDog.name }} 出行中（可在此邀请好友加入结伴）
+              </span>
+              <span v-else>
+                当前未出发（可直接接受收到的结伴邀请出发）
+              </span>
+            </div>
+            <BaseButton size="sm" variant="secondary" :loading="invitesLoading" @click="travelStore.fetchInvites(String(currentAccountId))">
+              刷新邀请列表
+            </BaseButton>
+          </div>
+
+          <!-- 收到的结伴邀请 -->
+          <div class="border border-gray-200 rounded-lg p-3 dark:border-gray-700">
+            <h4 class="mb-2 text-sm text-gray-800 font-semibold dark:text-gray-200">
+              收到的结伴邀请 ({{ invites?.received?.length || 0 }})
+            </h4>
+
+            <div v-if="!view.activeDog && (invites?.received?.length || 0) > 0" class="grid grid-cols-1 mb-3 gap-2 rounded-lg bg-gray-50 p-2.5 md:grid-cols-3 dark:bg-gray-900/30">
+              <div>
+                <label class="mb-1 block text-[11px] text-gray-500">出发宠物</label>
+                <select v-model.number="selectedDogId" class="w-full border border-gray-300 rounded bg-white px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-700">
+                  <option :value="0">
+                    请选择可用宠物
+                  </option>
+                  <option v-for="dog in availableDogs" :key="dog.dogId" :value="dog.dogId">
+                    {{ dog.name }} (速度 {{ dog.speed }})
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label class="mb-1 block text-[11px] text-gray-500">携带食物</label>
+                <select v-model.number="selectedFoodId" class="w-full border border-gray-300 rounded bg-white px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-700">
+                  <option :value="0">
+                    请选择食物
+                  </option>
+                  <option v-for="food in view.foodItems" :key="food.id" :value="food.id">
+                    {{ food.name }} ×{{ food.count }}
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label class="mb-1 block text-[11px] text-gray-500">携带玩具 (可选)</label>
+                <select v-model.number="selectedToyId" class="w-full border border-gray-300 rounded bg-white px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-700">
+                  <option :value="0">
+                    不携带玩具
+                  </option>
+                  <option v-for="toy in view.toyItems" :key="toy.id" :value="toy.id">
+                    {{ toy.name }} ×{{ toy.count }}
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div v-if="invitesLoading && !invites" class="py-4 text-center text-xs text-gray-400">
+              正在读取收到的结伴邀请...
+            </div>
+            <div v-else-if="invites?.receivedError" class="text-xs text-rose-500">
+              {{ invites.receivedError }}
+            </div>
+            <div v-else-if="!invites?.received?.length" class="py-3 text-xs text-gray-400">
+              暂无收到的结伴邀请。
+            </div>
+            <div v-else class="space-y-2">
+              <div
+                v-for="inv in invites.received"
+                :key="`${inv.tripId}-${inv.hostGid}`"
+                class="flex flex-wrap items-center justify-between gap-2 border border-gray-200 rounded-lg px-3 py-2 text-xs dark:border-gray-700"
+              >
+                <div>
+                  <div class="flex items-center gap-2 text-sm text-gray-900 font-medium dark:text-gray-100">
+                    <span>{{ inv.name }}</span>
+                    <span class="text-xs text-gray-400 font-normal">({{ inv.hostGid }})</span>
+                    <span
+                      class="rounded px-1.5 py-0.5 text-[10px]"
+                      :class="inv.canAccept ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'"
+                    >
+                      {{ inv.stateName }}
+                    </span>
+                  </div>
+                  <div class="mt-0.5 text-gray-500 dark:text-gray-400">
+                    行程时长 {{ inv.standardMinutes || Math.round(inv.totalSeconds / 60) }} 分钟
+                    <span v-if="inv.remainSeconds > 0"> · 剩余 {{ formatDuration(inv.remainSeconds) }}</span>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    class="border rounded px-2 py-1 text-[11px] transition disabled:opacity-50"
+                    :class="acceptWhitelistSet.has(inv.hostGid)
+                      ? 'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+                      : 'border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300'"
+                    :disabled="savingWhitelist"
+                    @click="toggleInviteWhitelist('petTravelAcceptInviteGids', inv.hostGid, inv.name)"
+                  >
+                    {{ acceptWhitelistSet.has(inv.hostGid) ? '移出自动接受' : '设为自动接受' }}
+                  </button>
+                  <BaseButton
+                    size="sm"
+                    variant="primary"
+                    :loading="operating"
+                    :disabled="!connected || !inv.canAccept || !!view.activeDog || !selectedDogId || !selectedFoodId"
+                    @click="handleAcceptInviteDepart(inv)"
+                  >
+                    {{ view.activeDog ? '已有宠物出行中' : inv.canAccept ? '结伴出发' : inv.stateName }}
+                  </BaseButton>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 邀请好友结伴 -->
+          <div class="border border-gray-200 rounded-lg p-3 dark:border-gray-700">
+            <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <h4 class="text-sm text-gray-800 font-semibold dark:text-gray-200">
+                  邀请好友结伴 ({{ invites?.sent?.friends?.length || 0 }})
+                </h4>
+                <span
+                  v-if="invites?.sent"
+                  class="rounded px-2 py-0.5 text-[11px]"
+                  :class="invites.sent.canInvite ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'"
+                >
+                  {{ invites.sent.canInvite ? '当前可发出邀请' : '需先派宠物出发且无搭档' }}
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <input
+                  v-model="inviteFriendSearch"
+                  type="text"
+                  placeholder="搜索好友昵称/GID"
+                  class="w-44 border border-gray-300 rounded px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-700"
+                >
+                <BaseButton
+                  v-if="selectedInviteGids.length > 0"
+                  size="sm"
+                  variant="primary"
+                  :loading="operating"
+                  :disabled="!connected || !invites?.sent?.canInvite"
+                  @click="handleSendInvites(selectedInviteGids)"
+                >
+                  批量邀请 ({{ selectedInviteGids.length }})
+                </BaseButton>
+              </div>
+            </div>
+
+            <div v-if="invites?.sentError" class="text-xs text-rose-500">
+              {{ invites.sentError }}
+            </div>
+            <div v-else-if="!filteredInviteFriends.length" class="py-3 text-xs text-gray-400">
+              暂无符合条件的好友。
+            </div>
+            <div v-else class="grid grid-cols-1 max-h-96 gap-2 overflow-y-auto md:grid-cols-2">
+              <div
+                v-for="f in filteredInviteFriends"
+                :key="f.gid"
+                class="flex items-center justify-between gap-2 border border-gray-200 rounded-lg px-3 py-2 text-xs dark:border-gray-700"
+              >
+                <div class="min-w-0 flex items-center gap-2">
+                  <input
+                    v-if="f.canInviteNow"
+                    type="checkbox"
+                    :checked="selectedInviteGids.includes(f.gid)"
+                    class="shrink-0"
+                    @change="toggleSelectedInviteGid(f.gid)"
+                  >
+                  <div class="min-w-0">
+                    <div class="truncate text-sm text-gray-900 font-medium dark:text-gray-100">
+                      {{ f.name }} <span class="text-xs text-gray-400 font-normal">Lv.{{ f.level }}</span>
+                    </div>
+                    <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+                      <span>GID {{ f.gid }}</span>
+                      <span>·</span>
+                      <span>{{ f.busyStateName }}</span>
+                      <span
+                        v-if="f.inviteState > 0"
+                        class="rounded bg-blue-100 px-1.5 py-0.2 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
+                      >
+                        {{ f.inviteStateName }}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    class="border rounded px-2 py-1 text-[11px] transition disabled:opacity-50"
+                    :class="sendWhitelistSet.has(f.gid)
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+                      : 'border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300'"
+                    :disabled="savingWhitelist"
+                    @click="toggleInviteWhitelist('petTravelSendInviteGids', f.gid, f.name)"
+                  >
+                    {{ sendWhitelistSet.has(f.gid) ? '自动邀请中' : '加入自动邀请' }}
+                  </button>
+                  <BaseButton
+                    size="sm"
+                    variant="secondary"
+                    :loading="operating"
+                    :disabled="!connected || !f.canInviteNow"
+                    @click="handleSendInvites([f.gid])"
+                  >
+                    {{ f.inviteState === 1 ? '已邀请' : f.inviteState === 2 ? '已结伴' : '邀请' }}
+                  </BaseButton>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 子标签 3：旅行商店 -->
         <div v-else-if="subTab === 'shop'" class="mt-4 space-y-5">
           <div>
             <h4 class="mb-2 flex items-center gap-2 text-sm text-gray-900 font-semibold dark:text-gray-100">

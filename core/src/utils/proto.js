@@ -62,6 +62,7 @@ async function performLoad() {
         getResourcePath('proto', 'homesteadpb.proto'),
         getResourcePath('proto', 'travelpb.proto'),
         getResourcePath('proto', 'closefriendpb.proto'),
+        getResourcePath('proto', 'iaapb.proto'),
     ], { keepCase: true });
 
     // 网关
@@ -257,6 +258,10 @@ async function performLoad() {
     resolved.ClaimSkillGiftsRequest = newRoot.lookupType('gamepb.dogpb.ClaimSkillGiftsRequest');
     resolved.ClaimSkillGiftsReply = newRoot.lookupType('gamepb.dogpb.ClaimSkillGiftsReply');
     resolved.PendingGiftCountNotify = newRoot.lookupType('gamepb.dogpb.PendingGiftCountNotify');
+    resolved.DeployDogRequest = newRoot.lookupType('gamepb.dogpb.DeployDogRequest');
+    resolved.DeployDogReply = newRoot.lookupType('gamepb.dogpb.DeployDogReply');
+    resolved.WithdrawDogRequest = newRoot.lookupType('gamepb.dogpb.WithdrawDogRequest');
+    resolved.WithdrawDogReply = newRoot.lookupType('gamepb.dogpb.WithdrawDogReply');
 
 
     // 任务
@@ -328,6 +333,14 @@ async function performLoad() {
             for (const def of closeFriendPkg.nestedArray) {
                 if (!def.name || !(def instanceof protobuf.Type)) continue;
                 resolved[`CloseFriend${def.name}`] = def;
+            }
+        }
+        // 广告服务（gamepb.iaapb）使用 `Iaa<Name>` 前缀，提供请求/状态识别支持
+        const iaaPkg = newRoot.lookup('gamepb.iaapb');
+        if (iaaPkg) {
+            for (const def of iaaPkg.nestedArray) {
+                if (!def.name || !(def instanceof protobuf.Type)) continue;
+                resolved[`Iaa${def.name}`] = def;
             }
         }
     }

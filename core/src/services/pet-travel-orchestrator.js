@@ -20,6 +20,8 @@ const {
     getPetTravelPreferredDog,
     getPetTravelFoodStrategy,
     getPetTravelPreferredFood,
+    getPetTravelAcceptInviteGids,
+    getPetTravelSendInviteGids,
 } = require('../models/store');
 const { recordEvent } = require('./daily-events');
 const dogSkillGifts = require('./dog-skill-gifts');
@@ -27,11 +29,14 @@ const api = require('./pet-travel-api');
 const analyzer = require('./pet-travel-analyzer');
 
 const UNLOCK_COOLDOWN_MS = 30 * 60_000;
+const AUTO_INVITE_RETRY_MS = 10 * 60_000;
 
 let isCheckingPetTravel = false;
 let nextReadyAtMs = 0;
 let unlockCooldownUntil = 0;
 let unlockLoggedOnce = false;
+let lastAutoInviteTripId = 0;
+let lastAutoInviteAt = 0;
 
 function businessError(code, message) {
     const err = new Error(message);
@@ -80,6 +85,8 @@ function resetPetTravelStateForTests() {
     nextReadyAtMs = 0;
     unlockCooldownUntil = 0;
     unlockLoggedOnce = false;
+    lastAutoInviteTripId = 0;
+    lastAutoInviteAt = 0;
     api.invalidatePanelCache();
 }
 
@@ -261,28 +268,112 @@ async function checkPetTravel(options = {}) {
                                 return toy ? [{ id: toy.id, count: 1 }] : [];
                             })()
                             : [];
-                        try {
-                            const placeRsp = await api.placeItem({
-                                dogId: chosenDog.dogId,
-                                foods: [{ id: foodPlan.foodId, count: 1 }],
-                                toys,
-                            });
-                            if (placeRsp && placeRsp.summary) summary = placeRsp.summary;
-                            analysis = analyzer.analyzeTravelSummary(summary, dogInfoReply, Date.now());
-                            const toyLabel = toys.length > 0 ? ` + ${analyzer.resolveItemName(toys[0].id)}` : '';
-                            actions.push(`派遣 ${chosenDog.name} 出发(${foodPlan.name}${toyLabel})`);
-                            log('宠物旅行', `已派遣 ${chosenDog.name} 出发旅行：${foodPlan.name}${toyLabel}`, {
-                                module: 'pet_travel',
-                                event: 'auto_depart',
-                                dogId: chosenDog.dogId,
-                                foodId: foodPlan.foodId,
-                                toyId: toys[0] ? toys[0].id : 0,
-                            });
-                            recordEvent(accountId, 'info', 'pet_travel_depart', `派遣 ${chosenDog.name} 带 ${foodPlan.name}${toyLabel} 去旅行`);
-                        } catch (err) {
-                            logWarn('宠物旅行', `派遣 ${chosenDog.name} 出发失败: ${err.message || err}`);
+                        const toyLabel = toys.length > 0 ? ` + ${analyzer.resolveItemName(toys[0].id)}` : '';
+
+                        let acceptedInvite = null;
+                        let placeRsp = null;
+                        if (auto.pet_travel_auto_accept_invite === true) {
+                            try {
+                                const recvRsp = await api.listReceivedInvites();
+                                const receivedList = analyzer.normalizeReceivedInvites(recvRsp);
+                                const acceptWhitelist = typeof getPetTravelAcceptInviteGids === 'function'
+                                    ? getPetTravelAcceptInviteGids()
+                                    : [];
+                                acceptedInvite = analyzer.selectAutoAcceptInvite(receivedList, acceptWhitelist);
+                            } catch (err) {
+                                logWarn('宠物旅行', `读取结伴邀请失败，按单人出发处理: ${err.message || err}`);
+                            }
+                        }
+
+                        if (acceptedInvite) {
+                            try {
+                                placeRsp = await api.placeItem({
+                                    dogId: chosenDog.dogId,
+                                    foods: [{ id: foodPlan.foodId, count: 1 }],
+                                    toys,
+                                    hostGid: acceptedInvite.hostGid,
+                                    tripId: acceptedInvite.tripId,
+                                    inviteToken: acceptedInvite.inviteToken,
+                                });
+                                if (placeRsp && placeRsp.summary) summary = placeRsp.summary;
+                                analysis = analyzer.analyzeTravelSummary(summary, dogInfoReply, Date.now());
+                                actions.push(`接受 ${acceptedInvite.name} 结伴并派遣 ${chosenDog.name} 出发(${foodPlan.name}${toyLabel})`);
+                                log('宠物旅行', `已接受 ${acceptedInvite.name}（${acceptedInvite.hostGid}）的结伴邀请，派遣 ${chosenDog.name} 出发：${foodPlan.name}${toyLabel}`, {
+                                    module: 'pet_travel',
+                                    event: 'auto_accept_invite_depart',
+                                    dogId: chosenDog.dogId,
+                                    foodId: foodPlan.foodId,
+                                    toyId: toys[0] ? toys[0].id : 0,
+                                    hostGid: acceptedInvite.hostGid,
+                                    tripId: acceptedInvite.tripId,
+                                });
+                                recordEvent(accountId, 'info', 'pet_travel_depart', `与 ${acceptedInvite.name} 结伴，派遣 ${chosenDog.name} 去旅行`);
+                            } catch (err) {
+                                logWarn('宠物旅行', `接受 ${acceptedInvite.name} 结伴邀请失败，回退单人出发: ${err.message || err}`);
+                                acceptedInvite = null;
+                            }
+                        }
+
+                        if (!placeRsp) {
+                            try {
+                                placeRsp = await api.placeItem({
+                                    dogId: chosenDog.dogId,
+                                    foods: [{ id: foodPlan.foodId, count: 1 }],
+                                    toys,
+                                });
+                                if (placeRsp && placeRsp.summary) summary = placeRsp.summary;
+                                analysis = analyzer.analyzeTravelSummary(summary, dogInfoReply, Date.now());
+                                actions.push(`派遣 ${chosenDog.name} 出发(${foodPlan.name}${toyLabel})`);
+                                log('宠物旅行', `已派遣 ${chosenDog.name} 出发旅行：${foodPlan.name}${toyLabel}`, {
+                                    module: 'pet_travel',
+                                    event: 'auto_depart',
+                                    dogId: chosenDog.dogId,
+                                    foodId: foodPlan.foodId,
+                                    toyId: toys[0] ? toys[0].id : 0,
+                                });
+                                recordEvent(accountId, 'info', 'pet_travel_depart', `派遣 ${chosenDog.name} 带 ${foodPlan.name}${toyLabel} 去旅行`);
+                            } catch (err) {
+                                logWarn('宠物旅行', `派遣 ${chosenDog.name} 出发失败: ${err.message || err}`);
+                            }
                         }
                     }
+                }
+            }
+        }
+
+        // 5. 出发/准备中且暂无搭档时，按策略自动邀请好友结伴
+        if (auto.pet_travel_auto_send_invite === true
+            && analysis.activeDog
+            && !analysis.partner
+            && analysis.tripId > 0) {
+            const nowInviteMs = Date.now();
+            if (analysis.tripId !== lastAutoInviteTripId || nowInviteMs - lastAutoInviteAt >= AUTO_INVITE_RETRY_MS) {
+                lastAutoInviteTripId = analysis.tripId;
+                lastAutoInviteAt = nowInviteMs;
+                try {
+                    const sentRsp = await api.listSentInvites();
+                    const sent = analyzer.normalizeSentInvites(sentRsp);
+                    if (sent.canInvite) {
+                        const sendWhitelist = typeof getPetTravelSendInviteGids === 'function'
+                            ? getPetTravelSendInviteGids()
+                            : [];
+                        const targetGids = analyzer.selectAutoSendInviteGids(sent, sendWhitelist);
+                        if (targetGids.length > 0) {
+                            await api.sendInvite(targetGids);
+                            const nameByGid = new Map(sent.friends.map(f => [f.gid, f.name]));
+                            const namesText = targetGids.map(gid => nameByGid.get(gid) || String(gid)).join('、');
+                            actions.push(`自动邀请结伴(${targetGids.length}位好友)`);
+                            log('宠物旅行', `已自动发送结伴邀请给：${namesText}`, {
+                                module: 'pet_travel',
+                                event: 'auto_send_invite',
+                                tripId: analysis.tripId,
+                                gids: targetGids,
+                            });
+                            recordEvent(accountId, 'info', 'pet_travel_invite', `自动邀请好友结伴旅行：${namesText}`);
+                        }
+                    }
+                } catch (err) {
+                    logWarn('宠物旅行', `自动发送结伴邀请失败: ${err.message || err}`);
                 }
             }
         }
@@ -363,13 +454,16 @@ async function manualClaimLetter(uid) {
     return { items, unreadCount: toNum(rsp && rsp.unread_count), view };
 }
 
-/** 手动选狗/食物/玩具出发 */
-async function manualDepart({ dogId, foodId, foodCount = 1, toyId = 0, toyCount = 1 }) {
+/** 手动选狗/食物/玩具出发（可选携带受邀结伴参数） */
+async function manualDepart({ dogId, foodId, foodCount = 1, toyId = 0, toyCount = 1, hostGid = 0, tripId = 0, inviteToken = '' }) {
     const dId = toNum(dogId);
     const fId = toNum(foodId);
     const fCount = Math.max(1, Math.min(9, toNum(foodCount) || 1));
     const tId = toNum(toyId);
     const tCount = Math.max(1, Math.min(9, toNum(toyCount) || 1));
+    const hGid = Math.max(0, toNum(hostGid));
+    const tTripId = Math.max(0, toNum(tripId));
+    const token = String(inviteToken || '').trim();
     if (dId <= 0) throw businessError('PET_TRAVEL_INVALID_DOG', '请选择要出发的宠物');
     if (fId <= 0) throw businessError('PET_TRAVEL_INVALID_FOOD', '请选择旅行食物');
 
@@ -377,17 +471,122 @@ async function manualDepart({ dogId, foodId, foodCount = 1, toyId = 0, toyCount 
         dogId: dId,
         foods: [{ id: fId, count: fCount }],
         toys: tId > 0 ? [{ id: tId, count: tCount }] : [],
+        hostGid: hGid,
+        tripId: tTripId,
+        inviteToken: token,
     });
     const dogInfo = await safeGetDogInfo(true);
     const analysis = analyzer.analyzeTravelSummary(rsp && rsp.summary, dogInfo, Date.now());
     updateNextReadyAt(analysis, Date.now());
-    log('宠物旅行', `手动派遣 ${analyzer.getDogMeta(dId)?.name || `宠物#${dId}`} 出发（${analyzer.resolveItemName(fId)}×${fCount}）`, {
+    const dogName = analyzer.getDogMeta(dId)?.name || `宠物#${dId}`;
+    const foodText = `${analyzer.resolveItemName(fId)}×${fCount}`;
+    const isJoinInvite = hGid > 0 && tTripId > 0 && token.length > 0;
+    log('宠物旅行', isJoinInvite
+        ? `接受好友(${hGid})结伴邀请，派遣 ${dogName} 出发（${foodText}）`
+        : `手动派遣 ${dogName} 出发（${foodText}）`, {
         module: 'pet_travel',
-        event: 'manual_depart',
+        event: isJoinInvite ? 'manual_accept_invite_depart' : 'manual_depart',
         dogId: dId,
         foodId: fId,
+        hostGid: hGid,
+        tripId: tTripId,
     });
     return { view: analyzer.buildPanelView(analysis) };
+}
+
+/** 读取收到的结伴邀请与可邀请好友列表 */
+async function getTravelInvitesView() {
+    const [receivedRes, sentRes] = await Promise.all([
+        api.listReceivedInvites().then(rsp => ({ ok: true, data: analyzer.normalizeReceivedInvites(rsp), error: '' }))
+            .catch(err => ({ ok: false, data: [], error: String((err && err.message) || err || '读取收到邀请失败') })),
+        api.listSentInvites().then(rsp => ({ ok: true, data: analyzer.normalizeSentInvites(rsp), error: '' }))
+            .catch(err => ({ ok: false, data: { canInvite: false, total: 0, friends: [] }, error: String((err && err.message) || err || '读取可邀请好友失败') })),
+    ]);
+
+    return {
+        received: receivedRes.data,
+        receivedError: receivedRes.error,
+        sent: sentRes.data,
+        sentError: sentRes.error,
+    };
+}
+
+/** 手动向指定好友发送结伴旅行邀请 */
+async function manualSendInvite(gids = []) {
+    const validGids = [];
+    for (const raw of (Array.isArray(gids) ? gids : [])) {
+        const gid = toNum(raw);
+        if (gid > 0 && !validGids.includes(gid)) validGids.push(gid);
+    }
+    if (validGids.length === 0) {
+        throw businessError('PET_TRAVEL_INVALID_INVITE_GIDS', '请选择要邀请的好友');
+    }
+
+    const rsp = await api.sendInvite(validGids);
+    const invites = await getTravelInvitesView().catch(() => null);
+    const tripId = toNum(rsp && rsp.trip_id);
+    const inviteToken = String((rsp && rsp.invite_token) || '');
+    log('宠物旅行', `已向 ${validGids.length} 位好友发送结伴旅行邀请`, {
+        module: 'pet_travel',
+        event: 'manual_send_invite',
+        tripId,
+        gids: validGids,
+    });
+    return {
+        tripId,
+        inviteToken,
+        invitedGids: validGids,
+        invites,
+    };
+}
+
+/** 切换看家犬（DeployDog） */
+async function manualDeployDog(dogId) {
+    const dId = toNum(dogId);
+    if (dId <= 0) {
+        throw businessError('PET_TRAVEL_INVALID_DOG', '请选择要设为看家的宠物');
+    }
+    const [infoReply, dogInfoReply] = await Promise.all([
+        api.getTravelInfo(),
+        dogSkillGifts.getDogInfo(),
+    ]);
+    const analysis = analyzer.analyzeTravelSummary(infoReply && infoReply.summary, dogInfoReply, Date.now());
+    const target = (analysis.dogs || []).find(d => d.dogId === dId);
+    if (!target || !target.owned || !target.activated || target.expired) {
+        throw businessError('PET_TRAVEL_DOG_UNAVAILABLE', '该宠物尚未激活或已过期，无法设为看家');
+    }
+    if (target.phase === analyzer.TRAVEL_PET_PHASE.PREPARING || target.phase === analyzer.TRAVEL_PET_PHASE.TRAVELING) {
+        throw businessError('PET_TRAVEL_DOG_TRAVELING', `${target.name} 正在旅行中，暂无法切换为看家犬`);
+    }
+
+    const res = await dogSkillGifts.deployDog(dId);
+    const view = await getPetTravelPanelView(true);
+    log('宠物旅行', `已切换看家犬为：${target.name}`, {
+        module: 'pet_travel',
+        event: 'deploy_dog',
+        dogId: res.deployedDogId,
+        previousDogId: res.previousDeployedDogId,
+    });
+    return {
+        deployedDogId: res.deployedDogId,
+        previousDeployedDogId: res.previousDeployedDogId,
+        view,
+    };
+}
+
+/** 收回看家犬（WithdrawDog） */
+async function manualWithdrawDog() {
+    const res = await dogSkillGifts.withdrawDog();
+    const view = await getPetTravelPanelView(true);
+    log('宠物旅行', '已收回当前看家犬', {
+        module: 'pet_travel',
+        event: 'withdraw_dog',
+        withdrawnDogId: res.withdrawnDogId,
+    });
+    return {
+        withdrawnDogId: res.withdrawnDogId,
+        view,
+    };
 }
 
 /**
@@ -507,6 +706,10 @@ module.exports = {
     manualBuyGoods,
     getTravelMapView,
     getTravelDiariesView,
+    getTravelInvitesView,
+    manualSendInvite,
+    manualDeployDog,
+    manualWithdrawDog,
     getNextPetTravelReadyInMs,
     resetPetTravelStateForTests,
 };

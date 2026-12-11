@@ -110,6 +110,24 @@ function registerAdminPetTravelRoutes({
       }),
     });
   }));
+
+  app.post('/api/pet-travel/deploy-dog', withAccount(async (accountId, req, res) => {
+    const dogId = Number((req.body && req.body.dogId) || 0) || 0;
+    res.json({ ok: true, data: await provider.petTravelDeployDog(accountId, dogId) });
+  }));
+
+  app.post('/api/pet-travel/withdraw-dog', withAccount(async (accountId, req, res) => {
+    res.json({ ok: true, data: await provider.petTravelWithdrawDog(accountId) });
+  }));
+
+  app.get('/api/pet-travel/invites', withAccount(async (accountId, req, res) => {
+    res.json({ ok: true, data: await provider.getPetTravelInvites(accountId) });
+  }));
+
+  app.post('/api/pet-travel/invite', withAccount(async (accountId, req, res) => {
+    const gids = Array.isArray(req.body && req.body.gids) ? req.body.gids : [];
+    res.json({ ok: true, data: await provider.petTravelSendInvite(accountId, gids) });
+  }));
 }
 
 module.exports = { registerAdminPetTravelRoutes };

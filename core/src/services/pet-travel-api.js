@@ -173,6 +173,33 @@ async function markRedDot(redDots = []) {
     });
 }
 
+/** 拉取可邀请好友与已发出的结伴邀请状态 */
+async function listSentInvites() {
+    return callTravelRpc('ListSentInvites', 'TravelListSentInvitesRequest', 'TravelListSentInvitesReply');
+}
+
+/** 拉取收到的结伴邀请列表 */
+async function listReceivedInvites() {
+    return callTravelRpc('ListReceivedInvites', 'TravelListReceivedInvitesRequest', 'TravelListReceivedInvitesReply');
+}
+
+/** 向指定好友列表发送结伴旅行邀请 */
+async function sendInvite(gids = []) {
+    const validGids = [];
+    for (const raw of (Array.isArray(gids) ? gids : [])) {
+        const gid = toNum(raw);
+        if (gid > 0 && !validGids.includes(gid)) validGids.push(gid);
+    }
+    if (validGids.length === 0) {
+        throw new Error('缺少有效的好友 GID');
+    }
+    const reply = await callTravelRpc('SendInvite', 'TravelSendInviteRequest', 'TravelSendInviteReply', {
+        gids: validGids.map(gid => toLong(gid)),
+    });
+    invalidatePanelCache();
+    return reply;
+}
+
 module.exports = {
     TRAVEL_SERVICE,
     GOLD_ITEM_ID,
@@ -191,4 +218,7 @@ module.exports = {
     getDiaries,
     getTravelRedDot,
     markRedDot,
+    listSentInvites,
+    listReceivedInvites,
+    sendInvite,
 };

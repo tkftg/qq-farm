@@ -55,3 +55,18 @@ message DogFood {
     int64 duration = 2;
     int32 count = 3;
 }
+
+message DeployDogRequest {
+    int64 dog_id = 1;
+}
+
+message DeployDogReply {
+    int64 deployed_dog_id = 1;
+    int64 previous_deployed_dog_id = 2;
+}
+
+message WithdrawDogRequest {}
+
+message WithdrawDogReply {
+    int64 withdrawn_dog_id = 1;
+}
