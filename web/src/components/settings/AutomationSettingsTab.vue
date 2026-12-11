@@ -47,6 +47,12 @@ interface AutomationSettings {
     pasture_friend_clean?: boolean
     pasture_release?: boolean
     pasture_use_scene?: boolean
+    pet_travel: boolean
+    pet_travel_auto_settle: boolean
+    pet_travel_auto_letter: boolean
+    pet_travel_auto_depart: boolean
+    pet_travel_auto_buy_food: boolean
+    pet_travel_auto_toy: boolean
     fertilizer_gift: boolean
     fertilizer_buy_organic: boolean
     fertilizer_buy_normal: boolean
@@ -227,6 +233,27 @@ const mysteryShopSettingsVisible = ref(false)
           牧场任务与农场任务是两套进度（同一 TaskService，scene_id=2），可以独立开关。
           集市兑换、设施升级、罐头喂养、放生都会花钱或消耗道具，默认全部关闭。
           喂罐头与「一键生产」是两件事：真正消耗罐头的是喂养，一键生产本身不花道具。
+        </p>
+      </div>
+
+      <div class="border-t border-gray-100 pt-4 dark:border-gray-700">
+        <div class="mb-2 flex items-center gap-2">
+          <span class="i-carbon-compass text-base text-amber-500" />
+          <h4 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+            宠物旅行自动化
+          </h4>
+          <span class="text-xs text-gray-400">常驻功能</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+          <BaseSwitch v-model="settings.automation.pet_travel" label="启用宠物旅行巡查" />
+          <BaseSwitch v-model="settings.automation.pet_travel_auto_settle" label="自动领归来结算奖励" />
+          <BaseSwitch v-model="settings.automation.pet_travel_auto_letter" label="自动领旅行信件奖励" />
+          <BaseSwitch v-model="settings.automation.pet_travel_auto_depart" label="空闲自动派狗出发" />
+          <BaseSwitch v-model="settings.automation.pet_travel_auto_buy_food" label="缺食物自动金币购买" />
+          <BaseSwitch v-model="settings.automation.pet_travel_auto_toy" label="自动附带背包普通玩具" />
+        </div>
+        <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          缺食物自动购买仅限金币（1001）基础食物；钻石（1004）食物严禁自动购买，只支持在「个人 → 宠物旅行」面板手动确认购买。
         </p>
       </div>
 

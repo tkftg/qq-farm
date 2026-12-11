@@ -7,7 +7,7 @@ const {
   getFriendBlacklist,
   removeFriendFromCache,
 } = require('../models/store');
-const { sendMsgAsync } = require('../utils/network');
+const { sendMsgAsync, getUserState } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { toLong, toNum, log, logWarn, randomDelay } = require('../utils/utils');
 const { getInteractRecords } = require('./interact');
@@ -278,6 +278,177 @@ function syncKnownFriendGidsFromFriends(friends) {
     applyConfigSnapshot({ knownFriendGids: mergedGids }, { persist: true });
   }
   return mergedGids;
+}
+
+/**
+ * 过滤候选好友 GID：排除 0/非法值、自己、黑名单与失效冷却名单，返回可合并入库的新 GID 与汇总结果
+ */
+function mergeCandidateKnownFriendGids(candidateGids, customDeps = {}) {
+  const accountId = String(customDeps.accountId ?? process.env.FARM_ACCOUNT_ID ?? '');
+  const getKnown = customDeps.getKnownFriendGids || getKnownFriendGids;
+  const applyConfig = customDeps.applyConfigSnapshot || applyConfigSnapshot;
+  const postMaster = customDeps.postToMaster || postToMaster;
+  const getBlacklist = customDeps.getFriendBlacklist || getFriendBlacklist;
+  const getInvalidSet = customDeps.getInvalidKnownFriendGidSet || getInvalidKnownFriendGidSet;
+  const getSelfState = customDeps.getUserState || getUserState;
+
+  const currentGids = normalizeFriendGids(getKnown(accountId));
+  const currentSet = new Set(currentGids);
+  const selfGid = toNum(getSelfState && getSelfState()?.gid);
+  const blacklistSet = new Set(normalizeFriendGids(getBlacklist ? getBlacklist(accountId) : []));
+  const invalidSet = getInvalidSet ? getInvalidSet() : new Set();
+
+  const added = [];
+  for (const gid of normalizeFriendGids(candidateGids)) {
+    if (gid <= 0 || gid === selfGid) continue;
+    if (blacklistSet.has(gid) || invalidSet.has(gid)) continue;
+    if (currentSet.has(gid)) continue;
+    currentSet.add(gid);
+    added.push(gid);
+  }
+
+  if (added.length === 0) {
+    return {
+      beforeCount: currentGids.length,
+      afterCount: currentGids.length,
+      added: [],
+      mergedGids: currentGids,
+    };
+  }
+
+  const mergedGids = normalizeFriendGids([...currentGids, ...added]);
+  applyConfig({ knownFriendGids: mergedGids }, { persist: false, accountId });
+  const synced = postMaster({ type: 'known_friend_gids_sync', gids: mergedGids });
+  if (!synced) {
+    applyConfig({ knownFriendGids: mergedGids }, { persist: true, accountId });
+  }
+
+  return {
+    beforeCount: currentGids.length,
+    afterCount: mergedGids.length,
+    added,
+    mergedGids,
+  };
+}
+
+/**
+ * 从访客记录持续增量补充 QQ 已知好友 GID（即使已有部分 GID 也不再跳过）
+ */
+function mergeKnownFriendGidsFromVisitors(records, options = {}) {
+  const platform = options.platform || CONFIG.platform;
+  if (!options.forcePlatform && platform !== 'qq') {
+    return { added: [], total: 0 };
+  }
+  const candidateGids = (Array.isArray(records) ? records : [])
+    .map(r => toNum(r && (r.visitorGid ?? r.visitor_gid)));
+  if (candidateGids.length === 0) {
+    const current = normalizeFriendGids(getKnownFriendGids());
+    return { added: [], total: current.length };
+  }
+  const merged = mergeCandidateKnownFriendGids(candidateGids, options.deps);
+  if (merged.added.length > 0 && !options.silent) {
+    log('好友', `从访客记录持续补充 ${merged.added.length} 个好友 GID，当前共 ${merged.afterCount} 个`, {
+      module: 'friend',
+      event: '访客补充好友GID',
+      result: 'ok',
+      addedCount: merged.added.length,
+      totalKnownGids: merged.afterCount,
+    });
+  }
+  return { added: merged.added, total: merged.afterCount };
+}
+
+/**
+ * 显式一键从服务端纯读接口 + 访客记录发现 QQ 好友 GID 并合并入库。
+ * 绝不向 QQ 账号发送 SyncAll { open_ids: [] }，仅调用：
+ * 1) FriendService.GetBriefInfo
+ * 2) FriendService.GetAll
+ * 3) InteractService.InteractRecords
+ */
+async function discoverQqFriendGids(customDeps = {}) {
+  const send = customDeps.sendMsgAsync || sendMsgAsync;
+  const fetchVisitors = customDeps.getInteractRecords || getInteractRecords;
+  const protoTypes = customDeps.types || types;
+  const mergeOpts = {
+    accountId: customDeps.accountId,
+    getKnownFriendGids: customDeps.getKnownFriendGids,
+    applyConfigSnapshot: customDeps.applyConfigSnapshot,
+    postToMaster: customDeps.postToMaster,
+    getFriendBlacklist: customDeps.getFriendBlacklist,
+    getInvalidKnownFriendGidSet: customDeps.getInvalidKnownFriendGidSet,
+    getUserState: customDeps.getUserState,
+  };
+
+  let briefInfoGids = [];
+  let getAllGids = [];
+  let visitorGids = [];
+  const errors = [];
+
+  // 1) FriendService.GetBriefInfo
+  try {
+    const ReqType = protoTypes.FriendGetBriefInfoRequest;
+    const RepType = protoTypes.FriendGetBriefInfoReply;
+    if (!ReqType || !RepType) {
+      throw new Error('GetBriefInfo 接口类型未加载');
+    }
+    const payload = ReqType.encode(ReqType.create({ global_scene_id: 1 })).finish();
+    const { body } = await send('gamepb.friendpb.FriendService', 'GetBriefInfo', payload);
+    const reply = RepType.decode(body);
+    briefInfoGids = normalizeFriendGids(reply && (reply.friend_gids || reply.friendGids));
+  } catch (err) {
+    errors.push(`GetBriefInfo: ${err?.message || err}`);
+  }
+
+  // 2) FriendService.GetAll（纯读）
+  try {
+    const ReqType = protoTypes.GetAllFriendsRequest;
+    const RepType = protoTypes.GetAllFriendsReply;
+    if (!ReqType || !RepType) {
+      throw new Error('GetAll 接口类型未加载');
+    }
+    const payload = ReqType.encode(ReqType.create({ global_scene_id: 1 })).finish();
+    const { body } = await send('gamepb.friendpb.FriendService', 'GetAll', payload);
+    const reply = RepType.decode(body);
+    getAllGids = normalizeFriendGids(extractReplyFriends(reply).map(f => f && f.gid));
+  } catch (err) {
+    errors.push(`GetAll: ${err?.message || err}`);
+  }
+
+  // 3) InteractService.InteractRecords
+  try {
+    const records = await fetchVisitors();
+    visitorGids = normalizeFriendGids(
+      (Array.isArray(records) ? records : []).map(r => r && (r.visitorGid ?? r.visitor_gid)),
+    );
+  } catch (err) {
+    errors.push(`InteractRecords: ${err?.message || err}`);
+  }
+
+  const combined = normalizeFriendGids([...briefInfoGids, ...getAllGids, ...visitorGids]);
+  const merged = mergeCandidateKnownFriendGids(combined, mergeOpts);
+
+  if (merged.added.length > 0) {
+    log('好友', `一键补全发现 ${merged.added.length} 个新好友 GID（当前共 ${merged.afterCount} 个）`, {
+      module: 'friend',
+      event: '一键补全好友GID',
+      result: 'ok',
+      addedCount: merged.added.length,
+      totalKnownGids: merged.afterCount,
+    });
+  }
+
+  return {
+    beforeCount: merged.beforeCount,
+    afterCount: merged.afterCount,
+    addedCount: merged.added.length,
+    addedGids: merged.added,
+    sources: {
+      briefInfo: briefInfoGids.length,
+      getAll: getAllGids.length,
+      visitors: visitorGids.length,
+    },
+    errors,
+  };
 }
 
 /**
@@ -1143,6 +1314,8 @@ module.exports = {
   dedupeFriendsByGid,
   buildFriendReply,
   syncKnownFriendGidsFromFriends,
+  mergeKnownFriendGidsFromVisitors,
+  discoverQqFriendGids,
   getEffectiveKnownQqFriendGids,
   isEnterFarmBannedError,
   parseRpcErrorCode,

@@ -94,7 +94,7 @@ function runAction(action: ManualAction) {
     </p>
 
     <section v-if="activity" class="border border-emerald-200 rounded-lg bg-emerald-50/70 p-3 dark:border-emerald-800/50 dark:bg-emerald-900/20">
-      <h3 class="text-sm font-semibold text-emerald-900 dark:text-emerald-200">
+      <h3 class="text-sm text-emerald-900 font-semibold dark:text-emerald-200">
         玩法手动操作
       </h3>
       <p class="mt-1 text-xs text-emerald-700/90 dark:text-emerald-300/90">

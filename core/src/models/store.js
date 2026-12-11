@@ -338,6 +338,18 @@ const DEFAULT_AUTOMATION = {
     // ─── 限时活动：以薯换福（MapleMarket）───
     maple_market_auto_claim_seed: false,
     maple_market_auto_share_boost: false,
+
+    // ─── 限时活动：川蜀纪行（TravelBattlePass）───
+    travel_battle_pass_auto_claim: false,
+
+    // ─── 常驻：宠物旅行（TravelService）───
+    pet_travel: true,
+    pet_travel_auto_settle: true,
+    pet_travel_auto_letter: true,
+    pet_travel_auto_depart: true,
+    // 缺食物时仅允许金币（1001）自动购买，钻石（1004）只能手动确认购买
+    pet_travel_auto_buy_food: true,
+    pet_travel_auto_toy: true,
 };
 
 /** 默认间隔配置（秒） */
@@ -448,6 +460,9 @@ const DEFAULT_PLANT_BLACKLIST = [20002, 26739, 20059, 20065, 20064, 20060, 20061
 /** 默认账号配置 */
 /** 牧场购买策略的允许值（与前端下拉一一对应） */
 const PASTURE_BUY_STRATEGIES = ['cheapest', 'max_exp', 'max_profit', 'preferred'];
+/** 宠物旅行选狗与金币食物策略允许值 */
+const PET_TRAVEL_DOG_STRATEGIES = ['fastest', 'idle_first', 'preferred'];
+const PET_TRAVEL_FOOD_STRATEGIES = ['highest_gold', 'cheapest_gold', 'preferred'];
 
 const DEFAULT_ACCOUNT_CONFIG = {
     automation: DEFAULT_AUTOMATION,
@@ -472,6 +487,11 @@ const DEFAULT_ACCOUNT_CONFIG = {
     // 牧草机补草阈值（百分比）：设施存量降到该比例及以下才自动加料。
     // 100 = 一有缺口就补；0 = 只在完全空时补。抓包确认 AddFeed 的 count 就是份数。
     pastureGrassThreshold: 30,
+    // 宠物旅行选狗策略与金币食物偏好（严禁自动使用/购买钻石食物）
+    petTravelDogStrategy: 'fastest',
+    petTravelPreferredDog: 0,
+    petTravelFoodStrategy: 'highest_gold',
+    petTravelPreferredFood: 0,
     friendBadRetryDate: '',
     intervals: DEFAULT_INTERVALS,
     friendQuietHours: DEFAULT_QUIET_HOURS,
@@ -737,6 +757,12 @@ function cloneAccountConfig(config = DEFAULT_ACCOUNT_CONFIG) {
         pastureStealWhitelist: (Array.isArray(config.pastureStealWhitelist) ? config.pastureStealWhitelist : [])
             .map(Number).filter(n => Number.isFinite(n) && n > 0),
         pastureGrassThreshold: normalizeGrassThreshold(config.pastureGrassThreshold),
+        petTravelDogStrategy: PET_TRAVEL_DOG_STRATEGIES.includes(String(config.petTravelDogStrategy || ''))
+            ? String(config.petTravelDogStrategy) : DEFAULT_ACCOUNT_CONFIG.petTravelDogStrategy,
+        petTravelPreferredDog: Math.max(0, Number.parseInt(config.petTravelPreferredDog, 10) || 0),
+        petTravelFoodStrategy: PET_TRAVEL_FOOD_STRATEGIES.includes(String(config.petTravelFoodStrategy || ''))
+            ? String(config.petTravelFoodStrategy) : DEFAULT_ACCOUNT_CONFIG.petTravelFoodStrategy,
+        petTravelPreferredFood: Math.max(0, Number.parseInt(config.petTravelPreferredFood, 10) || 0),
         prioritize2x2Crops: config.prioritize2x2Crops === true,
         plantBlacklist: plantBlacklist.map(Number).filter(n => Number.isFinite(n) && n > 0),
         stealWhitelist: stealWhitelist.map(Number).filter(n => Number.isFinite(n) && n > 0),
@@ -875,6 +901,18 @@ function normalizeAccountConfig(raw, fallbackConfig = accountFallbackConfig) {
     if (input.pastureGrassThreshold !== undefined && input.pastureGrassThreshold !== null) {
         cfg.pastureGrassThreshold = normalizeGrassThreshold(input.pastureGrassThreshold);
     }
+    if (PET_TRAVEL_DOG_STRATEGIES.includes(String(input.petTravelDogStrategy || ''))) {
+        cfg.petTravelDogStrategy = String(input.petTravelDogStrategy);
+    }
+    if (input.petTravelPreferredDog !== undefined && input.petTravelPreferredDog !== null) {
+        cfg.petTravelPreferredDog = Math.max(0, Number.parseInt(input.petTravelPreferredDog, 10) || 0);
+    }
+    if (PET_TRAVEL_FOOD_STRATEGIES.includes(String(input.petTravelFoodStrategy || ''))) {
+        cfg.petTravelFoodStrategy = String(input.petTravelFoodStrategy);
+    }
+    if (input.petTravelPreferredFood !== undefined && input.petTravelPreferredFood !== null) {
+        cfg.petTravelPreferredFood = Math.max(0, Number.parseInt(input.petTravelPreferredFood, 10) || 0);
+    }
     if (input.prioritize2x2Crops !== undefined && input.prioritize2x2Crops !== null) {
         cfg.prioritize2x2Crops = input.prioritize2x2Crops === true;
     }
@@ -1010,6 +1048,10 @@ function pickDefaultPlanConfig(raw) {
         pastureBuyStrategy: cfg.pastureBuyStrategy,
         pasturePreferredAnimal: cfg.pasturePreferredAnimal,
         pastureStealWhitelist: [...cfg.pastureStealWhitelist],
+        petTravelDogStrategy: cfg.petTravelDogStrategy,
+        petTravelPreferredDog: cfg.petTravelPreferredDog,
+        petTravelFoodStrategy: cfg.petTravelFoodStrategy,
+        petTravelPreferredFood: cfg.petTravelPreferredFood,
         prioritize2x2Crops: cfg.prioritize2x2Crops === true,
         intervals: { ...cfg.intervals },
         friendQuietHours: { ...cfg.friendQuietHours },
@@ -1426,6 +1468,7 @@ const PANEL_OWNED_FIELDS = [
     'stealDelaySeconds', 'plantOrderRandom', 'plantDelaySeconds', 'intervals',
     'plantingStrategy', 'preferredSeedId', 'prioritize2x2Crops', 'autoCodeRefresh',
     'pastureBuyStrategy', 'pasturePreferredAnimal', 'pastureStealWhitelist',
+    'petTravelDogStrategy', 'petTravelPreferredDog', 'petTravelFoodStrategy', 'petTravelPreferredFood',
     'friendQuietHours', 'kickoutRelogin',
     'fertilizerBuyOrganicCount', 'fertilizerBuyOrganicThresholdHours',
     'fertilizerBuyNormalCount', 'fertilizerBuyNormalThresholdHours',
@@ -1530,6 +1573,10 @@ function getConfigSnapshot(accountId) {
         pastureBuyStrategy: cfg.pastureBuyStrategy,
         pasturePreferredAnimal: cfg.pasturePreferredAnimal,
         pastureStealWhitelist: [...cfg.pastureStealWhitelist],
+        petTravelDogStrategy: cfg.petTravelDogStrategy,
+        petTravelPreferredDog: cfg.petTravelPreferredDog,
+        petTravelFoodStrategy: cfg.petTravelFoodStrategy,
+        petTravelPreferredFood: cfg.petTravelPreferredFood,
         prioritize2x2Crops: cfg.prioritize2x2Crops === true,
         friendBadRetryDate: String(cfg.friendBadRetryDate || ''),
         intervals: { ...cfg.intervals },
@@ -1602,6 +1649,18 @@ function applyConfigSnapshot(patch = {}, opts = {}) {
     if (Array.isArray(patch.pastureStealWhitelist)) {
         cfg.pastureStealWhitelist = patch.pastureStealWhitelist
             .map(Number).filter(n => Number.isFinite(n) && n > 0);
+    }
+    if (PET_TRAVEL_DOG_STRATEGIES.includes(String(patch.petTravelDogStrategy || ''))) {
+        cfg.petTravelDogStrategy = String(patch.petTravelDogStrategy);
+    }
+    if (patch.petTravelPreferredDog !== undefined && patch.petTravelPreferredDog !== null) {
+        cfg.petTravelPreferredDog = Math.max(0, Number.parseInt(patch.petTravelPreferredDog, 10) || 0);
+    }
+    if (PET_TRAVEL_FOOD_STRATEGIES.includes(String(patch.petTravelFoodStrategy || ''))) {
+        cfg.petTravelFoodStrategy = String(patch.petTravelFoodStrategy);
+    }
+    if (patch.petTravelPreferredFood !== undefined && patch.petTravelPreferredFood !== null) {
+        cfg.petTravelPreferredFood = Math.max(0, Number.parseInt(patch.petTravelPreferredFood, 10) || 0);
     }
     if (patch.prioritize2x2Crops !== undefined && patch.prioritize2x2Crops !== null) {
         cfg.prioritize2x2Crops = patch.prioritize2x2Crops === true;
@@ -1978,6 +2037,22 @@ function getPasturePreferredAnimal(accountId) {
 
 function getPastureStealWhitelist(accountId) {
     return [...getAccountConfigSnapshot(accountId).pastureStealWhitelist || []];
+}
+
+function getPetTravelDogStrategy(accountId) {
+    return getAccountConfigSnapshot(accountId).petTravelDogStrategy;
+}
+
+function getPetTravelPreferredDog(accountId) {
+    return getAccountConfigSnapshot(accountId).petTravelPreferredDog;
+}
+
+function getPetTravelFoodStrategy(accountId) {
+    return getAccountConfigSnapshot(accountId).petTravelFoodStrategy;
+}
+
+function getPetTravelPreferredFood(accountId) {
+    return getAccountConfigSnapshot(accountId).petTravelPreferredFood;
 }
 
 function getStealWhitelist(accountId) {
@@ -2648,6 +2723,10 @@ module.exports = {
     getPastureGrassThreshold,
     getPasturePreferredAnimal,
     getPastureStealWhitelist,
+    getPetTravelDogStrategy,
+    getPetTravelPreferredDog,
+    getPetTravelFoodStrategy,
+    getPetTravelPreferredFood,
     setStealWhitelist,
     getDefaultAccountConfig,
     getAnnouncement,

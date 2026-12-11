@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import BagSeedPriorityPanel from '@/components/settings/BagSeedPriorityPanel.vue'
 import PastureStrategyPanel from '@/components/settings/PastureStrategyPanel.vue'
+import PetTravelStrategyPanel from '@/components/settings/PetTravelStrategyPanel.vue'
 import StealWhitelistPanel from '@/components/settings/StealWhitelistPanel.vue'
 import StrategyTimingPanel from '@/components/settings/StrategyTimingPanel.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -28,6 +29,10 @@ interface StrategySettings {
   pasturePreferredAnimal: number
   pastureGrassThreshold: number
   pastureStealWhitelist: number[]
+  petTravelDogStrategy: string
+  petTravelPreferredDog: number
+  petTravelFoodStrategy: string
+  petTravelPreferredFood: number
   prioritize2x2Crops: boolean
   bagSeedPriority: number[]
   bagSeedFallbackStrategy: string
@@ -186,6 +191,7 @@ const settings = defineModel<StrategySettings>('settings', { required: true })
 
       <StealWhitelistPanel />
       <PastureStrategyPanel :settings="settings" />
+      <PetTravelStrategyPanel v-model:settings="settings" />
 
       <StrategyTimingPanel v-model:settings="settings" />
 

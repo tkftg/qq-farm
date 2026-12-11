@@ -403,9 +403,9 @@ onUnmounted(() => globalThis.clearInterval(pollTimer))
 
 <template>
   <section class="space-y-4">
-    <div class="flex flex-col gap-3 rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-900/40 sm:flex-row sm:items-center sm:justify-between">
+    <div class="flex flex-col gap-3 border border-gray-200 rounded-lg bg-gray-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-gray-700 dark:bg-gray-900/40">
       <div>
-        <h3 class="font-semibold text-gray-900 dark:text-white">
+        <h3 class="text-gray-900 font-semibold dark:text-white">
           活动自动更新
         </h3>
         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -424,27 +424,45 @@ onUnmounted(() => globalThis.clearInterval(pollTimer))
 
     <template v-if="report">
       <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
-          <div class="text-xs text-gray-500">扫描状态</div>
+        <div class="border border-gray-200 rounded-lg p-4 dark:border-gray-700">
+          <div class="text-xs text-gray-500">
+            扫描状态
+          </div>
           <span class="mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-medium" :class="statusClass">{{ statusLabel }}</span>
         </div>
-        <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
-          <div class="text-xs text-gray-500">发现方式</div>
-          <div class="mt-2 break-all text-sm font-medium text-gray-900 dark:text-white">在线 List + GetGroup</div>
+        <div class="border border-gray-200 rounded-lg p-4 dark:border-gray-700">
+          <div class="text-xs text-gray-500">
+            发现方式
+          </div>
+          <div class="mt-2 break-all text-sm text-gray-900 font-medium dark:text-white">
+            在线 List + GetGroup
+          </div>
         </div>
-        <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
-          <div class="text-xs text-gray-500">在线读取时间</div>
-          <div class="mt-2 text-sm text-gray-900 dark:text-white">{{ formatTime(report.online?.scannedAt) }}</div>
-          <div class="text-xs text-gray-500">{{ report.online?.accountName || '等待在线账号' }}</div>
+        <div class="border border-gray-200 rounded-lg p-4 dark:border-gray-700">
+          <div class="text-xs text-gray-500">
+            在线读取时间
+          </div>
+          <div class="mt-2 text-sm text-gray-900 dark:text-white">
+            {{ formatTime(report.online?.scannedAt) }}
+          </div>
+          <div class="text-xs text-gray-500">
+            {{ report.online?.accountName || '等待在线账号' }}
+          </div>
         </div>
-        <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
-          <div class="text-xs text-gray-500">在线活动树</div>
-          <div class="mt-2 text-sm font-medium text-gray-900 dark:text-white">{{ report.online?.activities.length || 0 }} 个服务端节点</div>
-          <div class="text-xs text-gray-500">仅统计 ActivityService 在线响应</div>
+        <div class="border border-gray-200 rounded-lg p-4 dark:border-gray-700">
+          <div class="text-xs text-gray-500">
+            在线活动树
+          </div>
+          <div class="mt-2 text-sm text-gray-900 font-medium dark:text-white">
+            {{ report.online?.activities.length || 0 }} 个服务端节点
+          </div>
+          <div class="text-xs text-gray-500">
+            仅统计 ActivityService 在线响应
+          </div>
         </div>
       </div>
 
-      <div class="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-200">
+      <div class="border border-blue-200 rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-200">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span>{{ report.analysis?.summary || '自动分析已完成' }}</span>
           <span class="text-xs opacity-75">
@@ -454,38 +472,51 @@ onUnmounted(() => globalThis.clearInterval(pollTimer))
       </div>
     </template>
 
-
     <template v-if="report">
       <div class="grid gap-4 lg:grid-cols-2">
-        <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
-          <h4 class="text-sm font-semibold text-gray-900 dark:text-white">候选新活动 ID</h4>
+        <div class="border border-gray-200 rounded-lg p-4 dark:border-gray-700">
+          <h4 class="text-sm text-gray-900 font-semibold dark:text-white">
+            候选新活动 ID
+          </h4>
           <div v-if="report.unknownActivityIds.length" class="mt-3 flex flex-wrap gap-2">
             <code v-for="id in report.unknownActivityIds" :key="id" class="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">{{ id }}</code>
           </div>
-          <p v-else class="mt-3 text-sm text-gray-500">没有发现当前代码尚未登记的活动 ID。</p>
-          <p class="mt-3 text-xs text-gray-400">共识别 {{ report.detectedActivityIds.length }} 个日期型活动 ID；候选项仍需协议样本确认。</p>
-          <div v-if="report.analysis?.candidateGroups.length" class="mt-3 space-y-2 border-t border-gray-100 pt-3 dark:border-gray-700">
+          <p v-else class="mt-3 text-sm text-gray-500">
+            没有发现当前代码尚未登记的活动 ID。
+          </p>
+          <p class="mt-3 text-xs text-gray-400">
+            共识别 {{ report.detectedActivityIds.length }} 个日期型活动 ID；候选项仍需协议样本确认。
+          </p>
+          <div v-if="report.analysis?.candidateGroups.length" class="mt-3 border-t border-gray-100 pt-3 space-y-2 dark:border-gray-700">
             <div v-for="group in report.analysis.candidateGroups" :key="group.date" class="text-xs text-gray-500">
               {{ group.date }}：{{ group.ids.join('、') }}
             </div>
           </div>
         </div>
 
-        <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
-          <h4 class="text-sm font-semibold text-gray-900 dark:text-white">扫描提示</h4>
-          <ul v-if="report.warnings.length" class="mt-3 space-y-2 text-sm text-amber-700 dark:text-amber-300">
+        <div class="border border-gray-200 rounded-lg p-4 dark:border-gray-700">
+          <h4 class="text-sm text-gray-900 font-semibold dark:text-white">
+            扫描提示
+          </h4>
+          <ul v-if="report.warnings.length" class="mt-3 text-sm text-amber-700 space-y-2 dark:text-amber-300">
             <li v-for="warning in report.warnings" :key="warning" class="flex gap-2">
               <span class="i-carbon-warning-alt mt-0.5 shrink-0" />{{ warning }}
             </li>
           </ul>
-          <p v-else class="mt-3 text-sm text-gray-500">源码目录与资源缓存检查正常。</p>
-          <div class="mt-3 text-xs text-gray-400">扫描时间：{{ formatTime(report.scannedAt) }}</div>
+          <p v-else class="mt-3 text-sm text-gray-500">
+            源码目录与资源缓存检查正常。
+          </p>
+          <div class="mt-3 text-xs text-gray-400">
+            扫描时间：{{ formatTime(report.scannedAt) }}
+          </div>
         </div>
       </div>
 
-      <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+      <div class="border border-gray-200 rounded-lg p-4 dark:border-gray-700">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h4 class="text-sm font-semibold text-gray-900 dark:text-white">在线 ActivityService 分析</h4>
+          <h4 class="text-sm text-gray-900 font-semibold dark:text-white">
+            在线 ActivityService 分析
+          </h4>
           <span
             class="rounded-full px-2.5 py-1 text-xs"
             :class="report.online?.available
@@ -499,27 +530,39 @@ onUnmounted(() => globalThis.clearInterval(pollTimer))
           {{ report.online?.error || '启动并连接任意账号后，定时器会自动读取服务端活动列表。' }}
         </p>
         <template v-else>
-          <div class="mt-3 grid gap-3 sm:grid-cols-3">
+          <div class="grid mt-3 gap-3 sm:grid-cols-3">
             <div class="rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-900/40">
-              <div class="text-xs text-gray-500">服务端活动</div>
-              <div class="mt-1 font-medium">{{ report.online.activities.length }} 个</div>
+              <div class="text-xs text-gray-500">
+                服务端活动
+              </div>
+              <div class="mt-1 font-medium">
+                {{ report.online.activities.length }} 个
+              </div>
             </div>
             <div class="rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-900/40">
-              <div class="text-xs text-gray-500">新增候选</div>
-              <div class="mt-1 font-medium">{{ report.online.unknownActivityIds.length }} 个</div>
+              <div class="text-xs text-gray-500">
+                新增候选
+              </div>
+              <div class="mt-1 font-medium">
+                {{ report.online.unknownActivityIds.length }} 个
+              </div>
             </div>
             <div class="rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-900/40">
-              <div class="text-xs text-gray-500">当前活动复核</div>
-              <div class="mt-1 font-medium">{{ report.online.checkedActivityIds?.length || 0 }} 个根活动</div>
+              <div class="text-xs text-gray-500">
+                当前活动复核
+              </div>
+              <div class="mt-1 font-medium">
+                {{ report.online.checkedActivityIds?.length || 0 }} 个根活动
+              </div>
             </div>
           </div>
           <p class="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-700 leading-5 dark:bg-sky-900/20 dark:text-sky-200">
             上游安全：只读取 ActivityService.List 已下发的根活动，未发布 ID 主动探测已关闭；面板在 {{ Math.ceil(upstreamCacheMs / 1000) }} 秒内重复刷新会复用本地结果，不会重复穿透腾讯协议。
           </p>
           <div v-if="report.online.groups.length" class="mt-3 space-y-2">
-            <div v-for="group in report.online.groups" :key="group.id" class="rounded-lg border border-gray-100 px-3 py-2 text-sm dark:border-gray-700">
+            <div v-for="group in report.online.groups" :key="group.id" class="border border-gray-100 rounded-lg px-3 py-2 text-sm dark:border-gray-700">
               <div class="flex flex-wrap justify-between gap-2">
-                <span class="font-medium text-gray-900 dark:text-white">{{ group.title || `活动 ${group.id}` }}</span>
+                <span class="text-gray-900 font-medium dark:text-white">{{ group.title || `活动 ${group.id}` }}</span>
                 <code class="text-xs text-gray-500">{{ group.id }}</code>
               </div>
               <div class="mt-1 text-xs text-gray-500">
@@ -532,9 +575,11 @@ onUnmounted(() => globalThis.clearInterval(pollTimer))
 
       <div
         v-if="discoveredGroups.length"
-        class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200"
+        class="border border-amber-200 rounded-lg bg-amber-50 p-4 text-amber-900 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200"
       >
-        <h4 class="font-semibold">活动适配复核</h4>
+        <h4 class="font-semibold">
+          活动适配复核
+        </h4>
         <p class="mt-2 text-sm">
           本次新活动候选组 {{ candidateGroupCount }} 个，当前已登记活动复核 {{ currentReviewGroupCount }} 个。活动说明用于识别玩法和 UI 要求，手动操作按现有编码和当前下发交叉核验；自动循环仍须官方自然成功样本。
         </p>
@@ -549,46 +594,68 @@ onUnmounted(() => globalThis.clearInterval(pollTimer))
                 <code class="text-xs">ID {{ group.id }}</code>
               </div>
             </div>
-            <div class="mt-1 text-xs opacity-80">来源 List + GetGroup · {{ contentSummary(group) }}</div>
+            <div class="mt-1 text-xs opacity-80">
+              来源 List + GetGroup · {{ contentSummary(group) }}
+            </div>
           </div>
         </div>
       </div>
 
       <div v-if="discoveredGroups.length" class="space-y-4">
-        <article v-for="group in discoveredGroups" :key="`detail-${group.id}`" class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+        <article v-for="group in discoveredGroups" :key="`detail-${group.id}`" class="border border-gray-200 rounded-lg p-4 dark:border-gray-700">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h4 class="text-lg font-semibold text-gray-900 dark:text-white">{{ group.title || `活动 ${group.id}` }}</h4>
+              <h4 class="text-lg text-gray-900 font-semibold dark:text-white">
+                {{ group.title || `活动 ${group.id}` }}
+              </h4>
               <code class="mt-1 block text-sm text-gray-500">ID {{ group.id }}</code>
             </div>
-            <span class="rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-700 dark:bg-teal-900/30 dark:text-teal-200">
+            <span class="rounded-full bg-teal-50 px-3 py-1 text-xs text-teal-700 font-medium dark:bg-teal-900/30 dark:text-teal-200">
               {{ activityStatus(group) }}
             </span>
           </div>
-          <div class="mt-4 grid gap-3 sm:grid-cols-3">
+          <div class="grid mt-4 gap-3 sm:grid-cols-3">
             <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-900/40">
-              <div class="text-xs text-gray-500">开始时间</div>
-              <div class="mt-1 font-medium text-gray-900 dark:text-white">{{ formatTime(group.startTime && group.startTime * 1000) }}</div>
+              <div class="text-xs text-gray-500">
+                开始时间
+              </div>
+              <div class="mt-1 text-gray-900 font-medium dark:text-white">
+                {{ formatTime(group.startTime && group.startTime * 1000) }}
+              </div>
             </div>
             <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-900/40">
-              <div class="text-xs text-gray-500">结束时间</div>
-              <div class="mt-1 font-medium text-gray-900 dark:text-white">{{ formatTime(group.endTime && group.endTime * 1000) }}</div>
+              <div class="text-xs text-gray-500">
+                结束时间
+              </div>
+              <div class="mt-1 text-gray-900 font-medium dark:text-white">
+                {{ formatTime(group.endTime && group.endTime * 1000) }}
+              </div>
             </div>
             <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-900/40">
-              <div class="text-xs text-gray-500">内容摘要</div>
-              <div class="mt-1 font-medium text-gray-900 dark:text-white">{{ contentSummary(group) }}</div>
+              <div class="text-xs text-gray-500">
+                内容摘要
+              </div>
+              <div class="mt-1 text-gray-900 font-medium dark:text-white">
+                {{ contentSummary(group) }}
+              </div>
             </div>
           </div>
           <div v-if="group.children?.length" class="mt-4">
-            <div class="text-sm font-semibold text-gray-900 dark:text-white">活动节点 {{ group.children.length }}</div>
-            <div class="mt-2 grid gap-2 sm:grid-cols-2">
-              <div v-for="child in group.children" :key="child.id" class="rounded-lg border border-gray-100 px-3 py-2 dark:border-gray-700">
+            <div class="text-sm text-gray-900 font-semibold dark:text-white">
+              活动节点 {{ group.children.length }}
+            </div>
+            <div class="grid mt-2 gap-2 sm:grid-cols-2">
+              <div v-for="child in group.children" :key="child.id" class="border border-gray-100 rounded-lg px-3 py-2 dark:border-gray-700">
                 <div class="flex justify-between gap-2 text-sm">
                   <span class="font-medium">{{ child.title || `节点 ${child.id}` }}</span>
                   <code class="text-xs text-gray-500">{{ child.id }}</code>
                 </div>
-                <div class="mt-1 text-xs text-gray-500">{{ activityNodeLabel(child) }} · {{ contentSummary(child) }}</div>
-                <p class="mt-2 text-xs leading-5 text-gray-500">{{ activityNodeDescription(child) }}</p>
+                <div class="mt-1 text-xs text-gray-500">
+                  {{ activityNodeLabel(child) }} · {{ contentSummary(child) }}
+                </div>
+                <p class="mt-2 text-xs text-gray-500 leading-5">
+                  {{ activityNodeDescription(child) }}
+                </p>
                 <div v-if="activityDetailItems(child).length" class="mt-2 flex flex-wrap gap-1.5">
                   <span
                     v-for="item in activityDetailItems(child).slice(0, 12)"
@@ -602,15 +669,17 @@ onUnmounted(() => globalThis.clearInterval(pollTimer))
             </div>
           </div>
           <div v-if="activityRuleSections(group).length" class="mt-5 border-t border-gray-100 pt-4 dark:border-gray-700">
-            <h5 class="font-semibold text-gray-900 dark:text-white">根据活动说明识别的 UI 检查项</h5>
+            <h5 class="text-gray-900 font-semibold dark:text-white">
+              根据活动说明识别的 UI 检查项
+            </h5>
             <p class="mt-1 text-xs text-gray-500">
               这些检查项可以直接驱动玩法卡片、流程和提示；它们不能作为写操作命令或参数的证据。
             </p>
-            <div class="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            <div class="grid mt-3 gap-2 sm:grid-cols-2 xl:grid-cols-3">
               <div
                 v-for="insight in activityRuleInsights(group)"
                 :key="insight.key"
-                class="rounded-lg border p-3"
+                class="border rounded-lg p-3"
                 :class="insight.kind === 'warning' ? 'border-amber-200 bg-amber-50 dark:border-amber-800/60 dark:bg-amber-950/20' : 'border-sky-100 bg-sky-50/70 dark:border-sky-800/50 dark:bg-sky-950/20'"
               >
                 <div class="flex items-start justify-between gap-2">
@@ -619,24 +688,32 @@ onUnmounted(() => globalThis.clearInterval(pollTimer))
                     {{ insight.kind === 'warning' ? '醒目提示' : '玩法 UI' }}
                   </span>
                 </div>
-                <p class="mt-2 text-xs text-gray-600 leading-5 dark:text-gray-300">{{ insight.description }}</p>
-                <p class="mt-2 line-clamp-2 text-xs text-gray-400" :title="insight.evidence">依据：{{ insight.evidence }}</p>
+                <p class="mt-2 text-xs text-gray-600 leading-5 dark:text-gray-300">
+                  {{ insight.description }}
+                </p>
+                <p class="line-clamp-2 mt-2 text-xs text-gray-400" :title="insight.evidence">
+                  依据：{{ insight.evidence }}
+                </p>
               </div>
             </div>
             <div class="mt-5 border-t border-gray-100 pt-4 dark:border-gray-700">
-              <h5 class="font-semibold text-gray-900 dark:text-white">玩法规则与完整活动说明</h5>
+              <h5 class="text-gray-900 font-semibold dark:text-white">
+                玩法规则与完整活动说明
+              </h5>
               <section
                 v-for="section in activityRuleSections(group)"
                 :key="section.key"
                 class="mt-3 rounded-lg bg-gray-50 p-4 dark:bg-gray-900/40"
               >
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <h6 class="font-medium text-gray-900 dark:text-white">{{ section.title }}</h6>
+                  <h6 class="text-gray-900 font-medium dark:text-white">
+                    {{ section.title }}
+                  </h6>
                   <span class="text-xs text-gray-500">
                     节点 {{ section.id }}<template v-if="section.uid"> · {{ section.uid }}</template>
                   </span>
                 </div>
-                <div class="mt-3 space-y-2 text-sm leading-6 text-gray-700 dark:text-gray-300">
+                <div class="mt-3 text-sm text-gray-700 leading-6 space-y-2 dark:text-gray-300">
                   <p v-for="(line, index) in section.lines" :key="`${section.id}-${index}`" class="whitespace-pre-line">
                     {{ line }}
                   </p>
@@ -646,7 +723,6 @@ onUnmounted(() => globalThis.clearInterval(pollTimer))
           </div>
         </article>
       </div>
-
     </template>
   </section>
 </template>

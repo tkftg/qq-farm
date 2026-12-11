@@ -1,0 +1,12 @@
+{
+  "rootActivityId": 2026122500,
+  "activityId": 2026122501,
+  "title": "川蜀纪行",
+  "clientUiUid": "TravelBattlePassUI",
+  "passType": 2,
+  "scoreItemId": 1009,
+  "diamondItemId": 1004,
+  "expPerDiamond": 10,
+  "convertFactorBp": 10000,
+  "maxLevel": 40
+}

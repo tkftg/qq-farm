@@ -27,7 +27,10 @@ function getCaDir(dataDir) {
 }
 
 function randomSerial() {
-  return crypto.randomBytes(16).toString('hex');
+  const bytes = crypto.randomBytes(16);
+  // ASN.1 INTEGER 最高位为 1 时会被解析为负数，Chromium/iOS 等客户端会拒绝负序列号证书
+  bytes[0] = (bytes[0] & 0x7F) || 0x01;
+  return bytes.toString('hex');
 }
 
 function buildSubject(attrs) {
@@ -122,6 +125,8 @@ function issueLeafCert(caCert, caKey, host) {
     { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
     { name: 'extKeyUsage', serverAuth: true },
     { name: 'subjectAltName', altNames },
+    { name: 'subjectKeyIdentifier' },
+    { name: 'authorityKeyIdentifier', keyIdentifier: caCert.generateSubjectKeyIdentifier().getBytes() },
   ]);
 
   cert.sign(caKey, forge.md.sha256.create());

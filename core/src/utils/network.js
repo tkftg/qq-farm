@@ -568,6 +568,26 @@ function handleNotify(msg) {
             return;
         }
 
+        if (type.includes('TravelSummaryNotify')) {
+            try {
+                const notify = types.TravelTravelSummaryNotify.decode(eventBody);
+                if (notify && notify.summary) {
+                    networkEvents.emit('petTravelSummary', notify.summary);
+                }
+            } catch { }
+            return;
+        }
+
+        if (type.includes('TravelRedDotNotify')) {
+            try {
+                const notify = types.TravelTravelRedDotNotify.decode(eventBody);
+                if (notify && notify.red_dot) {
+                    networkEvents.emit('petTravelRedDot', notify.red_dot);
+                }
+            } catch { }
+            return;
+        }
+
         // 物品变化通知 (经验/金币等)
         if (type.includes('ItemNotify')) {
             try {

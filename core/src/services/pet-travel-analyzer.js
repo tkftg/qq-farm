@@ -1,0 +1,666 @@
+/**
+ * 宠物旅行纯分析层：状态归约、币种判定、选狗/选食物/选玩具策略、唤醒计算与面板视图构建
+ *
+ * 设计边界：本模块不做任何网络 I/O，只消费静态配置 PetTravelConfig.json 与 proto 解码对象。
+ * 货币护栏核心规则：
+ * - 服务端 shoppb.GoodsInfo 不携带 price_id，必须通过 PetTravelConfig.shopGoods 白名单表识别币种；
+ * - 仅 priceId === 1001（金币）允许自动购买与自动消耗；
+ * - 钻石（1004）与未收录的未知币种商品严禁自动购买，仅允许在用户手动二次确认后购买。
+ */
+
+const protobuf = require('protobufjs');
+const CONFIG = require('../gameConfig/PetTravelConfig.json');
+const { getItemById } = require('../config/gameConfig');
+const { toNum } = require('../utils/utils');
+
+const GOLD_ITEM_ID = 1001;
+const DIAMOND_ITEM_ID = 1004;
+
+const TRAVEL_PET_PHASE = Object.freeze({
+    NONE: 0,
+    PREPARING: 1,
+    TRAVELING: 2,
+    PENDING_CLAIM: 3,
+});
+
+const PHASE_NAMES = Object.freeze({
+    [TRAVEL_PET_PHASE.NONE]: '空闲中',
+    [TRAVEL_PET_PHASE.PREPARING]: '准备出发',
+    [TRAVEL_PET_PHASE.TRAVELING]: '旅行中',
+    [TRAVEL_PET_PHASE.PENDING_CLAIM]: '待结算领奖',
+});
+
+const foodMap = new Map((CONFIG.foods || []).map(f => [Number(f.id), f]));
+const toyMap = new Map((CONFIG.toys || []).map(t => [Number(t.id), t]));
+const shopGoodsMap = new Map((CONFIG.shopGoods || []).map(g => [Number(g.goodsId), g]));
+const shopGoodsByItemMap = new Map((CONFIG.shopGoods || []).map(g => [Number(g.itemId), g]));
+const dogMetaMap = new Map((CONFIG.dogs || []).map(d => [Number(d.dogId), d]));
+const cityMetaMap = new Map((CONFIG.cities || []).map(c => [Number(c.cityId), c]));
+const levelMetaMap = new Map((CONFIG.levels || []).map(l => [Number(l.level), l]));
+
+function getFoodMeta(itemId) {
+    return foodMap.get(toNum(itemId)) || null;
+}
+
+function getToyMeta(itemId) {
+    return toyMap.get(toNum(itemId)) || null;
+}
+
+function getGoodsMeta(goodsId) {
+    return shopGoodsMap.get(toNum(goodsId)) || null;
+}
+
+function getGoodsMetaByItemId(itemId) {
+    return shopGoodsByItemMap.get(toNum(itemId)) || null;
+}
+
+function getDogMeta(dogId) {
+    return dogMetaMap.get(toNum(dogId)) || null;
+}
+
+function getCityMeta(cityId) {
+    return cityMetaMap.get(toNum(cityId)) || null;
+}
+
+function getLevelMeta(level) {
+    return levelMetaMap.get(toNum(level)) || null;
+}
+
+function resolveItemName(itemId, fallbackPrefix = '物品') {
+    const id = toNum(itemId);
+    if (id <= 0) return '';
+    const food = getFoodMeta(id);
+    if (food && food.name) return food.name;
+    const toy = getToyMeta(id);
+    if (toy && toy.name) return toy.name;
+    const item = getItemById(id);
+    if (item && item.name) return item.name;
+    return `${fallbackPrefix}#${id}`;
+}
+
+/**
+ * 解析商品货币类型（唯一权威白名单）。
+ * 未收录进 PetTravelConfig.shopGoods 的商品一律视为 unknown，禁止自动购买且要求人工确认。
+ */
+function resolveGoodsCurrency(goods) {
+    const goodsId = toNum(goods && (goods.id ?? goods.goodsId));
+    const itemId = toNum(goods && (goods.item_id ?? goods.itemId));
+    const meta = getGoodsMeta(goodsId) || getGoodsMetaByItemId(itemId);
+    const priceId = toNum(meta && meta.priceId);
+    if (priceId === GOLD_ITEM_ID) {
+        return { priceId: GOLD_ITEM_ID, currencyType: 'gold', currencyName: '金币', canAutoBuy: true };
+    }
+    if (priceId === DIAMOND_ITEM_ID) {
+        return { priceId: DIAMOND_ITEM_ID, currencyType: 'diamond', currencyName: '钻石', canAutoBuy: false };
+    }
+    return { priceId: priceId || 0, currencyType: 'unknown', currencyName: '未知货币', canAutoBuy: false };
+}
+
+function isGoldFoodItem(itemId) {
+    const food = getFoodMeta(itemId);
+    if (food) return toNum(food.priceId) === GOLD_ITEM_ID;
+    const g = getGoodsMetaByItemId(itemId);
+    return Boolean(g && toNum(g.priceId) === GOLD_ITEM_ID);
+}
+
+function normalizeRewardList(rawRewards = []) {
+    const groups = Array.isArray(rawRewards) ? rawRewards : [];
+    const list = [];
+    for (const group of groups) {
+        const rewardType = toNum(group && group.type);
+        const items = Array.isArray(group && group.items) ? group.items : [];
+        for (const entry of items) {
+            const item = entry && entry.item ? entry.item : entry;
+            const id = toNum(item && item.id);
+            const count = toNum(item && item.count);
+            if (id <= 0 || count <= 0) continue;
+            list.push({
+                id,
+                count,
+                name: resolveItemName(id),
+                isNew: Boolean(entry && entry.is_new),
+                rewardType,
+            });
+        }
+    }
+    return list;
+}
+
+function normalizeGoodsList(rawGoodsList = [], nowSec = Math.floor(Date.now() / 1000)) {
+    const arr = Array.isArray(rawGoodsList) ? rawGoodsList : [];
+    return arr
+        .map((g) => {
+            const id = toNum(g && g.id);
+            const itemId = toNum(g && g.item_id);
+            if (id <= 0 || itemId <= 0) return null;
+            const meta = getGoodsMeta(id) || getGoodsMetaByItemId(itemId);
+            const foodMeta = getFoodMeta(itemId);
+            const currency = resolveGoodsCurrency({ id, item_id: itemId });
+            const basePrice = Math.max(0, toNum(g && g.price));
+            const discountPrice = Math.max(0, toNum(g && g.discount_price));
+            const discountStart = toNum(g && g.discount_start_time);
+            const discountEnd = toNum(g && g.discount_end_time);
+            const isDiscount = discountPrice > 0 && discountStart > 0 && nowSec >= discountStart && nowSec < discountEnd;
+            const effectivePrice = isDiscount ? discountPrice : basePrice;
+            const limitCount = Math.max(0, toNum(g && g.limit_count));
+            const boughtNum = Math.max(0, toNum(g && g.bought_num));
+            const remaining = limitCount > 0 ? Math.max(0, limitCount - boughtNum) : null;
+            const unlocked = Boolean(g && g.unlocked);
+            const conds = Array.isArray(g && g.conds) ? g.conds : [];
+            const travelCond = conds.find(c => toNum(c && c.type) === 4);
+            const unlockTravelLevel = travelCond ? toNum(travelCond.param) : (foodMeta ? toNum(foodMeta.unlockTravelLevel) : 1);
+
+            return {
+                goodsId: id,
+                itemId,
+                name: (meta && meta.name) || resolveItemName(itemId),
+                itemCount: Math.max(1, toNum(g && g.item_count) || (meta && meta.oneBuyCount) || 1),
+                price: basePrice,
+                effectivePrice,
+                isDiscount,
+                discountPrice,
+                priceId: currency.priceId,
+                currencyType: currency.currencyType,
+                currencyName: currency.currencyName,
+                canAutoBuy: currency.canAutoBuy,
+                requiresConfirm: currency.currencyType !== 'gold',
+                unlocked,
+                unlockTravelLevel,
+                limitCount,
+                boughtNum,
+                remaining,
+                soldOut: limitCount > 0 && boughtNum >= limitCount,
+                foodLevel: foodMeta ? toNum(foodMeta.level) : 0,
+                travelMinutes: foodMeta ? toNum(foodMeta.travelMinutes) : 0,
+                tag: foodMeta ? foodMeta.tag : '',
+                desc: foodMeta ? foodMeta.desc : '',
+            };
+        })
+        .filter(Boolean)
+        .sort((a, b) => {
+            if (a.currencyType !== b.currencyType) {
+                if (a.currencyType === 'gold') return -1;
+                if (b.currencyType === 'gold') return 1;
+            }
+            if (a.foodLevel !== b.foodLevel) return a.foodLevel - b.foodLevel;
+            return a.goodsId - b.goodsId;
+        });
+}
+
+function normalizeBagItems(rawItems = []) {
+    const arr = Array.isArray(rawItems) ? rawItems : [];
+    const foodItems = [];
+    const toyItems = [];
+    const otherItems = [];
+
+    for (const raw of arr) {
+        const id = toNum(raw && raw.id);
+        const count = toNum(raw && raw.count);
+        if (id <= 0 || count <= 0) continue;
+        const foodMeta = getFoodMeta(id);
+        if (foodMeta) {
+            foodItems.push({
+                id,
+                count,
+                name: foodMeta.name,
+                level: foodMeta.level,
+                travelMinutes: foodMeta.travelMinutes,
+                placeMax: foodMeta.placeMax,
+                priceId: foodMeta.priceId,
+                isGoldFood: toNum(foodMeta.priceId) === GOLD_ITEM_ID,
+                tag: foodMeta.tag,
+                desc: foodMeta.desc,
+            });
+            continue;
+        }
+        const toyMeta = getToyMeta(id);
+        if (toyMeta) {
+            toyItems.push({
+                id,
+                count,
+                name: toyMeta.name,
+                toyType: toyMeta.toyType,
+                isSpecial: Boolean(toyMeta.isSpecial),
+                desc: toyMeta.desc,
+            });
+            continue;
+        }
+        otherItems.push({ id, count, name: resolveItemName(id) });
+    }
+
+    foodItems.sort((a, b) => (a.level - b.level) || (a.id - b.id));
+    toyItems.sort((a, b) => (Number(a.isSpecial) - Number(b.isSpecial)) || (a.id - b.id));
+    return { foodItems, toyItems, otherItems };
+}
+
+/**
+ * 归一化 protobufjs map<int64, ...> 键：
+ * protobufjs 对 int64 map 键 decode 时会生成 8 字节 LongBits 哈希字符串，
+ * 手写 mock/JSON 则通常使用十进制数字字符串。此处统一还原为数值键字典。
+ */
+function normalizeInt64Map(rawMap) {
+    const result = {};
+    if (!rawMap || typeof rawMap !== 'object') return result;
+    for (const [rawKey, rawVal] of Object.entries(rawMap)) {
+        let numericKey = 0;
+        if (/^-?\d+$/.test(rawKey)) {
+            numericKey = Number(rawKey);
+        } else if (typeof rawKey === 'string' && rawKey.length === 8 && protobuf.util?.LongBits?.fromHash) {
+            try {
+                numericKey = protobuf.util.LongBits.fromHash(rawKey).toNumber();
+            } catch {
+                numericKey = 0;
+            }
+        }
+        if (Number.isFinite(numericKey) && numericKey > 0) {
+            result[numericKey] = toNum(rawVal);
+        }
+    }
+    return result;
+}
+
+function normalizeDogList(travelState, dogInfoReply, nowSec) {
+    const phaseMap = normalizeInt64Map(travelState && travelState.phase);
+    const fatigueMap = normalizeInt64Map(travelState && travelState.fatigue_until);
+    const deployedDogId = toNum(dogInfoReply && dogInfoReply.current_deployed_dog_id);
+    const dogRows = Array.isArray(dogInfoReply && dogInfoReply.dogs) ? dogInfoReply.dogs : [];
+
+    const byId = new Map();
+    for (const raw of dogRows) {
+        const dogId = toNum(raw && raw.id);
+        if (dogId <= 0) continue;
+        const phase = toNum(phaseMap[String(dogId)] ?? phaseMap[dogId]);
+        const isDeployed = deployedDogId > 0 && dogId === deployedDogId;
+        const activated = Boolean(raw && raw.activated) || isDeployed || phase > 0;
+        const owned = activated || Boolean(raw && raw.owned);
+        const expireTime = toNum(raw && raw.expire_time);
+        const expired = expireTime > 0 && expireTime <= nowSec;
+        const originName = String((raw && raw.name) || '').trim() || (getDogMeta(dogId)?.name) || `宠物#${dogId}`;
+        const customName = String((raw && raw.rename_info && raw.rename_info.custom_name) || '').trim();
+        byId.set(dogId, {
+            dogId,
+            name: customName || originName,
+            originName,
+            customName,
+            owned,
+            activated,
+            expired,
+            isDeployed,
+        });
+    }
+
+    // 合并 travel_state 中的 phase/fatigue_until 键（兼容未传 DogInfoReply 或测试场景）
+    for (const key of new Set([...Object.keys(phaseMap), ...Object.keys(fatigueMap)])) {
+        const dogId = toNum(key);
+        if (dogId <= 0 || byId.has(dogId)) continue;
+        const originName = getDogMeta(dogId)?.name || `宠物#${dogId}`;
+        byId.set(dogId, {
+            dogId,
+            name: originName,
+            originName,
+            customName: '',
+            owned: true,
+            activated: true,
+            expired: false,
+            isDeployed: deployedDogId > 0 && dogId === deployedDogId,
+        });
+    }
+
+    // 若 DogInfo 与 state 都为空，不凭空伪造拥有宠物
+    const dogs = [];
+    for (const base of byId.values()) {
+        const meta = getDogMeta(base.dogId);
+        const phase = toNum(phaseMap[String(base.dogId)] ?? phaseMap[base.dogId]);
+        const fatigueUntil = toNum(fatigueMap[String(base.dogId)] ?? fatigueMap[base.dogId]);
+        const fatigueRemainSec = fatigueUntil > nowSec ? fatigueUntil - nowSec : 0;
+        const canDepart = base.activated && !base.expired
+            && phase === TRAVEL_PET_PHASE.NONE && fatigueRemainSec <= 0;
+
+        dogs.push({
+            ...base,
+            speed: meta ? toNum(meta.speed) : 100,
+            skillIds: meta ? meta.skillIds : [],
+            phase,
+            phaseName: PHASE_NAMES[phase] || '未知',
+            fatigueUntil,
+            fatigueRemainSec,
+            canDepart,
+        });
+    }
+
+    dogs.sort((a, b) => {
+        if (b.phase !== a.phase) return b.phase - a.phase;
+        if (b.canDepart !== a.canDepart) return Number(b.canDepart) - Number(a.canDepart);
+        if (b.speed !== a.speed) return b.speed - a.speed;
+        return a.dogId - b.dogId;
+    });
+    return dogs;
+}
+
+/**
+ * 汇总分析一次 GetTravelInfo (+ 可选 GetDogInfo) 结果
+ */
+function analyzeTravelSummary(summary, dogInfoReply = null, nowMs = Date.now()) {
+    const nowSec = Math.floor(nowMs / 1000);
+    const safe = summary || {};
+    const profileRaw = safe.travel_profile || {};
+    const level = Math.max(1, toNum(profileRaw.level) || 1);
+    const exp = Math.max(0, toNum(profileRaw.exp));
+    const levelMeta = getLevelMeta(level);
+    const nextLevelExp = levelMeta ? toNum(levelMeta.exp) : 0;
+
+    const stateRaw = safe.travel_state || {};
+    const prepareStartSec = toNum(stateRaw.prepare_start_s);
+    const prepareEndSec = toNum(stateRaw.prepare_end_s);
+    const travelStartSec = toNum(stateRaw.travel_start_s);
+    const travelEndSec = toNum(stateRaw.travel_end_s);
+
+    const dogs = normalizeDogList(stateRaw, dogInfoReply, nowSec);
+    const activeDog = dogs.find(d => d.phase !== TRAVEL_PET_PHASE.NONE) || null;
+    const activePhase = activeDog ? activeDog.phase : TRAVEL_PET_PHASE.NONE;
+
+    const initialRaw = safe.initial_item || {};
+    const initialItems = Array.isArray(initialRaw.items) ? initialRaw.items : [];
+    const hasPendingInitial = Boolean(initialRaw.pending);
+
+    const pendingRaw = safe.pending || null;
+    const pendingRewards = normalizeRewardList(pendingRaw && pendingRaw.rewards);
+    const pendingCities = (Array.isArray(pendingRaw && pendingRaw.city_ids) ? pendingRaw.city_ids : [])
+        .map(cid => ({ cityId: toNum(cid), name: getCityMeta(cid)?.name || `城市#${cid}` }));
+    const hasPendingSettle = activePhase === TRAVEL_PET_PHASE.PENDING_CLAIM
+        || pendingRewards.length > 0
+        || pendingCities.length > 0;
+
+    const dogById = new Map(dogs.map(d => [d.dogId, d]));
+    const lettersRaw = Array.isArray(safe.letters) ? safe.letters : [];
+    const letters = lettersRaw
+        .map((l) => {
+            const uid = toNum(l && l.uid);
+            if (uid <= 0) return null;
+            const dogId = toNum(l && l.dog_id);
+            const matchedDog = dogById.get(dogId);
+            return {
+                uid,
+                letterCfgId: toNum(l && l.letter_cfg_id),
+                createdAt: toNum(l && l.created_at),
+                travelStartAt: toNum(l && l.travel_start_at),
+                dogId,
+                dogName: (matchedDog && matchedDog.name) || getDogMeta(dogId)?.name || (dogId > 0 ? `宠物#${dogId}` : ''),
+                items: (Array.isArray(l && l.items) ? l.items : [])
+                    .map(it => ({
+                        id: toNum(it && it.id),
+                        count: toNum(it && it.count),
+                        name: resolveItemName(it && it.id),
+                    }))
+                    .filter(it => it.id > 0 && it.count > 0),
+            };
+        })
+        .filter(Boolean);
+
+    const { foodItems, toyItems, otherItems } = normalizeBagItems(safe.items);
+    const goods = normalizeGoodsList(safe.goods_list, nowSec);
+
+    const luggageRaw = safe.luggage || {};
+    const luggageFoodId = toNum(luggageRaw.food && luggageRaw.food.id);
+    const luggageFoodCount = toNum(luggageRaw.food && luggageRaw.food.count);
+    const luggageToyId = toNum(luggageRaw.toy && luggageRaw.toy.id);
+    const luggageToyCount = toNum(luggageRaw.toy && luggageRaw.toy.count);
+    const luggage = {
+        food: luggageFoodId > 0 && luggageFoodCount > 0
+            ? { id: luggageFoodId, count: luggageFoodCount, name: resolveItemName(luggageFoodId) }
+            : null,
+        toy: luggageToyId > 0 && luggageToyCount > 0
+            ? { id: luggageToyId, count: luggageToyCount, name: resolveItemName(luggageToyId) }
+            : null,
+    };
+
+    const partnerRaw = safe.partner || null;
+    const partner = partnerRaw && toNum(partnerRaw.gid) > 0
+        ? {
+            gid: toNum(partnerRaw.gid),
+            name: String(partnerRaw.name || ''),
+            avatar: String(partnerRaw.avatar || ''),
+            role: toNum(partnerRaw.role),
+        }
+        : null;
+
+    // 计算精准下一次唤醒时间（毫秒）
+    let nextWakeAtMs = 0;
+    if (hasPendingInitial || hasPendingSettle || letters.length > 0) {
+        nextWakeAtMs = 0; // 立刻有事可做
+    } else if (activePhase === TRAVEL_PET_PHASE.PREPARING && prepareEndSec > nowSec) {
+        nextWakeAtMs = (prepareEndSec + 2) * 1000;
+    } else if (activePhase === TRAVEL_PET_PHASE.TRAVELING && travelEndSec > nowSec) {
+        nextWakeAtMs = (travelEndSec + 2) * 1000;
+    } else if (!activeDog) {
+        const availableDogs = dogs.filter(d => d.canDepart);
+        if (availableDogs.length === 0) {
+            const fatiguedTimes = dogs
+                .filter(d => d.activated && !d.expired && d.fatigueUntil > nowSec)
+                .map(d => d.fatigueUntil);
+            if (fatiguedTimes.length > 0) {
+                nextWakeAtMs = (Math.min(...fatiguedTimes) + 2) * 1000;
+            }
+        }
+    }
+
+    const prepareRemainSec = activePhase === TRAVEL_PET_PHASE.PREPARING && prepareEndSec > nowSec
+        ? prepareEndSec - nowSec
+        : 0;
+    const travelRemainSec = activePhase === TRAVEL_PET_PHASE.TRAVELING && travelEndSec > nowSec
+        ? travelEndSec - nowSec
+        : 0;
+
+    return {
+        nowSec,
+        tripId: toNum(safe.trip_id),
+        profile: { level, exp, nextLevelExp },
+        dogs,
+        activeDog,
+        activePhase,
+        activePhaseName: PHASE_NAMES[activePhase] || '空闲中',
+        prepareStartSec,
+        prepareEndSec,
+        prepareRemainSec,
+        travelStartSec,
+        travelEndSec,
+        travelRemainSec,
+        luggage,
+        hasPendingInitial,
+        initialItems: initialItems
+            .map(it => ({ id: toNum(it && it.id), count: toNum(it && it.count), name: resolveItemName(it && it.id) }))
+            .filter(it => it.id > 0 && it.count > 0),
+        hasPendingSettle,
+        pendingSettle: hasPendingSettle
+            ? {
+                partnerGid: toNum(pendingRaw && pendingRaw.partner_gid),
+                cities: pendingCities,
+                rewards: pendingRewards,
+            }
+            : null,
+        letters,
+        foodItems,
+        toyItems,
+        otherItems,
+        goods,
+        partner,
+        inviteToken: String(safe.invite_token || ''),
+        nextWakeAtMs,
+    };
+}
+
+/** 根据策略筛选可用出发宠物 */
+function selectAutoDog(analysis, { strategy = 'fastest', preferredDogId = 0 } = {}) {
+    if (!analysis || analysis.activeDog) return null;
+    const candidates = (analysis.dogs || []).filter(d => d.canDepart);
+    if (candidates.length === 0) return null;
+
+    const preferredId = toNum(preferredDogId);
+    if (strategy === 'preferred' && preferredId > 0) {
+        const hit = candidates.find(d => d.dogId === preferredId);
+        if (hit) return hit;
+    }
+
+    const sorted = [...candidates].sort((a, b) => {
+        if (strategy === 'idle_first' && a.isDeployed !== b.isDeployed) {
+            return Number(a.isDeployed) - Number(b.isDeployed);
+        }
+        if (b.speed !== a.speed) return b.speed - a.speed;
+        if (a.isDeployed !== b.isDeployed) return Number(a.isDeployed) - Number(b.isDeployed);
+        return a.dogId - b.dogId;
+    });
+    return sorted[0] || null;
+}
+
+/**
+ * 自动出发选食物策略（强安全边界）：
+ * - 只使用或自动购买金币（1001）系食物；
+ * - 背包中如仅有钻石食物，不自动消耗（留给用户手动决策）；
+ * - 若背包无金币食物且开启 allowAutoBuyGold，仅在 shopGoods 白名单确认 priceId===1001 且余额足够时返回 buy_gold。
+ */
+function selectAutoFood(analysis, {
+    strategy = 'highest_gold',
+    preferredFoodId = 0,
+    allowAutoBuyGold = true,
+    currentGold = 0,
+} = {}) {
+    if (!analysis) return null;
+    const preferredId = toNum(preferredFoodId);
+    const goldBagFoods = (analysis.foodItems || []).filter(f => f.count > 0 && isGoldFoodItem(f.id));
+
+    if (goldBagFoods.length > 0) {
+        if (strategy === 'preferred' && preferredId > 0) {
+            const hit = goldBagFoods.find(f => f.id === preferredId);
+            if (hit) return { source: 'bag', foodId: hit.id, name: hit.name, count: 1 };
+        }
+        const sorted = [...goldBagFoods].sort((a, b) => (
+            strategy === 'cheapest_gold'
+                ? (a.level - b.level) || (a.id - b.id)
+                : (b.level - a.level) || (a.id - b.id)
+        ));
+        const chosen = sorted[0];
+        return { source: 'bag', foodId: chosen.id, name: chosen.name, count: 1 };
+    }
+
+    if (!allowAutoBuyGold) return null;
+
+    // 严格从已解锁、未售罄、白名单确认金币（1001）的商品中筛选
+    const goldGoods = (analysis.goods || []).filter(g => (
+        g.canAutoBuy === true
+        && g.priceId === GOLD_ITEM_ID
+        && g.currencyType === 'gold'
+        && g.unlocked === true
+        && !g.soldOut
+        && g.effectivePrice > 0
+    ));
+    if (goldGoods.length === 0) return null;
+
+    let targetGoods = null;
+    if (strategy === 'preferred' && preferredId > 0) {
+        targetGoods = goldGoods.find(g => g.itemId === preferredId) || null;
+    }
+    if (!targetGoods) {
+        const sorted = [...goldGoods].sort((a, b) => (
+            strategy === 'cheapest_gold'
+                ? (a.effectivePrice - b.effectivePrice) || (a.foodLevel - b.foodLevel)
+                : (b.foodLevel - a.foodLevel) || (b.effectivePrice - a.effectivePrice)
+        ));
+        targetGoods = sorted[0];
+    }
+
+    if (!targetGoods) return null;
+    const gold = Math.max(0, toNum(currentGold));
+    if (gold > 0 && gold < targetGoods.effectivePrice) {
+        return {
+            source: 'insufficient_gold',
+            foodId: targetGoods.itemId,
+            goodsId: targetGoods.goodsId,
+            name: targetGoods.name,
+            price: targetGoods.effectivePrice,
+            priceId: GOLD_ITEM_ID,
+        };
+    }
+
+    return {
+        source: 'buy_gold',
+        foodId: targetGoods.itemId,
+        goodsId: targetGoods.goodsId,
+        name: targetGoods.name,
+        price: targetGoods.effectivePrice,
+        priceId: GOLD_ITEM_ID,
+        count: 1,
+    };
+}
+
+/** 自动出发挑选玩具（仅从背包普通玩具中选择，绝不自动购买，默认保留特殊玩具） */
+function selectAutoToy(analysis) {
+    if (!analysis) return null;
+    const normalToys = (analysis.toyItems || []).filter(t => t.count > 0 && !t.isSpecial);
+    if (normalToys.length === 0) return null;
+    const sorted = [...normalToys].sort((a, b) => (b.count - a.count) || (a.id - b.id));
+    const chosen = sorted[0];
+    return { id: chosen.id, name: chosen.name, count: 1 };
+}
+
+/** 转为前端面板渲染对象 */
+function buildPanelView(analysis) {
+    if (!analysis) return null;
+    const remainSec = analysis.activePhase === TRAVEL_PET_PHASE.PREPARING
+        ? analysis.prepareRemainSec
+        : analysis.activePhase === TRAVEL_PET_PHASE.TRAVELING
+            ? analysis.travelRemainSec
+            : 0;
+
+    return {
+        tripId: analysis.tripId,
+        profile: analysis.profile,
+        activePhase: analysis.activePhase,
+        activePhaseName: analysis.activePhaseName,
+        activeDog: analysis.activeDog,
+        remainSec,
+        prepareEndSec: analysis.prepareEndSec,
+        travelEndSec: analysis.travelEndSec,
+        luggage: analysis.luggage,
+        dogs: analysis.dogs,
+        hasPendingInitial: analysis.hasPendingInitial,
+        initialItems: analysis.initialItems,
+        hasPendingSettle: analysis.hasPendingSettle,
+        pendingSettle: analysis.pendingSettle,
+        letters: analysis.letters,
+        foodItems: analysis.foodItems,
+        toyItems: analysis.toyItems,
+        goods: analysis.goods,
+        partner: analysis.partner,
+        nextWakeAtMs: analysis.nextWakeAtMs,
+        catalog: {
+            foods: CONFIG.foods || [],
+            toys: CONFIG.toys || [],
+            cities: CONFIG.cities || [],
+            dogs: CONFIG.dogs || [],
+        },
+    };
+}
+
+module.exports = {
+    GOLD_ITEM_ID,
+    DIAMOND_ITEM_ID,
+    TRAVEL_PET_PHASE,
+    PHASE_NAMES,
+    getFoodMeta,
+    getToyMeta,
+    getGoodsMeta,
+    getGoodsMetaByItemId,
+    getDogMeta,
+    getCityMeta,
+    getLevelMeta,
+    resolveItemName,
+    resolveGoodsCurrency,
+    isGoldFoodItem,
+    normalizeInt64Map,
+    normalizeRewardList,
+    analyzeTravelSummary,
+    selectAutoDog,
+    selectAutoFood,
+    selectAutoToy,
+    buildPanelView,
+};

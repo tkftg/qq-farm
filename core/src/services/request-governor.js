@@ -62,6 +62,8 @@ const METHOD_LIMITS = new Map([
     ['gamepb.visitpb.VisitService.EnterHomestead', 16],
     ['gamepb.visitpb.VisitService.LeaveHomestead', 16],
     ['gamepb.friendpb.FriendService.GetFriendList', 20],
+    // 宠物旅行状态读取（正常靠推送 + 精准时间墙钟唤醒，限额防止异常情况下挤占农场/牧场预算）
+    ['gamepb.travelpb.TravelService.GetTravelInfo', 12],
 ]);
 
 /** 该接口的基础限额：优先按方法表，否则用通用单接口上限。 */

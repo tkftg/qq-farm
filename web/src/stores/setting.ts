@@ -46,6 +46,15 @@ export interface AutomationConfig {
   // 限时活动：以薯换福
   maple_market_auto_claim_seed?: boolean
   maple_market_auto_share_boost?: boolean
+  // 限时活动：川蜀纪行
+  travel_battle_pass_auto_claim?: boolean
+  // 常驻：宠物旅行
+  pet_travel?: boolean
+  pet_travel_auto_settle?: boolean
+  pet_travel_auto_letter?: boolean
+  pet_travel_auto_depart?: boolean
+  pet_travel_auto_buy_food?: boolean
+  pet_travel_auto_toy?: boolean
 }
 
 export interface IntervalsConfig {
@@ -118,6 +127,10 @@ export interface SettingsState {
   pasturePreferredAnimal?: number
   pastureGrassThreshold?: number
   pastureStealWhitelist?: number[]
+  petTravelDogStrategy?: string
+  petTravelPreferredDog?: number
+  petTravelFoodStrategy?: string
+  petTravelPreferredFood?: number
   prioritize2x2Crops: boolean
   bagSeedPriority: number[]
   bagSeedKnownIds: number[]
@@ -190,6 +203,10 @@ export const useSettingStore = defineStore('setting', () => {
     pasturePreferredAnimal: 0,
     pastureGrassThreshold: 30,
     pastureStealWhitelist: [],
+    petTravelDogStrategy: 'fastest',
+    petTravelPreferredDog: 0,
+    petTravelFoodStrategy: 'highest_gold',
+    petTravelPreferredFood: 0,
     prioritize2x2Crops: false,
     bagSeedPriority: [],
     bagSeedKnownIds: [],
@@ -229,6 +246,10 @@ export const useSettingStore = defineStore('setting', () => {
       pasturePreferredAnimal: 0,
       pastureGrassThreshold: 30,
       pastureStealWhitelist: [],
+      petTravelDogStrategy: 'fastest',
+      petTravelPreferredDog: 0,
+      petTravelFoodStrategy: 'highest_gold',
+      petTravelPreferredFood: 0,
       prioritize2x2Crops: false,
       bagSeedPriority: [],
       bagSeedKnownIds: [],
@@ -310,6 +331,10 @@ export const useSettingStore = defineStore('setting', () => {
         settings.value.bagSeedPriority = d.bagSeedPriority ?? []
         settings.value.bagSeedKnownIds = d.bagSeedKnownIds ?? []
         settings.value.bagSeedFallbackStrategy = d.bagSeedFallbackStrategy ?? 'level'
+        settings.value.petTravelDogStrategy = d.petTravelDogStrategy || 'fastest'
+        settings.value.petTravelPreferredDog = d.petTravelPreferredDog ?? 0
+        settings.value.petTravelFoodStrategy = d.petTravelFoodStrategy || 'highest_gold'
+        settings.value.petTravelPreferredFood = d.petTravelPreferredFood ?? 0
       }
     }
     finally {
@@ -347,6 +372,10 @@ export const useSettingStore = defineStore('setting', () => {
         fertilizerBuyCheckIntervalMinutes: newSettings.fertilizerBuyCheckIntervalMinutes ?? 30,
         goldenBugKeepCount: newSettings.goldenBugKeepCount ?? 0,
         goldenBugRoundLimit: newSettings.goldenBugRoundLimit ?? 24,
+        petTravelDogStrategy: newSettings.petTravelDogStrategy,
+        petTravelPreferredDog: newSettings.petTravelPreferredDog,
+        petTravelFoodStrategy: newSettings.petTravelFoodStrategy,
+        petTravelPreferredFood: newSettings.petTravelPreferredFood,
       }
 
       await api.post('/api/settings/save', settingsPayload, {

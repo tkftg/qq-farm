@@ -98,6 +98,22 @@ function buildSettingsPayload(store, accountId, currentUser) {
       accountId && typeof store.getPastureStealWhitelist === "function"
         ? store.getPastureStealWhitelist(accountId)
         : [],
+    petTravelDogStrategy:
+      accountId && typeof store.getPetTravelDogStrategy === "function"
+        ? store.getPetTravelDogStrategy(accountId)
+        : "fastest",
+    petTravelPreferredDog:
+      accountId && typeof store.getPetTravelPreferredDog === "function"
+        ? store.getPetTravelPreferredDog(accountId)
+        : 0,
+    petTravelFoodStrategy:
+      accountId && typeof store.getPetTravelFoodStrategy === "function"
+        ? store.getPetTravelFoodStrategy(accountId)
+        : "highest_gold",
+    petTravelPreferredFood:
+      accountId && typeof store.getPetTravelPreferredFood === "function"
+        ? store.getPetTravelPreferredFood(accountId)
+        : 0,
     prioritize2x2Crops:
       accountId && typeof store.getPrioritize2x2Crops === "function"
         ? store.getPrioritize2x2Crops(accountId)

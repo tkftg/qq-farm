@@ -448,7 +448,7 @@ onUnmounted(() => {
           待拾取同气连枝礼包 ×{{ dogSkillGiftPendingCount }}
         </div>
         <button
-          class="rounded bg-amber-600 px-3 py-1.5 text-white disabled:opacity-50 hover:bg-amber-700"
+          class="rounded bg-amber-600 px-3 py-1.5 text-white hover:bg-amber-700 disabled:opacity-50"
           :disabled="dogSkillGiftLoading"
           @click="claimDogSkillGifts"
         >

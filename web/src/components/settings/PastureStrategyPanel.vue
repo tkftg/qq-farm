@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
+import { computed, onMounted, ref } from 'vue'
 import api from '@/api'
 import { useAccountStore } from '@/stores/account'
 
@@ -116,8 +116,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="rounded-lg border border-gray-200 p-4 dark:border-gray-700">
-    <h4 class="mb-1 flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-gray-100">
+  <div class="border border-gray-200 rounded-lg p-4 dark:border-gray-700">
+    <h4 class="mb-1 flex items-center gap-2 text-sm text-gray-900 font-semibold dark:text-gray-100">
       <div class="i-carbon-home text-base text-teal-600 dark:text-teal-400" />
       牧场策略
     </h4>
@@ -132,7 +132,7 @@ onMounted(() => {
       </label>
       <select
         v-model="settings.pastureBuyStrategy"
-        class="w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-800"
+        class="w-full border border-gray-300 rounded bg-white px-2 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-800"
       >
         <option v-for="opt in BUY_STRATEGIES" :key="opt.value" :value="opt.value">
           {{ opt.label }}
@@ -143,7 +143,7 @@ onMounted(() => {
       <div v-if="settings.pastureBuyStrategy === 'preferred'" class="mt-2">
         <select
           v-model.number="settings.pasturePreferredAnimal"
-          class="w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-800"
+          class="w-full border border-gray-300 rounded bg-white px-2 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-800"
         >
           <option :value="0">
             选一只想养的动物…
@@ -185,7 +185,7 @@ onMounted(() => {
           step="5"
           class="flex-1"
         >
-        <span class="w-12 text-right text-sm tabular-nums text-gray-700 dark:text-gray-200">
+        <span class="w-12 text-right text-sm text-gray-700 tabular-nums dark:text-gray-200">
           {{ settings.pastureGrassThreshold ?? 30 }}%
         </span>
       </div>
@@ -196,7 +196,7 @@ onMounted(() => {
     </div>
 
     <!-- 已采集的动物档案 -->
-    <div v-if="animalStats.length" class="mb-4 rounded border border-gray-100 dark:border-gray-700">
+    <div v-if="animalStats.length" class="mb-4 border border-gray-100 rounded dark:border-gray-700">
       <div class="border-b border-gray-100 px-2 py-1 text-xs text-gray-500 dark:border-gray-700">
         动物档案（{{ animalStats.length }} 种，来自真实养殖）
       </div>
@@ -244,7 +244,7 @@ onMounted(() => {
         </label>
         <button
           v-if="(settings.pastureStealWhitelist || []).length"
-          class="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600 transition hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300"
+          class="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600 transition dark:bg-gray-700 hover:bg-gray-200 dark:text-gray-300"
           @click="settings.pastureStealWhitelist = []"
         >
           清空（不限制）
@@ -257,7 +257,7 @@ onMounted(() => {
       <div v-if="!animals.length" class="text-xs text-gray-400">
         {{ loading ? '加载动物清单…' : '动物清单不可用（连不上账号时正常）' }}
       </div>
-      <div v-else class="grid max-h-64 grid-cols-2 gap-1 overflow-y-auto sm:grid-cols-4">
+      <div v-else class="grid grid-cols-2 max-h-64 gap-1 overflow-y-auto sm:grid-cols-4">
         <label
           v-for="a in animals"
           :key="a.id"

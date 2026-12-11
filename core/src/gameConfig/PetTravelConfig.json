@@ -1,0 +1,613 @@
+{
+  "base": {
+    "exploreReduceCap": 2000,
+    "inviteMinutes": 60
+  },
+  "currencies": {
+    "gold": 1001,
+    "diamond": 1004
+  },
+  "foods": [
+    {
+      "id": 8010011,
+      "name": "宠物香肠",
+      "goodsId": 30001,
+      "priceId": 1001,
+      "level": 1,
+      "unlockTravelLevel": 1,
+      "placeMax": 9,
+      "areaId": 1,
+      "travelMinutes": 240,
+      "tag": "短途",
+      "desc": "有概率去到成都或者都江堰"
+    },
+    {
+      "id": 8010014,
+      "name": "麻婆豆腐",
+      "goodsId": 30004,
+      "priceId": 1004,
+      "level": 1,
+      "unlockTravelLevel": 1,
+      "placeMax": 9,
+      "areaId": 1,
+      "travelMinutes": 240,
+      "tag": "短途",
+      "desc": "有概率去到成都或者都江堰；并有概率获得更丰厚的奖励。"
+    },
+    {
+      "id": 8010021,
+      "name": "红薯干",
+      "goodsId": 30005,
+      "priceId": 1001,
+      "level": 2,
+      "unlockTravelLevel": 6,
+      "placeMax": 9,
+      "areaId": 1,
+      "travelMinutes": 240,
+      "tag": "短途",
+      "desc": "有概率去到自贡或者宜宾"
+    },
+    {
+      "id": 8010024,
+      "name": "钵钵鸡",
+      "goodsId": 30008,
+      "priceId": 1004,
+      "level": 2,
+      "unlockTravelLevel": 6,
+      "placeMax": 9,
+      "areaId": 1,
+      "travelMinutes": 240,
+      "tag": "短途",
+      "desc": "有概率旅行去自贡和宜宾；并有概率获得更丰厚的奖励。"
+    },
+    {
+      "id": 8010031,
+      "name": "大鸡腿",
+      "goodsId": 30009,
+      "priceId": 1001,
+      "level": 3,
+      "unlockTravelLevel": 11,
+      "placeMax": 9,
+      "areaId": 1,
+      "travelMinutes": 240,
+      "tag": "短途",
+      "desc": "有概率旅行去广元和南充。"
+    },
+    {
+      "id": 8010034,
+      "name": "张飞牛肉",
+      "goodsId": 30012,
+      "priceId": 1004,
+      "level": 3,
+      "unlockTravelLevel": 11,
+      "placeMax": 9,
+      "areaId": 1,
+      "travelMinutes": 240,
+      "tag": "短途",
+      "desc": "有概率旅行去广元和南充；并有概率获得更丰厚的奖励。"
+    },
+    {
+      "id": 8010041,
+      "name": "奶酪",
+      "goodsId": 30013,
+      "priceId": 1001,
+      "level": 4,
+      "unlockTravelLevel": 16,
+      "placeMax": 9,
+      "areaId": 1,
+      "travelMinutes": 240,
+      "tag": "短途",
+      "desc": "有概率旅行去绵阳和康定。"
+    },
+    {
+      "id": 8010044,
+      "name": "担担面",
+      "goodsId": 30016,
+      "priceId": 1004,
+      "level": 4,
+      "unlockTravelLevel": 16,
+      "placeMax": 9,
+      "areaId": 1,
+      "travelMinutes": 240,
+      "tag": "短途",
+      "desc": "有概率旅行去绵阳和康定；并有概率获得更丰厚的奖励。"
+    },
+    {
+      "id": 8010051,
+      "name": "肉干",
+      "goodsId": 30017,
+      "priceId": 1001,
+      "level": 5,
+      "unlockTravelLevel": 21,
+      "placeMax": 9,
+      "areaId": 1,
+      "travelMinutes": 240,
+      "tag": "短途",
+      "desc": "有概率旅行去攀枝花和稻城。"
+    },
+    {
+      "id": 8010054,
+      "name": "回锅肉",
+      "goodsId": 30020,
+      "priceId": 1004,
+      "level": 5,
+      "unlockTravelLevel": 21,
+      "placeMax": 9,
+      "areaId": 1,
+      "travelMinutes": 240,
+      "tag": "短途",
+      "desc": "有概率旅行去攀枝花和稻城；并有概率获得更丰厚的奖励。"
+    }
+  ],
+  "toys": [
+    {
+      "id": 70110001,
+      "name": "茶杯",
+      "toyType": "普通玩具",
+      "isSpecial": false,
+      "desc": "事件概率提升"
+    },
+    {
+      "id": 70110003,
+      "name": "小铜锅",
+      "toyType": "普通玩具",
+      "isSpecial": false,
+      "desc": "事件概率小幅提升"
+    },
+    {
+      "id": 70110004,
+      "name": "麻将",
+      "toyType": "普通玩具",
+      "isSpecial": false,
+      "desc": "事件概率提升"
+    },
+    {
+      "id": 70110008,
+      "name": "火把",
+      "toyType": "普通玩具",
+      "isSpecial": false,
+      "desc": "事件概率提升"
+    },
+    {
+      "id": 70110000,
+      "name": "绣花",
+      "toyType": "特殊玩具",
+      "isSpecial": true,
+      "desc": "获得藏品的概率提升"
+    }
+  ],
+  "shopGoods": [
+    {
+      "goodsId": 13,
+      "shopId": 3,
+      "itemId": 90002,
+      "name": "牧羊犬",
+      "priceId": 1001,
+      "oneBuyCount": 1,
+      "limitCount": 1,
+      "conds": "最低等级:12"
+    },
+    {
+      "goodsId": 14,
+      "shopId": 3,
+      "itemId": 90003,
+      "name": "斑点狗",
+      "priceId": 1001,
+      "oneBuyCount": 1,
+      "limitCount": 1,
+      "conds": "最低等级:20"
+    },
+    {
+      "goodsId": 90011,
+      "shopId": 3,
+      "itemId": 90011,
+      "name": "柯基",
+      "priceId": 1005,
+      "oneBuyCount": 1,
+      "limitCount": 1,
+      "conds": "最低等级:8"
+    },
+    {
+      "goodsId": 30001,
+      "shopId": 3,
+      "itemId": 8010011,
+      "name": "宠物香肠",
+      "priceId": 1001,
+      "oneBuyCount": 99,
+      "limitCount": 0,
+      "conds": "最低旅行等级:1"
+    },
+    {
+      "goodsId": 30004,
+      "shopId": 3,
+      "itemId": 8010014,
+      "name": "麻婆豆腐",
+      "priceId": 1004,
+      "oneBuyCount": 99,
+      "limitCount": 0,
+      "conds": "最低旅行等级:1"
+    },
+    {
+      "goodsId": 30005,
+      "shopId": 3,
+      "itemId": 8010021,
+      "name": "红薯干",
+      "priceId": 1001,
+      "oneBuyCount": 99,
+      "limitCount": 0,
+      "conds": "最低旅行等级:6"
+    },
+    {
+      "goodsId": 30008,
+      "shopId": 3,
+      "itemId": 8010024,
+      "name": "钵钵鸡",
+      "priceId": 1004,
+      "oneBuyCount": 99,
+      "limitCount": 0,
+      "conds": "最低旅行等级:6"
+    },
+    {
+      "goodsId": 30009,
+      "shopId": 3,
+      "itemId": 8010031,
+      "name": "大鸡腿",
+      "priceId": 1001,
+      "oneBuyCount": 99,
+      "limitCount": 0,
+      "conds": "最低旅行等级:11"
+    },
+    {
+      "goodsId": 30012,
+      "shopId": 3,
+      "itemId": 8010034,
+      "name": "张飞牛肉",
+      "priceId": 1004,
+      "oneBuyCount": 99,
+      "limitCount": 0,
+      "conds": "最低旅行等级:11"
+    },
+    {
+      "goodsId": 30013,
+      "shopId": 3,
+      "itemId": 8010041,
+      "name": "奶酪",
+      "priceId": 1001,
+      "oneBuyCount": 99,
+      "limitCount": 0,
+      "conds": "最低旅行等级:16"
+    },
+    {
+      "goodsId": 30016,
+      "shopId": 3,
+      "itemId": 8010044,
+      "name": "担担面",
+      "priceId": 1004,
+      "oneBuyCount": 99,
+      "limitCount": 0,
+      "conds": "最低旅行等级:16"
+    },
+    {
+      "goodsId": 30017,
+      "shopId": 3,
+      "itemId": 8010051,
+      "name": "肉干",
+      "priceId": 1001,
+      "oneBuyCount": 99,
+      "limitCount": 0,
+      "conds": "最低旅行等级:21"
+    },
+    {
+      "goodsId": 30020,
+      "shopId": 3,
+      "itemId": 8010054,
+      "name": "回锅肉",
+      "priceId": 1004,
+      "oneBuyCount": 99,
+      "limitCount": 0,
+      "conds": "最低旅行等级:21"
+    }
+  ],
+  "dogs": [
+    {
+      "dogId": 90001,
+      "name": "田园犬",
+      "speed": 100,
+      "skillIds": [
+        901
+      ]
+    },
+    {
+      "dogId": 90002,
+      "name": "牧羊犬",
+      "speed": 100,
+      "skillIds": [
+        900
+      ]
+    },
+    {
+      "dogId": 90003,
+      "name": "斑点狗",
+      "speed": 200,
+      "skillIds": [
+        901
+      ]
+    },
+    {
+      "dogId": 90011,
+      "name": "柯基",
+      "speed": 200,
+      "skillIds": [
+        900
+      ]
+    },
+    {
+      "dogId": 90021,
+      "name": "护主犬",
+      "speed": 500,
+      "skillIds": [
+        901,
+        9002101
+      ]
+    },
+    {
+      "dogId": 90031,
+      "name": "比熊犬",
+      "speed": 500,
+      "skillIds": [
+        900,
+        9003101
+      ]
+    }
+  ],
+  "cities": [
+    {
+      "cityId": 4010101,
+      "name": "成都",
+      "desc": "天府蓉城，烟火悠悠，蜀韵绵长",
+      "isHidden": false
+    },
+    {
+      "cityId": 4010102,
+      "name": "都江堰",
+      "desc": "千年古堰，引水安澜，润泽天府",
+      "isHidden": false
+    },
+    {
+      "cityId": 4010201,
+      "name": "自贡",
+      "desc": "盐都灯城，龙隐丘山，古韵悠长",
+      "isHidden": false
+    },
+    {
+      "cityId": 4010202,
+      "name": "宜宾",
+      "desc": "长江首城，三江汇流，酒香满城",
+      "isHidden": false
+    },
+    {
+      "cityId": 4010301,
+      "name": "广元",
+      "desc": "蜀道雄关，女皇故里，翠岭藏幽",
+      "isHidden": false
+    },
+    {
+      "cityId": 4010302,
+      "name": "南充",
+      "desc": "嘉陵江畔，果城文脉，山水含章",
+      "isHidden": false
+    },
+    {
+      "cityId": 4010401,
+      "name": "绵阳",
+      "desc": "诗仙故里，科技新城，涪水悠悠",
+      "isHidden": false
+    },
+    {
+      "cityId": 4010402,
+      "name": "康定",
+      "desc": "情歌故里，茶马古道，雪山绕城",
+      "isHidden": false
+    },
+    {
+      "cityId": 4010501,
+      "name": "稻城",
+      "desc": "净土亚丁，神山海子，雪域秘境",
+      "isHidden": false
+    },
+    {
+      "cityId": 4010502,
+      "name": "攀枝花",
+      "desc": "阳光花城，钒钛之城，暖韵长存",
+      "isHidden": false
+    },
+    {
+      "cityId": 4010601,
+      "name": "熊猫基地",
+      "desc": "国宝家园，竹林清幽，萌趣天成",
+      "isHidden": true
+    }
+  ],
+  "levels": [
+    {
+      "level": 1,
+      "exp": 200,
+      "unlockSkillIds": []
+    },
+    {
+      "level": 2,
+      "exp": 1000,
+      "unlockSkillIds": [
+        101
+      ]
+    },
+    {
+      "level": 3,
+      "exp": 1200,
+      "unlockSkillIds": []
+    },
+    {
+      "level": 4,
+      "exp": 1400,
+      "unlockSkillIds": [
+        102
+      ]
+    },
+    {
+      "level": 5,
+      "exp": 1600,
+      "unlockSkillIds": []
+    },
+    {
+      "level": 6,
+      "exp": 1800,
+      "unlockSkillIds": [
+        103
+      ]
+    },
+    {
+      "level": 7,
+      "exp": 2000,
+      "unlockSkillIds": []
+    },
+    {
+      "level": 8,
+      "exp": 2200,
+      "unlockSkillIds": [
+        104
+      ]
+    },
+    {
+      "level": 9,
+      "exp": 3000,
+      "unlockSkillIds": []
+    },
+    {
+      "level": 10,
+      "exp": 3400,
+      "unlockSkillIds": [
+        105
+      ]
+    },
+    {
+      "level": 11,
+      "exp": 3800,
+      "unlockSkillIds": []
+    },
+    {
+      "level": 12,
+      "exp": 4200,
+      "unlockSkillIds": [
+        106
+      ]
+    },
+    {
+      "level": 13,
+      "exp": 4600,
+      "unlockSkillIds": []
+    },
+    {
+      "level": 14,
+      "exp": 5000,
+      "unlockSkillIds": [
+        107
+      ]
+    },
+    {
+      "level": 15,
+      "exp": 5400,
+      "unlockSkillIds": []
+    },
+    {
+      "level": 16,
+      "exp": 5800,
+      "unlockSkillIds": [
+        108
+      ]
+    },
+    {
+      "level": 17,
+      "exp": 6200,
+      "unlockSkillIds": []
+    },
+    {
+      "level": 18,
+      "exp": 6600,
+      "unlockSkillIds": [
+        109
+      ]
+    },
+    {
+      "level": 19,
+      "exp": 7000,
+      "unlockSkillIds": []
+    },
+    {
+      "level": 20,
+      "exp": 7400,
+      "unlockSkillIds": [
+        110
+      ]
+    },
+    {
+      "level": 21,
+      "exp": 7800,
+      "unlockSkillIds": []
+    },
+    {
+      "level": 22,
+      "exp": 8200,
+      "unlockSkillIds": [
+        111
+      ]
+    },
+    {
+      "level": 23,
+      "exp": 8600,
+      "unlockSkillIds": []
+    },
+    {
+      "level": 24,
+      "exp": 9000,
+      "unlockSkillIds": [
+        112
+      ]
+    },
+    {
+      "level": 25,
+      "exp": 9400,
+      "unlockSkillIds": []
+    },
+    {
+      "level": 26,
+      "exp": 9800,
+      "unlockSkillIds": [
+        113
+      ]
+    },
+    {
+      "level": 27,
+      "exp": 10200,
+      "unlockSkillIds": []
+    },
+    {
+      "level": 28,
+      "exp": 10600,
+      "unlockSkillIds": [
+        114
+      ]
+    },
+    {
+      "level": 29,
+      "exp": 11000,
+      "unlockSkillIds": []
+    },
+    {
+      "level": 30,
+      "exp": -1,
+      "unlockSkillIds": [
+        115
+      ]
+    }
+  ]
+}

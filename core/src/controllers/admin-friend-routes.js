@@ -553,6 +553,24 @@ function registerAdminFriendRoutes({
       sendProviderError(res, error);
     }
   });
+
+  app.post("/api/friends/discover-gids", async (req, res) => {
+    const accountId = getAccountOrRespond(req, res, access);
+    if (!accountId) return;
+
+    try {
+      const result = await provider.discoverQqFriendGids(accountId);
+      res.json({
+        ok: true,
+        data: {
+          ...(result || {}),
+          ...getKnownFriendGidsData(store, accountId),
+        },
+      });
+    } catch (error) {
+      sendProviderError(res, error);
+    }
+  });
 }
 
 module.exports = { registerAdminFriendRoutes };

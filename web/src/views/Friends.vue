@@ -41,6 +41,7 @@ const {
   friendsListCacheTtlSec,
   knownFriendSettingsLoading,
   knownFriendSettingsSaving,
+  discoveringGids,
 } = storeToRefs(friendStore)
 const { status, loading: statusLoading, realtimeConnected, currentStatusReady } = storeToRefs(statusStore)
 
@@ -774,6 +775,23 @@ async function handleBatchAddKnownFriendGids() {
     toast.success(`已批量添加 ${result.addedCount} 个 GID`)
   }
 }
+
+async function handleDiscoverFriendGids() {
+  if (!currentAccountId.value)
+    return
+  const result = await friendStore.discoverQqFriendGids(currentAccountId.value)
+  if ((result as any)?.cancelled)
+    return
+  if (!result.ok) {
+    toast.error(String((result as any).error || '一键补全好友失败'))
+    return
+  }
+  const added = Number((result as any).addedCount) || 0
+  const total = Number((result as any).afterCount) || knownFriendGidCount.value
+  const src = (result as any).sources || {}
+  toast.success(`补全完成：新增 ${added} 个好友 GID（当前共 ${total} 个；服务端简要 ${src.briefInfo ?? 0} / 后台好友 ${src.getAll ?? 0} / 访客 ${src.visitors ?? 0}）`)
+  await refreshFriendsAfterKnownGidChange()
+}
 </script>
 
 <template>
@@ -832,10 +850,12 @@ async function handleBatchAddKnownFriendGids() {
           :unsynced-gid-count="unsyncedGidCount"
           :loading="knownFriendSettingsLoading"
           :saving="knownFriendSettingsSaving"
+          :discovering="discoveringGids"
           @open-gid-list="openGidListModal"
           @refresh-settings="handleRefreshKnownFriendSettings"
           @save-settings="handleSaveKnownFriendSettings"
           @open-batch-add="showBatchAddGidModal = true"
+          @discover-gids="handleDiscoverFriendGids"
         />
 
         <!-- 重点名单管理块（2026-10-07 陈旧名单治理）：配置+暂停镜像本地构建，
@@ -843,7 +863,7 @@ async function handleBatchAddKnownFriendGids() {
         <div class="rounded-lg bg-white p-4 shadow dark:bg-gray-800">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span class="text-sm font-medium text-gray-800 dark:text-gray-200">重点监控管理</span>
+              <span class="text-sm text-gray-800 font-medium dark:text-gray-200">重点监控管理</span>
               <span class="ml-2 text-xs text-gray-400">{{ watchlistManageItems.length }} 个目标</span>
             </div>
             <span
@@ -868,7 +888,7 @@ async function handleBatchAddKnownFriendGids() {
               class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-700/50"
             >
               <div class="flex flex-wrap items-center gap-2">
-                <span class="text-sm font-medium text-gray-800 dark:text-gray-200">
+                <span class="text-sm text-gray-800 font-medium dark:text-gray-200">
                   {{ item.name || `GID:${item.gid}` }}
                 </span>
                 <span
@@ -881,13 +901,13 @@ async function handleBatchAddKnownFriendGids() {
               <div class="flex items-center gap-2">
                 <button
                   v-if="item.paused"
-                  class="rounded bg-green-100 px-2.5 py-1 text-xs text-green-700 transition dark:bg-green-900/30 dark:text-green-400 hover:bg-green-200 dark:hover:bg-green-900/50"
+                  class="rounded bg-green-100 px-2.5 py-1 text-xs text-green-700 transition dark:bg-green-900/30 hover:bg-green-200 dark:text-green-400 dark:hover:bg-green-900/50"
                   @click="handleResumeWatchlist(item.gid)"
                 >
                   恢复巡田
                 </button>
                 <button
-                  class="rounded bg-red-100 px-2.5 py-1 text-xs text-red-600 transition dark:bg-red-900/30 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-900/50"
+                  class="rounded bg-red-100 px-2.5 py-1 text-xs text-red-600 transition dark:bg-red-900/30 hover:bg-red-200 dark:text-red-400 dark:hover:bg-red-900/50"
                   @click="handleRemoveWatchlist(item.gid)"
                 >
                   移出名单

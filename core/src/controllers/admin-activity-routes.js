@@ -1,6 +1,7 @@
 // 奶茶热销中路由已于 2026-11-16 退役归档到 core/archive/milk-tea/
 const { registerAdminActivityUpdateRoutes } = require('./admin-activity-update-routes');
 const { registerAdminMapleMarketActivityRoutes } = require('./admin-maple-market-activity-routes');
+const { registerAdminTravelBattlePassRoutes } = require('./admin-travel-battle-pass-routes');
 const { registerAdminOfficialAnnouncementRoutes } = require('./admin-official-announcement-routes');
 const { createActivityReadCache } = require('./activity-read-cache');
 
@@ -27,6 +28,7 @@ function registerAdminActivityRoutes({
 
   registerAdminOfficialAnnouncementRoutes(routeContext);
   registerAdminMapleMarketActivityRoutes(routeContext);
+  registerAdminTravelBattlePassRoutes(routeContext);
   registerAdminActivityUpdateRoutes({ app, provider, store, requireAdminToken });
 }
 

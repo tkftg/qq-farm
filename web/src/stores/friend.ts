@@ -82,6 +82,7 @@ export const useFriendStore = defineStore('friend', () => {
   const friendsListCacheTtlSec = ref(60)
   const knownFriendSettingsLoading = ref(false)
   const knownFriendSettingsSaving = ref(false)
+  const discoveringGids = ref(false)
 
   function clearFriendData() {
     // 代次前移：清空后没有新 fetch 时（A→B→A / 手动清空），旧响应 seq 不再匹配，不会写回旧列表
@@ -103,6 +104,7 @@ export const useFriendStore = defineStore('friend', () => {
     knownFriendGids.value = []
     knownFriendGidSyncCooldownSec.value = 600
     friendsListCacheTtlSec.value = 60
+    discoveringGids.value = false
   }
 
   function isCurrentAccount(accountId: string) {
@@ -670,6 +672,31 @@ export const useFriendStore = defineStore('friend', () => {
     }
   }
 
+  async function discoverQqFriendGids(accountId: string) {
+    if (!accountId)
+      return { ok: false, addedCount: 0, error: '未选择账号' }
+    const requestedId = String(accountId)
+    discoveringGids.value = true
+    try {
+      const res = await api.post('/api/friends/discover-gids', {}, {
+        headers: { 'x-account-id': accountId },
+      })
+      if (!isCurrentAccount(requestedId))
+        return { ok: false, addedCount: 0, cancelled: true }
+      if (res.data?.ok) {
+        applyKnownFriendSettings(res.data.data)
+        return { ok: true, ...(res.data.data || {}) }
+      }
+      return { ok: false, addedCount: 0, error: res.data?.error || '补全好友失败' }
+    }
+    catch (err: any) {
+      return { ok: false, addedCount: 0, error: err?.response?.data?.error || err?.message || '补全好友失败' }
+    }
+    finally {
+      discoveringGids.value = false
+    }
+  }
+
   return {
     friends,
     loading,
@@ -692,6 +719,7 @@ export const useFriendStore = defineStore('friend', () => {
     friendsListCacheTtlSec,
     knownFriendSettingsLoading,
     knownFriendSettingsSaving,
+    discoveringGids,
     clearFriendData,
     fetchFriends,
     fetchFriendsDogInfo,
@@ -712,5 +740,6 @@ export const useFriendStore = defineStore('friend', () => {
     removeKnownFriendGid,
     batchAddKnownFriendGids,
     removeUnsyncedKnownFriendGids,
+    discoverQqFriendGids,
   }
 })

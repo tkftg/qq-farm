@@ -53,6 +53,7 @@ const { registerAdminFriendRoutes } = require("./admin-friend-routes");
 const { registerAdminIllustratedRoutes } = require("./admin-illustrated-routes");
 const { registerAdminLoginLogRoutes } = require("./admin-login-log-routes");
 const { registerAdminPastureRoutes } = require("./admin-pasture-routes");
+const { registerAdminPetTravelRoutes } = require("./admin-pet-travel-routes");
 const { registerAdminPlantBlacklistRoutes } = require("./admin-plant-blacklist-routes");
 const { registerAdminStealWhitelistRoutes } = require("./admin-steal-whitelist-routes");
 const { registerAdminProxyRoutes } = require("./admin-proxy-routes");
@@ -520,6 +521,13 @@ function startAdminServer(dataProvider) {
     canAccessAccount,
   });
   registerAdminFarmOperationRoutes({
+    app,
+    provider,
+    getAccountIdFromRequest,
+    canAccessAccount,
+    sendProviderError,
+  });
+  registerAdminPetTravelRoutes({
     app,
     provider,
     getAccountIdFromRequest,

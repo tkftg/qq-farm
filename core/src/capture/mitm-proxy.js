@@ -23,7 +23,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { extractLoginInfo, isCaptureHost, parseHttpHead } = require('./code-extractor');
 const { WsFrameParser } = require('./ws-parser');
-const { createResourceUrlRecorder } = require('./resource-url-recorder');
 
 const MAX_CONNECT_HEAD_BYTES = 64 * 1024;
 
@@ -138,6 +137,24 @@ function parseAbsoluteUrl(target) {
     path: `${url.pathname}${url.search}`,
     isHttps: url.protocol === 'https:',
   };
+}
+
+/** 重写明文 HTTP 代理请求头：将绝对 URL 转为 origin-form，去除代理头并强制 Connection: close */
+function rewritePlainHttpHead(head, targetPath) {
+  const rawLines = String(head || '').split(/\r?\n/);
+  const parts = String(rawLines[0] || '').trim().split(WHITESPACE_RE);
+  const method = (parts[0] || 'GET').toUpperCase();
+  const version = parts[2] || 'HTTP/1.1';
+  const requestLine = `${method} ${targetPath || '/'} ${version}`;
+  const headers = [];
+  for (let i = 1; i < rawLines.length; i += 1) {
+    const line = rawLines[i];
+    if (!line) continue;
+    if (/^(?:proxy-connection|connection)\s*:/i.test(line)) continue;
+    headers.push(line);
+  }
+  headers.push('Connection: close');
+  return `${[requestLine, ...headers].join('\r\n')}\r\n\r\n`;
 }
 
 /** 查找请求头结束位置（body 起始偏移），支持 \r\n\r\n 与 \n\n，未找到返回 -1 */
@@ -327,7 +344,7 @@ function createMitmProxyManager(deps = {}) {
   }
 
   function handleConnect(rawSocket, { host, port }, rest, session, bypassHosts) {
-    const isBypass = bypassHosts.includes(host);
+    const isBypass = bypassHosts.includes(String(host || '').toLowerCase());
     const shouldMitm = !isBypass && isCaptureHost(host, config);
 
     if (!shouldMitm) {
@@ -381,7 +398,7 @@ function createMitmProxyManager(deps = {}) {
     const upstream = tls.connect({
       host,
       port,
-      servername: host,
+      servername: net.isIP(host) ? undefined : host,
       ALPNProtocols: ['http/1.1'],
       rejectUnauthorized: false,
     });
@@ -445,15 +462,34 @@ function createMitmProxyManager(deps = {}) {
       flushBuffers();
     });
     upstream.on('data', onUpstreamData);
-    upstream.on('error', () => destroyAll());
+    upstream.on('error', (error) => {
+      if (destroyed) return;
+      log('warn', `抓包上游 TLS 连接失败 (${host}:${port}): ${error.message}`, { sessionId: session.id, host, port });
+      destroyAll();
+    });
+    upstream.on('close', () => destroyAll());
 
     clientTls.once('secure', () => {
       clientReady = true;
       clientTls.setTimeout(0);
       flushBuffers();
     });
-    clientTls.on('error', () => destroyAll());
-    clientTls.setTimeout(HANDSHAKE_TIMEOUT_MS, () => destroyAll());
+    clientTls.on('error', (error) => {
+      if (destroyed) return;
+      log('warn', `抓包客户端 TLS 握手/连接异常 (${host}): ${error.message}`, { sessionId: session.id, host, port });
+      destroyAll();
+    });
+    clientTls.on('close', () => {
+      if (!clientReady && !destroyed) {
+        log('warn', `抓包客户端在完成 TLS 握手前断开连接 (${host})，请确认已将根证书安装到受信任的根证书颁发机构`, { sessionId: session.id, host, port });
+      }
+      destroyAll();
+    });
+    clientTls.setTimeout(HANDSHAKE_TIMEOUT_MS, () => {
+      if (destroyed) return;
+      log('warn', `抓包客户端 TLS 握手超时 (${host})`, { sessionId: session.id, host, port });
+      destroyAll();
+    });
 
     clientTls.on('data', (chunk) => {
       if (destroyed) return;
@@ -521,6 +557,7 @@ function createMitmProxyManager(deps = {}) {
 
       if (upstreamReady) {
         upstream.write(Buffer.concat([headBytes, rest]));
+        clientBuffer = Buffer.alloc(0);
       } else {
         clientBuffer = Buffer.concat([headBytes, rest]);
       }
@@ -561,10 +598,7 @@ function createMitmProxyManager(deps = {}) {
     const upstream = net.connect({ host, port });
     upstream.once('connect', () => {
       // 重写请求行为 origin-form
-      const lines = head.split('\r\n');
-      const parts = (lines[0] || '').split(WHITESPACE_RE);
-      const rewritten = [parts[0], path || '/', parts[2] || 'HTTP/1.1', ...lines.slice(1)].join('\r\n');
-      upstream.write(`${rewritten}\r\n\r\n`);
+      upstream.write(rewritePlainHttpHead(head, path));
       if (rest.length > 0) upstream.write(rest);
       rawSocket.on('data', chunk => {
         if (dumper) dumper.record(session.id, cid, host, 'c2s', chunk);
@@ -593,4 +627,5 @@ module.exports = {
   findHeadEnd,
   parseAbsoluteUrl,
   parseConnectLine,
+  rewritePlainHttpHead,
 };

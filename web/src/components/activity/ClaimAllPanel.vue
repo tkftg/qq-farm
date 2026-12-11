@@ -31,7 +31,7 @@ function run() {
 </script>
 
 <template>
-  <div class="rounded-xl border border-emerald-200 bg-white p-3 shadow-sm dark:border-emerald-800/60 dark:bg-gray-800">
+  <div class="border border-emerald-200 rounded-xl bg-white p-3 shadow-sm dark:border-emerald-800/60 dark:bg-gray-800">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <h2 class="text-base font-bold">

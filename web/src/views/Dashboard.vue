@@ -1187,7 +1187,7 @@ watch(realtimeConnected, (v) => {
         </h3>
         <router-link
           to="/personal"
-          class="flex items-center gap-1 rounded bg-gray-100 px-2.5 py-1 text-xs text-gray-600 transition hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+          class="flex items-center gap-1 rounded bg-gray-100 px-2.5 py-1 text-xs text-gray-600 transition dark:bg-gray-700 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-600"
         >
           <div class="i-carbon-arrow-right" />
           我的牧场
@@ -1201,7 +1201,9 @@ watch(realtimeConnected, (v) => {
         >
           <div class="flex items-center gap-2">
             <div class="text-base" :class="[card.icon, card.tone]" />
-            <div class="text-xs text-gray-500">{{ card.label }}</div>
+            <div class="text-xs text-gray-500">
+              {{ card.label }}
+            </div>
           </div>
           <div class="text-sm font-bold" :class="card.tone">
             {{ card.value }}
@@ -1301,7 +1303,7 @@ watch(realtimeConnected, (v) => {
               {{ pastureSummary.animals }} / {{ pastureSummary.capacity }}
             </span>
           </h3>
-          <div v-if="pastureAnimals.length" class="max-h-[460px] space-y-1.5 overflow-y-auto pr-1">
+          <div v-if="pastureAnimals.length" class="max-h-[460px] overflow-y-auto pr-1 space-y-1.5">
             <div
               v-for="a in pastureAnimals"
               :key="a.animalInstId"

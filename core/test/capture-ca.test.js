@@ -67,3 +67,17 @@ test('getCaCertDer returns DER bytes', () => {
   // DER 证书以 SEQUENCE 开头
   assert.equal(der[0], 0x30);
 });
+
+test('createRootCa 与 issueLeafCert 连续生成的序列号恒为正数且签发链完整', () => {
+  for (let i = 0; i < 8; i += 1) {
+    const ca = createRootCa();
+    const caCert = new crypto.X509Certificate(ca.certPem);
+    assert.equal(caCert.serialNumber.startsWith('-'), false);
+
+    const leaf = issueLeafCert(ca.cert, ca.key, 'gate-obt.nqf.qq.com');
+    const leafCert = new crypto.X509Certificate(leaf.certPem);
+    assert.equal(leafCert.serialNumber.startsWith('-'), false);
+    assert.equal(leafCert.verify(caCert.publicKey), true);
+    assert.equal(leafCert.checkIssued(caCert), true);
+  }
+});

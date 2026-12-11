@@ -489,14 +489,14 @@ onUnmounted(() => {
       </div>
 
       <div v-else class="space-y-4">
-        <div class="flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-900/30">
-          <div class="flex min-w-0 items-center gap-2 text-sm">
+        <div class="flex items-center justify-between gap-3 border border-gray-200 rounded-xl bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-900/30">
+          <div class="min-w-0 flex items-center gap-2 text-sm">
             <span :class="mysteryAutoBuyEnabled ? 'i-carbon-checkmark-filled text-green-500' : 'i-carbon-pause-filled text-gray-400'" />
             <span class="text-gray-700 dark:text-gray-200">
               神秘商人自动购买{{ mysteryAutoBuyEnabled ? '已开启' : '未开启' }}
             </span>
           </div>
-          <button class="shrink-0 text-sm text-blue-600 font-medium hover:underline dark:text-blue-400" type="button" @click="openMysteryAutoBuySettings">
+          <button class="shrink-0 text-sm text-blue-600 font-medium dark:text-blue-400 hover:underline" type="button" @click="openMysteryAutoBuySettings">
             前往设置
           </button>
         </div>

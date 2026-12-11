@@ -23,6 +23,13 @@ message GoodsInfo {
     int64 item_id = 6;         // 物品ID (即种子ID)
     int64 item_count = 7;      // 每次购买获得数量
     repeated Cond conds = 8;   // 解锁条件
+    bool is_display_countdown = 9;
+    int64 end_time = 10;
+    int64 discount_price = 11;
+    int64 discount_start_time = 12;
+    int64 discount_end_time = 13;
+    repeated ShowCond show_conds = 14;
+    bool owned = 15;
 }
 
 // ============ 解锁条件 ============

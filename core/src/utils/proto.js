@@ -51,6 +51,7 @@ async function performLoad() {
         getResourcePath('proto', 'dogpb.proto'),
         getResourcePath('proto', 'activitypb.proto'),
         getResourcePath('proto', 'maple-market.proto'),
+        getResourcePath('proto', 'travel-battle-pass.proto'),
         getResourcePath('proto', 'pet-diary.proto'),
         getResourcePath('proto', 'mysteryshoppb.proto'),
         getResourcePath('proto', 'acepb.proto'),
@@ -59,6 +60,7 @@ async function performLoad() {
         getResourcePath('proto', 'animalpb.proto'),
         getResourcePath('proto', 'ranchpb.proto'),
         getResourcePath('proto', 'homesteadpb.proto'),
+        getResourcePath('proto', 'travelpb.proto'),
     ], { keepCase: true });
 
     // 网关
@@ -211,6 +213,9 @@ async function performLoad() {
     resolved.MapleMarketGetGroupReply = newRoot.lookupType('gamepb.maplemarketpb.MapleMarketGetGroupReply');
     resolved.MapleMarketOperateRequest = newRoot.lookupType('gamepb.maplemarketpb.MapleMarketOperateRequest');
     resolved.MapleMarketOperateReply = newRoot.lookupType('gamepb.maplemarketpb.MapleMarketOperateReply');
+    resolved.TravelBattlePassGetGroupReply = newRoot.lookupType('gamepb.travelbattlepasspb.TravelBattlePassGetGroupReply');
+    resolved.TravelBattlePassOperateRequest = newRoot.lookupType('gamepb.travelbattlepasspb.TravelBattlePassOperateRequest');
+    resolved.TravelBattlePassOperateReply = newRoot.lookupType('gamepb.travelbattlepasspb.TravelBattlePassOperateReply');
     // 奶茶热销中（S4，2026110100 族）已于 2026-11-16 退役归档（core/archive/milk-tea/）：
     // milktea.proto 与 MilkTeaGetGroupReply/MilkTeaOperateRequest/MilkTeaOperateReply
     // 三个解析类型一并移出，旧链路不可达。
@@ -225,6 +230,8 @@ async function performLoad() {
     resolved.SyncAllFriendsRequest = newRoot.lookupType('gamepb.friendpb.SyncAllRequest');
     resolved.SyncAllFriendsReply = newRoot.lookupType('gamepb.friendpb.SyncAllReply');
     resolved.GetGameFriendsRequest = newRoot.lookupType('gamepb.friendpb.GetGameFriendsRequest');
+    resolved.FriendGetBriefInfoRequest = newRoot.lookupType('gamepb.friendpb.GetBriefInfoRequest');
+    resolved.FriendGetBriefInfoReply = newRoot.lookupType('gamepb.friendpb.GetBriefInfoReply');
     resolved.DelFriendRequest = newRoot.lookupType('gamepb.friendpb.DelFriendRequest');
     resolved.DelFriendReply = newRoot.lookupType('gamepb.friendpb.DelFriendReply');
 
@@ -294,6 +301,14 @@ async function performLoad() {
             for (const def of pkg.nestedArray) {
                 if (!def.name || !(def instanceof protobuf.Type)) continue;
                 resolved[`Ranch${def.name}`] = def;
+            }
+        }
+        // 宠物旅行（gamepb.travelpb）使用 `Travel<Name>` 前缀，避免与 shoppb.BuyGoodsRequest 重名冲突
+        const travelPkg = newRoot.lookup('gamepb.travelpb');
+        if (travelPkg) {
+            for (const def of travelPkg.nestedArray) {
+                if (!def.name || !(def instanceof protobuf.Type)) continue;
+                resolved[`Travel${def.name}`] = def;
             }
         }
     }

@@ -731,6 +731,75 @@ export interface MapleMarketQueryState {
   error: string
 }
 
+export interface TravelBattlePassRewardItem {
+  itemId: number
+  count: number
+  itemName: string
+  image: string
+}
+
+export interface TravelBattlePassTier {
+  tierId: number
+  state: number
+  targetValue: number
+  currentValue: number
+  isReached: boolean
+  freeRewards: TravelBattlePassRewardItem[]
+  paidRewards: TravelBattlePassRewardItem[]
+  freeClaimed: boolean
+  paidClaimed: boolean
+  canClaimFree: boolean
+  canClaimPaid: boolean
+  claimable: boolean
+}
+
+export interface TravelBattlePassFund {
+  unlocked: boolean
+  unlockCost: TravelBattlePassRewardItem[]
+  unlockCostItemId: number
+  unlockCostCount: number
+  score: number
+  level: number
+  maxLevel: number
+  passType: number
+  scoreItemId: number
+  scoreItemName: string
+  scoreItemImage: string
+  expPerDiamond: number
+  convertFactorBp: number
+  canBuyExp: boolean
+  buyableLevelCount: number
+  isMaxLevel: boolean
+  currentInTier: number
+  needInTier: number
+  progress: number
+  nextTierTarget: number
+  claimableTierCount: number
+  claimableFreeCount: number
+  claimablePaidCount: number
+  hasClaimable: boolean
+  tiers: TravelBattlePassTier[]
+}
+
+export interface TravelBattlePassActivityData {
+  activityId: number
+  mainActivityId: number
+  title: string
+  timing: { startTime: number, endTime: number, phase: string }
+  fund: TravelBattlePassFund | null
+  inventory: {
+    available: boolean
+    scoreItemId: number
+    scoreItemName: string
+    scoreBagCount: number
+    diamondItemId: number
+    diamondItemName: string
+    diamondCount: number
+  }
+  rulesTitle: string
+  rules: string[]
+}
+
 export const useActivityStore = defineStore('activity', () => {
   const mapleMarketActivity = ref<MapleMarketActivityData | null>(null)
   const mapleMarketLoading = ref(false)
@@ -742,20 +811,29 @@ export const useActivityStore = defineStore('activity', () => {
     shop: { data: null, loading: false, error: '' },
     records: { data: null, loading: false, error: '' },
   })
+  const travelBattlePassActivity = ref<TravelBattlePassActivityData | null>(null)
+  const travelBattlePassLoading = ref(false)
+  const travelBattlePassError = ref('')
+  const travelBattlePassRetired = ref<{ reason: 'unavailable' | 'expired', message: string } | null>(null)
+  const travelBattlePassOperating = ref('')
 
   let activityLifecycleSeq = 0
   let fetchSeq = 0
   let operateSeq = 0
+  let travelFetchSeq = 0
+  let travelOperateSeq = 0
   const querySeq: Record<MapleMarketQueryKind, number> = { stall: 0, shop: 0, records: 0 }
   let activeAccountId = ''
 
   function cancelActivityReads() {
     ++activityLifecycleSeq
     ++fetchSeq
+    ++travelFetchSeq
     ++querySeq.stall
     ++querySeq.shop
     ++querySeq.records
     mapleMarketLoading.value = false
+    travelBattlePassLoading.value = false
   }
 
   function clearActivityData() {
@@ -770,6 +848,10 @@ export const useActivityStore = defineStore('activity', () => {
       shop: { data: null, loading: false, error: '' },
       records: { data: null, loading: false, error: '' },
     }
+    travelBattlePassActivity.value = null
+    travelBattlePassError.value = ''
+    travelBattlePassRetired.value = null
+    travelBattlePassOperating.value = ''
   }
 
   async function fetchMapleMarketActivity(accountId: string, options: { force?: boolean } = {}) {
@@ -896,6 +978,85 @@ export const useActivityStore = defineStore('activity', () => {
     }
   }
 
+  async function fetchTravelBattlePassActivity(accountId: string, options: { force?: boolean } = {}) {
+    if (!accountId)
+      return { ok: false, error: '未选择账号' }
+    if (options.force && travelBattlePassRetired.value)
+      travelBattlePassRetired.value = null
+    activeAccountId = String(accountId)
+    const reqId = ++travelFetchSeq
+    const lifecycle = activityLifecycleSeq
+    travelBattlePassLoading.value = true
+    travelBattlePassError.value = ''
+    try {
+      const { data } = await api.get('/api/activity/travel-battle-pass', {
+        headers: { 'x-account-id': accountId },
+      })
+      if (reqId !== travelFetchSeq || lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      if (data?.unavailable) {
+        travelBattlePassActivity.value = null
+        travelBattlePassRetired.value = {
+          reason: data.expired ? 'expired' : 'unavailable',
+          message: String(data.error || '川蜀纪行暂不可用'),
+        }
+        return { ok: false, unavailable: true, error: travelBattlePassRetired.value.message }
+      }
+      if (data?.ok && data.activity) {
+        travelBattlePassActivity.value = data.activity
+        travelBattlePassRetired.value = null
+        return { ok: true, activity: data.activity }
+      }
+      travelBattlePassError.value = String(data?.error || '读取川蜀纪行活动失败')
+      return { ok: false, error: travelBattlePassError.value }
+    }
+    catch (err: any) {
+      if (reqId !== travelFetchSeq || lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      travelBattlePassError.value = String(err?.response?.data?.error || err?.message || '读取川蜀纪行活动失败')
+      return { ok: false, error: travelBattlePassError.value }
+    }
+    finally {
+      if (reqId === travelFetchSeq)
+        travelBattlePassLoading.value = false
+    }
+  }
+
+  async function operateTravelBattlePass(accountId: string, action: string, input: Record<string, unknown> = {}) {
+    if (!accountId)
+      return { ok: false, error: '未选择账号' }
+    if (travelBattlePassOperating.value)
+      return { ok: false, error: '已有操作正在执行中，请稍候' }
+    const opId = ++travelOperateSeq
+    const lifecycle = activityLifecycleSeq
+    travelBattlePassOperating.value = action
+    try {
+      const { data } = await api.post('/api/activity/travel-battle-pass/operate', { action, input }, {
+        headers: { 'x-account-id': accountId },
+      })
+      if (lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      if (data?.ok) {
+        await fetchTravelBattlePassActivity(accountId, { force: true })
+        return data
+      }
+      return { ok: false, error: String(data?.error || '操作失败'), ...(data || {}) }
+    }
+    catch (err: any) {
+      if (lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      return {
+        ok: false,
+        error: String(err?.response?.data?.error || err?.message || '操作失败'),
+        code: err?.response?.data?.code,
+      }
+    }
+    finally {
+      if (opId === travelOperateSeq)
+        travelBattlePassOperating.value = ''
+    }
+  }
+
   return {
     mapleMarketActivity,
     mapleMarketLoading,
@@ -903,9 +1064,16 @@ export const useActivityStore = defineStore('activity', () => {
     mapleMarketRetired,
     mapleMarketOperating,
     mapleMarketQueries,
+    travelBattlePassActivity,
+    travelBattlePassLoading,
+    travelBattlePassError,
+    travelBattlePassRetired,
+    travelBattlePassOperating,
     fetchMapleMarketActivity,
     queryMapleMarket,
     operateMapleMarket,
+    fetchTravelBattlePassActivity,
+    operateTravelBattlePass,
     clearActivityData,
     cancelActivityReads,
   }

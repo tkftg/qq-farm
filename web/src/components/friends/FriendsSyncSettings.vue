@@ -4,6 +4,7 @@ defineProps<{
   unsyncedGidCount: number
   loading: boolean
   saving: boolean
+  discovering?: boolean
 }>()
 
 defineEmits<{
@@ -11,6 +12,7 @@ defineEmits<{
   (e: 'refreshSettings'): void
   (e: 'saveSettings'): void
   (e: 'openBatchAdd'): void
+  (e: 'discoverGids'): void
 }>()
 
 const knownFriendGidSyncCooldownSec = defineModel<number>('knownFriendGidSyncCooldownSec', { required: true })
@@ -34,10 +36,18 @@ const friendsListCacheTtlSec = defineModel<number>('friendsListCacheTtlSec', { r
           </button>
         </div>
         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          QQ 新好友接口依赖已知 GID。系统会自动从最近访客补充，进入好友农场明确失败时自动移除失效 GID。
+          QQ 新好友接口依赖已知 GID。系统会持续从访客记录自动补充；也可点「一键补全好友」合并服务端接口，若仍有 QQ 关系链好友未同步，可通过「账号管理 → 抓包登录」在打开 QQ 农场时抓取完整列表，或点击「批量新增 GID」手动导入。
         </p>
       </div>
-      <div class="flex shrink-0 gap-2">
+      <div class="flex shrink-0 flex-wrap gap-2">
+        <button
+          class="rounded bg-emerald-100 px-3 py-1.5 text-sm text-emerald-700 transition dark:bg-emerald-900/30 hover:bg-emerald-200 dark:text-emerald-300 disabled:opacity-50 dark:hover:bg-emerald-900/50"
+          :disabled="discovering || loading"
+          @click="$emit('discoverGids')"
+        >
+          <div v-if="discovering" class="i-svg-spinners-90-ring-with-bg mr-1 inline-block align-text-bottom" />
+          一键补全好友
+        </button>
         <button
           class="rounded bg-amber-100 px-3 py-1.5 text-sm text-amber-700 transition dark:bg-amber-900/30 hover:bg-amber-200 dark:text-amber-400 disabled:opacity-50 dark:hover:bg-amber-900/50"
           :disabled="loading"

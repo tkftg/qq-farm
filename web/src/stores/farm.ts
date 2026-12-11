@@ -164,9 +164,21 @@ export const useFarmStore = defineStore('farm', () => {
   }
 
   return {
-    lands, summary, seeds, loading,
-    dogSkillGiftPendingCount, dogSkillGiftLoading, dogSkillGiftError,
-    clearFarmData, fetchLands, fetchSeeds, fetchDogSkillGiftStatus, claimDogSkillGifts,
-    operate, fertilizeLand, removePlant, removeAllPlants,
+    lands,
+    summary,
+    seeds,
+    loading,
+    dogSkillGiftPendingCount,
+    dogSkillGiftLoading,
+    dogSkillGiftError,
+    clearFarmData,
+    fetchLands,
+    fetchSeeds,
+    fetchDogSkillGiftStatus,
+    claimDogSkillGifts,
+    operate,
+    fertilizeLand,
+    removePlant,
+    removeAllPlants,
   }
 })

@@ -4,7 +4,9 @@ const assert = require('node:assert/strict');
 const {
   classifyIpv4,
   ipv4ToInt,
+  isFakeIpRange,
   isTailscaleIp,
+  isVirtualInterfaceName,
   resolveAdvertiseAddresses,
 } = require('../src/capture/ip-utils');
 
@@ -72,4 +74,28 @@ test('resolveAdvertiseAddresses handles mixed auto and explicit', () => {
   const result = resolveAdvertiseAddresses({ advertiseIps: ['auto', '1.2.3.4'] });
   const hosts = result.addresses.map(item => item.address);
   assert.ok(hosts.includes('1.2.3.4'));
+});
+
+test('resolveAdvertiseAddresses deprioritizes virtual/WSL/TUN interfaces and FakeIPs', () => {
+  assert.equal(isVirtualInterfaceName('vEthernet (WSL (Hyper-V firewall))'), true);
+  assert.equal(isVirtualInterfaceName('Meta'), true);
+  assert.equal(isVirtualInterfaceName('Tailscale'), false);
+  assert.equal(isVirtualInterfaceName('以太网 2'), false);
+  assert.equal(isFakeIpRange('198.18.0.1'), true);
+  assert.equal(isFakeIpRange('192.168.2.52'), false);
+
+  const result = resolveAdvertiseAddresses(
+    { advertiseIps: ['auto'] },
+    [
+      { name: 'Meta', address: '198.18.0.1' },
+      { name: 'vEthernet (WSL (Hyper-V firewall))', address: '172.20.176.1' },
+      { name: '以太网 2', address: '192.168.2.52' },
+    ],
+  );
+  assert.equal(result.host, '192.168.2.52');
+  assert.deepEqual(result.addresses, [
+    { address: '192.168.2.52', kind: 'lan' },
+    { address: '172.20.176.1', kind: 'lan' },
+    { address: '198.18.0.1', kind: 'other' },
+  ]);
 });

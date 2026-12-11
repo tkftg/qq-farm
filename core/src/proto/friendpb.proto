@@ -46,7 +46,9 @@ message GameFriend {
 // ============ 请求/回复 ============
 
 // --- 获取所有好友 ---
-message GetAllRequest {}
+message GetAllRequest {
+    int32 global_scene_id = 1;
+}
 
 message GetAllReply {
     repeated GameFriend game_friends = 1;
@@ -57,6 +59,16 @@ message GetAllReply {
 // --- 获取指定游戏好友 (通过GID列表) ---
 message GetGameFriendsRequest {
     repeated int64 gids = 1;
+    int32 global_scene_id = 2;
+}
+
+// --- 获取玩家好友简要 GID 列表 ---
+message GetBriefInfoRequest {
+    int32 global_scene_id = 1;
+}
+
+message GetBriefInfoReply {
+    repeated int64 friend_gids = 1;
 }
 
 // --- 同步好友 (带 open_ids) ---

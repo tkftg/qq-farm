@@ -349,7 +349,6 @@ onMounted(() => {
         @save-login-links="handleSaveLoginLinks"
         @upload-login-logo="handleUploadLoginLogo"
       />
-
     </AdminPanelTabs>
 
     <AdminLoginLogConfirmModal

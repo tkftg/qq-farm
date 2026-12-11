@@ -169,6 +169,17 @@ function createDataProvider(deps) {
         operatePastureAction: (ref, action, input) => callWorkerApi(resolveAccountId(ref), 'operatePastureAction', action, input || {}),
         getPastureLedger: (ref) => callWorkerApi(resolveAccountId(ref), 'getPastureLedger'),
 
+        // ========== Pet Travel API ==========
+        getPetTravel: (ref, forceRefresh = false) => callWorkerApi(resolveAccountId(ref), 'getPetTravel', forceRefresh),
+        doPetTravelOp: (ref) => callWorkerApi(resolveAccountId(ref), 'doPetTravelOp'),
+        petTravelDepart: (ref, input) => callWorkerApi(resolveAccountId(ref), 'petTravelDepart', input || {}),
+        petTravelClaimInitial: (ref) => callWorkerApi(resolveAccountId(ref), 'petTravelClaimInitial'),
+        petTravelClaimSettle: (ref) => callWorkerApi(resolveAccountId(ref), 'petTravelClaimSettle'),
+        petTravelClaimLetter: (ref, uid) => callWorkerApi(resolveAccountId(ref), 'petTravelClaimLetter', uid),
+        petTravelBuyGoods: (ref, input) => callWorkerApi(resolveAccountId(ref), 'petTravelBuyGoods', input || {}),
+        getPetTravelMap: (ref) => callWorkerApi(resolveAccountId(ref), 'getPetTravelMap'),
+        getPetTravelDiaries: (ref, beforeTripId = 0, limit = 20) => callWorkerApi(resolveAccountId(ref), 'getPetTravelDiaries', beforeTripId, limit),
+
         // ========== Friend API ==========
         getFriends: (ref, force = false) => callWorkerApi(resolveAccountId(ref), 'getFriends', force,
             force ? FRIEND_TIMEOUT : undefined),
@@ -183,6 +194,7 @@ function createDataProvider(deps) {
         getFriendDogInfo: (ref, gid) => callWorkerApi(resolveAccountId(ref), 'getFriendDogInfo', gid),
         batchGetFriendDogInfo: (ref, gids) => callWorkerApi(resolveAccountId(ref), 'batchGetFriendDogInfo', gids),
         syncFriendsFromGids: (ref, gids) => callWorkerApi(resolveAccountId(ref), 'syncFriendsFromGids', gids, SYNC_TIMEOUT),
+        discoverQqFriendGids: (ref) => callWorkerApi(resolveAccountId(ref), 'discoverQqFriendGids', SYNC_TIMEOUT),
         fetchFriendsDogInfo: (ref) => callWorkerApi(resolveAccountId(ref), 'fetchFriendsDogInfo', DOG_INFO_TIMEOUT),
         delFriend: (ref, gid) => callWorkerApi(resolveAccountId(ref), 'delFriend', gid),
 
@@ -207,6 +219,8 @@ function createDataProvider(deps) {
         getMapleMarketActivity: (ref) => callWorkerApi(resolveAccountId(ref), 'getMapleMarketActivity'),
         queryMapleMarketActivity: (ref, kind, params) => callWorkerApi(resolveAccountId(ref), 'queryMapleMarketActivity', kind, params),
         operateMapleMarket: (ref, action, input) => callWorkerApi(resolveAccountId(ref), 'operateMapleMarket', action, input),
+        getTravelBattlePassActivity: (ref) => callWorkerApi(resolveAccountId(ref), 'getTravelBattlePassActivity'),
+        operateTravelBattlePass: (ref, action, input) => callWorkerApi(resolveAccountId(ref), 'operateTravelBattlePass', action, input),
         // 奶茶热销中（S4）已于 2026-11-16 退役归档（core/archive/milk-tea/）：
         // getMilkTeaActivity/queryMilkTeaActivity/operateMilkTea 转发与对应
         // Worker case 一并移除，旧链路不可达。
@@ -260,6 +274,10 @@ function createDataProvider(deps) {
                 pastureBuyStrategy: s.pastureBuyStrategy,
                 pasturePreferredAnimal: s.pasturePreferredAnimal,
                 pastureStealWhitelist: s.pastureStealWhitelist,
+                petTravelDogStrategy: s.petTravelDogStrategy,
+                petTravelPreferredDog: s.petTravelPreferredDog,
+                petTravelFoodStrategy: s.petTravelFoodStrategy,
+                petTravelPreferredFood: s.petTravelPreferredFood,
             };
             store.applyConfigSnapshot(patch, { accountId: id });
             const rev = nextConfigRevision();
@@ -291,6 +309,10 @@ function createDataProvider(deps) {
                 pastureBuyStrategy: store.getPastureBuyStrategy(id),
                 pasturePreferredAnimal: store.getPasturePreferredAnimal(id),
                 pastureStealWhitelist: store.getPastureStealWhitelist(id),
+                petTravelDogStrategy: store.getPetTravelDogStrategy(id),
+                petTravelPreferredDog: store.getPetTravelPreferredDog(id),
+                petTravelFoodStrategy: store.getPetTravelFoodStrategy(id),
+                petTravelPreferredFood: store.getPetTravelPreferredFood(id),
                 configRevision: rev
             };
         },

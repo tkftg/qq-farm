@@ -154,7 +154,7 @@ function accountAvatar(acc: any) {
                 </span>
                 <span
                   v-if="acc.autoLogin === false"
-                  class="rounded px-1.5 py-0.5 text-[10px] font-medium leading-tight bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+                  class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700 font-medium leading-tight dark:bg-amber-900/30 dark:text-amber-400"
                 >
                   不登录
                 </span>
@@ -182,7 +182,7 @@ function accountAvatar(acc: any) {
               v-if="acc.autoLogin !== false"
               variant="secondary"
               size="sm"
-              class="border rounded-full border-amber-200 bg-amber-50 text-amber-700 shadow-sm hover:bg-amber-100 focus:ring-amber-500 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-400 dark:hover:bg-amber-900/30"
+              class="border border-amber-200 rounded-full bg-amber-50 text-amber-700 shadow-sm dark:border-amber-800 dark:bg-amber-900/20 hover:bg-amber-100 dark:text-amber-400 focus:ring-amber-500 dark:hover:bg-amber-900/30"
               title="停止并禁止自动登录，重启 bot 也不会上号"
               @click.stop="emit('holdOffline', acc)"
             >

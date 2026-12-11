@@ -5,8 +5,9 @@
 //   - 2026-11-16 奶茶热销中（S4）结算期结束后退役（core/archive/milk-tea/）
 import type { MapleMarketQueryKind } from '@/stores/activity'
 import { storeToRefs } from 'pinia'
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MapleMarketActivityPanel from '@/components/activity/MapleMarketActivityPanel.vue'
+import TravelBattlePassPanel from '@/components/activity/TravelBattlePassPanel.vue'
 import AdminActivityUpdatePanel from '@/components/admin/AdminActivityUpdatePanel.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountStore } from '@/stores/account'
@@ -27,18 +28,46 @@ const {
   mapleMarketRetired,
   mapleMarketOperating,
   mapleMarketQueries,
+  travelBattlePassActivity,
+  travelBattlePassLoading,
+  travelBattlePassError,
+  travelBattlePassRetired,
+  travelBattlePassOperating,
 } = storeToRefs(activityStore)
 
+type ActivityTabKey = 'travel-battle-pass' | 'maple-market'
+
+const activeTab = ref<ActivityTabKey>('travel-battle-pass')
 const showActivityAnalysis = ref(false)
 const actionFeedback = ref<{ ok: boolean, message: string } | null>(null)
 const mapleAutoSaving = ref(false)
+const travelAutoSaving = ref(false)
 let autoRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let isUnmounted = false
+
+const activeLoading = computed(() => (
+  activeTab.value === 'travel-battle-pass' ? travelBattlePassLoading.value : mapleMarketLoading.value
+))
 
 function clearAutoRefreshTimer() {
   if (autoRefreshTimer) {
     clearTimeout(autoRefreshTimer)
     autoRefreshTimer = null
+  }
+}
+
+async function loadAllActivities(accountId: string, options: { force?: boolean } = {}) {
+  const [travelRes, mapleRes] = await Promise.all([
+    activityStore.fetchTravelBattlePassActivity(accountId, options),
+    activityStore.fetchMapleMarketActivity(accountId, options),
+  ])
+  if (isUnmounted || currentAccountId.value !== accountId)
+    return
+  if (activeTab.value === 'travel-battle-pass' && !travelRes.ok && (travelRes as any).unavailable && mapleRes.ok) {
+    activeTab.value = 'maple-market'
+  }
+  else if (activeTab.value === 'maple-market' && !mapleRes.ok && (mapleRes as any).unavailable && travelRes.ok) {
+    activeTab.value = 'travel-battle-pass'
   }
 }
 
@@ -52,7 +81,7 @@ watch(currentAccountId, (id) => {
   actionFeedback.value = null
   activityStore.clearActivityData()
   if (id) {
-    void activityStore.fetchMapleMarketActivity(id)
+    void loadAllActivities(id)
     void settingStore.fetchSettings(id)
   }
 }, { immediate: true })
@@ -65,8 +94,14 @@ onBeforeUnmount(() => {
 })
 
 onMounted(() => {
-  if (currentAccountId.value && !mapleMarketActivity.value && !mapleMarketLoading.value) {
-    void activityStore.fetchMapleMarketActivity(currentAccountId.value)
+  if (
+    currentAccountId.value
+    && !travelBattlePassActivity.value
+    && !travelBattlePassLoading.value
+    && !mapleMarketActivity.value
+    && !mapleMarketLoading.value
+  ) {
+    void loadAllActivities(currentAccountId.value)
     void settingStore.fetchSettings(currentAccountId.value)
   }
 })
@@ -75,6 +110,10 @@ function refreshActivity() {
   if (!currentAccountId.value)
     return
   actionFeedback.value = null
+  if (activeTab.value === 'travel-battle-pass') {
+    void activityStore.fetchTravelBattlePassActivity(currentAccountId.value, { force: true })
+    return
+  }
   void activityStore.fetchMapleMarketActivity(currentAccountId.value, { force: true })
 }
 
@@ -89,6 +128,19 @@ async function handleOperate(action: string, input: Record<string, unknown>) {
     return
   actionFeedback.value = null
   const result = await activityStore.operateMapleMarket(currentAccountId.value, action, input)
+  if ((result as any)?.cancelled)
+    return
+  actionFeedback.value = {
+    ok: result?.ok === true,
+    message: String((result as any)?.message || (result as any)?.error || (result?.ok ? '操作成功' : '操作失败')),
+  }
+}
+
+async function handleTravelOperate(action: string, input: Record<string, unknown>) {
+  if (!currentAccountId.value)
+    return
+  actionFeedback.value = null
+  const result = await activityStore.operateTravelBattlePass(currentAccountId.value, action, input)
   if ((result as any)?.cancelled)
     return
   actionFeedback.value = {
@@ -135,6 +187,41 @@ async function handleToggleMapleAuto(
     mapleAutoSaving.value = false
   }
 }
+
+async function handleToggleTravelAuto(value: boolean) {
+  const accountId = currentAccountId.value
+  if (!accountId || travelAutoSaving.value)
+    return
+  travelAutoSaving.value = true
+  actionFeedback.value = null
+  try {
+    const res = await settingStore.updateAutomation(accountId, { travel_battle_pass_auto_claim: value })
+    if (!res.ok) {
+      actionFeedback.value = {
+        ok: false,
+        message: String(res.error || '保存川蜀纪行自动领奖开关失败'),
+      }
+      return
+    }
+    actionFeedback.value = {
+      ok: true,
+      message: value
+        ? '已开启「川蜀纪行自动领奖」，仅自动领取免费或已解锁进阶的达标奖励'
+        : '已关闭「川蜀纪行自动领奖」',
+    }
+    if (value) {
+      clearAutoRefreshTimer()
+      autoRefreshTimer = setTimeout(() => {
+        autoRefreshTimer = null
+        if (!isUnmounted && currentAccountId.value === accountId)
+          void activityStore.fetchTravelBattlePassActivity(accountId, { force: true })
+      }, 2500)
+    }
+  }
+  finally {
+    travelAutoSaving.value = false
+  }
+}
 </script>
 
 <template>
@@ -159,7 +246,7 @@ async function handleToggleMapleAuto(
           <BaseButton
             v-if="currentAccountId"
             variant="secondary"
-            :loading="mapleMarketLoading"
+            :loading="activeLoading"
             @click="refreshActivity"
           >
             <span class="i-carbon-renew mr-1.5" />
@@ -190,35 +277,89 @@ async function handleToggleMapleAuto(
       请先选择账号，再查看活动数据。
     </div>
     <template v-else>
-      <div v-if="mapleMarketLoading && !mapleMarketActivity" class="rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
-        正在读取「以薯换福」活动数据...
-      </div>
-      <div v-else-if="mapleMarketRetired" class="rounded-lg bg-white p-8 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
-        {{ mapleMarketRetired.message }}
-      </div>
-      <div v-else-if="mapleMarketError && !mapleMarketActivity" class="rounded-lg bg-white p-8 text-center text-sm text-red-600 shadow dark:bg-gray-800 dark:text-red-400">
-        <p>{{ mapleMarketError }}</p>
-        <BaseButton class="mt-3" variant="secondary" size="sm" @click="refreshActivity">
-          重试读取
+      <div class="flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 shadow dark:bg-gray-800">
+        <BaseButton
+          :variant="activeTab === 'travel-battle-pass' ? 'primary' : 'secondary'"
+          size="sm"
+          @click="activeTab = 'travel-battle-pass'"
+        >
+          川蜀纪行
+          <span
+            v-if="travelBattlePassActivity?.fund?.hasClaimable"
+            class="ml-1.5 rounded-full bg-emerald-500 px-1.5 py-0.5 text-[11px] text-white"
+          >
+            {{ travelBattlePassActivity.fund.claimableTierCount }}
+          </span>
+        </BaseButton>
+        <BaseButton
+          :variant="activeTab === 'maple-market' ? 'primary' : 'secondary'"
+          size="sm"
+          @click="activeTab = 'maple-market'"
+        >
+          以薯换福
         </BaseButton>
       </div>
-      <MapleMarketActivityPanel
-        v-else-if="mapleMarketActivity"
-        :activity="mapleMarketActivity"
-        :loading="mapleMarketLoading"
-        :operating="mapleMarketOperating"
-        :queries="mapleMarketQueries"
-        :auto-claim-seed="settings.automation.maple_market_auto_claim_seed === true"
-        :auto-share-boost="settings.automation.maple_market_auto_share_boost === true"
-        :auto-saving="mapleAutoSaving"
-        @refresh="refreshActivity"
-        @query="handleQuery"
-        @operate="handleOperate"
-        @toggle-auto="handleToggleMapleAuto"
-      />
-      <p v-else class="rounded-lg bg-white p-8 text-center text-sm text-gray-500 dark:bg-gray-800">
-        暂无进行中的活动。
-      </p>
+
+      <template v-if="activeTab === 'travel-battle-pass'">
+        <div v-if="travelBattlePassLoading && !travelBattlePassActivity" class="rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+          正在读取「川蜀纪行」活动数据...
+        </div>
+        <div v-else-if="travelBattlePassRetired" class="rounded-lg bg-white p-8 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+          {{ travelBattlePassRetired.message }}
+        </div>
+        <div v-else-if="travelBattlePassError && !travelBattlePassActivity" class="rounded-lg bg-white p-8 text-center text-sm text-red-600 shadow dark:bg-gray-800 dark:text-red-400">
+          <p>{{ travelBattlePassError }}</p>
+          <BaseButton class="mt-3" variant="secondary" size="sm" @click="refreshActivity">
+            重试读取
+          </BaseButton>
+        </div>
+        <TravelBattlePassPanel
+          v-else-if="travelBattlePassActivity"
+          :activity="travelBattlePassActivity"
+          :loading="travelBattlePassLoading"
+          :operating="travelBattlePassOperating"
+          :auto-claim="settings.automation.travel_battle_pass_auto_claim === true"
+          :auto-saving="travelAutoSaving"
+          @refresh="refreshActivity"
+          @operate="handleTravelOperate"
+          @toggle-auto="handleToggleTravelAuto"
+        />
+        <p v-else class="rounded-lg bg-white p-8 text-center text-sm text-gray-500 dark:bg-gray-800">
+          暂无「川蜀纪行」活动数据。
+        </p>
+      </template>
+
+      <template v-else>
+        <div v-if="mapleMarketLoading && !mapleMarketActivity" class="rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+          正在读取「以薯换福」活动数据...
+        </div>
+        <div v-else-if="mapleMarketRetired" class="rounded-lg bg-white p-8 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+          {{ mapleMarketRetired.message }}
+        </div>
+        <div v-else-if="mapleMarketError && !mapleMarketActivity" class="rounded-lg bg-white p-8 text-center text-sm text-red-600 shadow dark:bg-gray-800 dark:text-red-400">
+          <p>{{ mapleMarketError }}</p>
+          <BaseButton class="mt-3" variant="secondary" size="sm" @click="refreshActivity">
+            重试读取
+          </BaseButton>
+        </div>
+        <MapleMarketActivityPanel
+          v-else-if="mapleMarketActivity"
+          :activity="mapleMarketActivity"
+          :loading="mapleMarketLoading"
+          :operating="mapleMarketOperating"
+          :queries="mapleMarketQueries"
+          :auto-claim-seed="settings.automation.maple_market_auto_claim_seed === true"
+          :auto-share-boost="settings.automation.maple_market_auto_share_boost === true"
+          :auto-saving="mapleAutoSaving"
+          @refresh="refreshActivity"
+          @query="handleQuery"
+          @operate="handleOperate"
+          @toggle-auto="handleToggleMapleAuto"
+        />
+        <p v-else class="rounded-lg bg-white p-8 text-center text-sm text-gray-500 dark:bg-gray-800">
+          暂无进行中的活动。
+        </p>
+      </template>
     </template>
 
     <Teleport to="body">

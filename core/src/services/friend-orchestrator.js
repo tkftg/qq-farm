@@ -67,6 +67,8 @@ const {
   inFriendQuietHours,
   postToMaster,
   normalizeFriendGids,
+  mergeKnownFriendGidsFromVisitors,
+  discoverQqFriendGids,
   acceptFriends,
   getApplications,
   classifyPrecheckFailure,
@@ -1801,6 +1803,24 @@ async function syncFriendsFromGids(gids) {
   return await getFriendsList(true);
 }
 
+/**
+ * 显式触发一键发现 QQ 好友 GID，并按需刷新好友列表快照
+ */
+async function discoverAndSyncQqFriends() {
+  const result = await discoverQqFriendGids();
+  clearFriendsListCache();
+  let friends = [];
+  try {
+    friends = await getFriendsList(true);
+  } catch {
+    friends = [];
+  }
+  return {
+    ...result,
+    friendsCount: Array.isArray(friends) ? friends.length : 0,
+  };
+}
+
 // 访客记录喂活跃证据：InteractRecords 是全协议唯一带精确 server_time 的
 // 好友行为流（谁何时偷/帮/捣乱过我的农场），拉取有 60s 缓存、失败自动退避，
 // 这里再按 5 分钟节流搭车摘要刷新，零额外成本。
@@ -1812,6 +1832,10 @@ async function pullInteractActivity(now = Date.now()) {
   lastInteractActivityAt = now;
   try {
     const records = await getInteractRecords();
+    const { added } = mergeKnownFriendGidsFromVisitors(records);
+    if (added.length > 0) {
+      clearFriendsListCache();
+    }
     for (const record of Array.isArray(records) ? records : []) {
       const gid = toNum(record.visitorGid);
       const at = Number(record.serverTimeMs) || 0;
@@ -2400,6 +2424,7 @@ module.exports = {
   isFriendBadPaused,
   clearFriendsListCache,
   syncFriendsFromGids,
+  discoverAndSyncQqFriends,
   getNextStealMatureInMs,
   getNextStealDueAtMs,
   getNextWatchlistStealDueAtMs,

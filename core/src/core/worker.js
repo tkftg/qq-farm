@@ -55,6 +55,11 @@ const {
     getNextPastureReadyInMs,
 } = require('../services/pasture');
 const {
+    checkPetTravel,
+    getNextPetTravelReadyInMs,
+    updateCachedSummary: updatePetTravelCachedSummary,
+} = require('../services/pet-travel');
+const {
     checkFriends,
     startFriendCheckLoop,
     stopFriendCheckLoop,
@@ -67,6 +72,7 @@ const {
     getFriendDogInfo,
     batchGetFriendDogInfo,
     syncFriendsFromGids,
+    discoverAndSyncQqFriends,
     fetchFriendsDogInfo,
     getNextStealDueAtMs,
     getNextWatchlistStealDueAtMs,
@@ -111,6 +117,10 @@ const {
     getMapleMarketShareBoostDailyState,
 } = require('../services/maple-market-activity');
 const {
+    performDailyTravelBattlePassClaim,
+    getTravelBattlePassClaimDailyState,
+} = require('../services/travel-battle-pass-activity');
+const {
     resetSessionGains,
     recordOperation,
     initStatsWithPersistence,
@@ -149,7 +159,7 @@ const {
     getBreakerState,
 } = require('../utils/network');
 const { loadProto } = require('../utils/proto');
-const { setLogHook, log, toNum } = require('../utils/utils');
+const { setLogHook, log, logWarn, toNum } = require('../utils/utils');
 
 // 设置环境变量中的账号ID
 if (parentPort && workerData && workerData.accountId && !process.env.FARM_ACCOUNT_ID) {
@@ -275,6 +285,18 @@ let onFarmHarvested = null;
 let onOwnMaturityChanged = null;
 let onDogSkillGiftPending = null;
 let onPastureFacilitiesChanged = null;
+let petTravelTaskRunning = false;
+let petTravelTaskStartedAt = 0;
+const PET_TRAVEL_TICK_STALL_MS = 120_000;
+const PET_TRAVEL_TICK_TIMEOUT_MS = 25_000;
+const PET_TRAVEL_TICK_BUDGET_HEADROOM = 4;
+const PET_TRAVEL_IDLE_RECHECK_MS = 5 * 60_000;
+let nextPetTravelRunAt = 0;
+let lastPetTravelPushAt = 0;
+const PET_TRAVEL_PUSH_DEBOUNCE_MS = 1500;
+const PET_TRAVEL_PUSH_LEAD_MS = 1200;
+let onPetTravelSummary = null;
+let onPetTravelRedDot = null;
 let harvestSellRunning = false;
 let onWsError = null;
 let onDisconnectHandler = null;
@@ -317,6 +339,7 @@ async function runDailyRoutines(force = false) {
         await runDailyRoutineStep('vip_daily_gift', performDailyVipGift, getVipDailyState, force);
         await runDailyRoutineStep('maple_market_claim_seed', performDailyMapleMarketClaimSeed, getMapleMarketClaimSeedDailyState, force);
         await runDailyRoutineStep('maple_market_share_boost', performDailyMapleMarketShareBoost, getMapleMarketShareBoostDailyState, force);
+        await runDailyRoutineStep('travel_battle_pass_claim', performDailyTravelBattlePassClaim, getTravelBattlePassClaimDailyState, force);
     } catch (err) {
         log('系统', `每日任务调度失败: ${  err.message}`, {
             module: 'system',
@@ -329,6 +352,7 @@ async function runDailyRoutines(force = false) {
 function stopDailyRoutineTimer() {
     workerScheduler.clear('daily_routine_interval');
     workerScheduler.clear('maple_market_daily_after_save');
+    workerScheduler.clear('travel_battle_pass_daily_after_save');
 }
 
 function startDailyRoutineTimer() {
@@ -457,6 +481,8 @@ function resetUnifiedSchedule() {
     nextHelpRunAt = now + helpDelay;
     // 牧场首轮稍微让开农场，避免启动瞬间并发打满预算
     nextPastureRunAt = now + farmDelay + pastureDelay;
+    // 宠物旅行首轮同样错开启动瞬间并发
+    nextPetTravelRunAt = now + farmDelay + pastureDelay + 2000;
     nextStealRunAt = now + stealDelay;
     markStealDueAt(nextStealRunAt);
 }
@@ -592,6 +618,39 @@ async function runPastureTick(autoConfig) {
             : patrol;
         nextPastureRunAt = Date.now() + delay;
         pastureTaskRunning = false;
+    }
+}
+
+async function runPetTravelTick(autoConfig) {
+    if (petTravelTaskRunning && petTravelTaskStartedAt
+        && Date.now() - petTravelTaskStartedAt > PET_TRAVEL_TICK_STALL_MS) {
+        petTravelTaskRunning = false;
+    }
+    if (petTravelTaskRunning || friendSyncPaused) return;
+    if (!autoConfig.pet_travel) return;
+    if (ownHarvestIsDue() || ownHarvestIsImminent(1500)) return;
+    if (!require('../services/request-governor').hasBudget(
+        Date.now(), PET_TRAVEL_TICK_BUDGET_HEADROOM, 'gamepb.travelpb.TravelService', 'GetTravelInfo')) {
+        return;
+    }
+    petTravelTaskRunning = true;
+    petTravelTaskStartedAt = Date.now();
+
+    try {
+        await withTimeout(checkPetTravel(), PET_TRAVEL_TICK_TIMEOUT_MS, '宠物旅行巡查');
+    } catch (err) {
+        if (err && /超时/.test(String(err.message))) {
+            logWarn('宠物旅行', String(err.message), {
+                module: 'pet_travel', event: 'pet_travel_tick_timeout', result: 'warn',
+            });
+        }
+    } finally {
+        const readyMs = getNextPetTravelReadyInMs();
+        const delay = readyMs > 0
+            ? Math.max(5000, Math.min(readyMs, 10 * 60_000))
+            : PET_TRAVEL_IDLE_RECHECK_MS;
+        nextPetTravelRunAt = Date.now() + delay;
+        petTravelTaskRunning = false;
     }
 }
 
@@ -1228,6 +1287,7 @@ async function runUnifiedTick() {
         nextFarmRunAt = now + pauseRemain;
         nextHelpRunAt = now + pauseRemain;
         nextPastureRunAt = now + pauseRemain;
+        if (typeof nextPetTravelRunAt === 'number') nextPetTravelRunAt = now + pauseRemain;
         nextStealRunAt = now + pauseRemain;
         markStealDueAt(now + pauseRemain);
         return;
@@ -1246,6 +1306,7 @@ async function runUnifiedTick() {
             if (nextFarmRunAt <= retryWakeAt) nextFarmRunAt = retryWakeAt;
             if (nextHelpRunAt <= retryWakeAt) nextHelpRunAt = retryWakeAt + 300;
             if (nextPastureRunAt <= retryWakeAt) nextPastureRunAt = retryWakeAt + 400;
+            if (typeof nextPetTravelRunAt === 'number' && nextPetTravelRunAt <= retryWakeAt) nextPetTravelRunAt = retryWakeAt + 450;
             if (nextStealRunAt <= retryWakeAt) nextStealRunAt = retryWakeAt + 500;
             return;
         }
@@ -1255,6 +1316,7 @@ async function runUnifiedTick() {
             if (nextFarmRunAt <= resumeAt) nextFarmRunAt = resumeAt;
             if (nextHelpRunAt <= resumeAt) nextHelpRunAt = resumeAt + 300;
             if (nextPastureRunAt <= resumeAt) nextPastureRunAt = resumeAt + 400;
+            if (typeof nextPetTravelRunAt === 'number' && nextPetTravelRunAt <= resumeAt) nextPetTravelRunAt = resumeAt + 450;
             if (nextStealRunAt <= resumeAt) nextStealRunAt = resumeAt + 500;
             return;
         }
@@ -1263,9 +1325,10 @@ async function runUnifiedTick() {
     const shouldFarm = now >= nextFarmRunAt;
     const shouldHelp = now >= nextHelpRunAt;
     const shouldPasture = now >= nextPastureRunAt;
+    const shouldPetTravel = typeof nextPetTravelRunAt === 'number' && typeof runPetTravelTick === 'function' && now >= nextPetTravelRunAt;
     const shouldSteal = stealAt > 0 && now >= stealAt;
 
-    if (!shouldFarm && !shouldHelp && !shouldPasture && !shouldSteal && !stealIsImminent(1500)) return;
+    if (!shouldFarm && !shouldHelp && !shouldPasture && !shouldPetTravel && !shouldSteal && !stealIsImminent(1500)) return;
 
     if (!autoConfig.friend_steal) {
         nextStealRunAt = now + STEAL_IDLE_MS;
@@ -1281,11 +1344,13 @@ async function runUnifiedTick() {
         if (nextFarmRunAt <= now) nextFarmRunAt = afterSteal;
         if (nextHelpRunAt <= now) nextHelpRunAt = afterSteal + 300;
         if (nextPastureRunAt <= now) nextPastureRunAt = afterSteal + 400;
+        if (typeof nextPetTravelRunAt === 'number' && nextPetTravelRunAt <= now) nextPetTravelRunAt = afterSteal + 450;
         return;
     }
     if (shouldFarm) await runFarmTick(autoConfig);
     if (shouldHelp) await runHelpTick(autoConfig);
     if (shouldPasture) await runPastureTick(autoConfig);
+    if (shouldPetTravel) await runPetTravelTick(autoConfig);
 }
 
 function scheduleUnifiedNextTick() {
@@ -1330,6 +1395,7 @@ function scheduleUnifiedNextTick() {
         Number(nextFarmRunAt) || now + 8000,
         Number(nextHelpRunAt) || now + 30000,
         Number(nextPastureRunAt) || now + 20000,
+        Number(nextPetTravelRunAt) || now + PET_TRAVEL_IDLE_RECHECK_MS,
         Number(stealAt) || now + STEAL_IDLE_MS
     );
     const waitMs = Math.max(100, nearest - now);
@@ -1361,6 +1427,7 @@ function stopUnifiedScheduler() {
     farmTaskRunning = false;
     helpTaskRunning = false;
     stealTaskRunning = false;
+    petTravelTaskRunning = false;
     markStealDueAt(0);
     clearOwnHarvestGuard(true);
     workerScheduler.clear('unified_next_tick');
@@ -1437,6 +1504,21 @@ function applyRuntimeConfig(config, syncStatusAfter = false) {
                                 false,
                             );
                         }
+                    } catch { /* ignore */ }
+                });
+            }
+
+            const travelPassTurnedOn = prevAuto?.travel_battle_pass_auto_claim !== true && newAuto?.travel_battle_pass_auto_claim === true;
+            if (travelPassTurnedOn) {
+                workerScheduler.setTimeoutTask('travel_battle_pass_daily_after_save', 1500, async () => {
+                    if (!loginReady || friendSyncPaused || pauseRemainMsNow() > 0) return;
+                    try {
+                        await runDailyRoutineStep(
+                            'travel_battle_pass_claim',
+                            performDailyTravelBattlePassClaim,
+                            getTravelBattlePassClaimDailyState,
+                            true,
+                        );
                     } catch { /* ignore */ }
                 });
             }
@@ -1659,6 +1741,33 @@ async function startBot(config) {
         };
         networkEvents.on('facilitiesChanged', onPastureFacilitiesChanged);
 
+        // 宠物旅行推送：更新缓存并去抖唤醒
+        const wakePetTravelFromPush = () => {
+            if (!loginReady) return;
+            const autoConfig = getAutomation();
+            if (!autoConfig || !autoConfig.pet_travel) return;
+            const now = Date.now();
+            if (now - lastPetTravelPushAt < PET_TRAVEL_PUSH_DEBOUNCE_MS) return;
+            lastPetTravelPushAt = now;
+            const target = now + PET_TRAVEL_PUSH_LEAD_MS;
+            if (!nextPetTravelRunAt || nextPetTravelRunAt > target) {
+                nextPetTravelRunAt = target;
+                if (unifiedSchedulerRunning) scheduleUnifiedNextTick();
+            }
+        };
+        if (onPetTravelSummary) networkEvents.off('petTravelSummary', onPetTravelSummary);
+        onPetTravelSummary = (summary) => {
+            if (summary) updatePetTravelCachedSummary(summary);
+            wakePetTravelFromPush();
+        };
+        networkEvents.on('petTravelSummary', onPetTravelSummary);
+
+        if (onPetTravelRedDot) networkEvents.off('petTravelRedDot', onPetTravelRedDot);
+        onPetTravelRedDot = () => {
+            wakePetTravelFromPush();
+        };
+        networkEvents.on('petTravelRedDot', onPetTravelRedDot);
+
         // 获取背包点券数
         try {
             const bag = await getBag();
@@ -1878,6 +1987,7 @@ const FRIEND_PANEL_ENTRY_METHODS = new Set([
     'getFriends',
     'fetchFriendsDogInfo',
     'syncFriendsFromGids',
+    'discoverQqFriendGids',
 ]);
 
 // 背包面板入口的就绪闸门（2026-10-04 启动窗口 500 收口）：getBag/getBagSeeds
@@ -1898,7 +2008,7 @@ const BAG_PANEL_ENTRY_METHODS = new Set([
 // 标记与限定格式的固定业务码（PET_DIARY_/WISH_SIGN_/HAPPY_SHARE_/SEASON_WISH_
 // 前缀，2026-09-24 扩展季节活动手动操作），不序列化整个 Error、堆栈、
 // cause 或任意附加属性，也不扩大到其他业务错误。
-const PET_DIARY_ERROR_CODE_RE = /^(?:PET_DIARY|WISH_SIGN|HAPPY_SHARE|SEASON_WISH)_[A-Z0-9_]{1,48}$/;
+const PET_DIARY_ERROR_CODE_RE = /^(?:(?:PET_DIARY|WISH_SIGN|HAPPY_SHARE|SEASON_WISH|PET_TRAVEL|TRAVEL_BATTLE_PASS)_[A-Z0-9_]{1,48}|DIAMOND_CONFIRM_REQUIRED)$/;
 
 function collectPetDiaryErrorMeta(err) {
     if (!err || err.business !== true) return null;
@@ -1994,7 +2104,8 @@ async function handleApiCall(msg) {
     // 好友同步操作期间暂停自动化
     const isFriendSync = method === 'getFriends' && args[0] === true
         || method === 'fetchFriendsDogInfo'
-        || method === 'syncFriendsFromGids';
+        || method === 'syncFriendsFromGids'
+        || method === 'discoverQqFriendGids';
 
     if (isFriendSync) {
         friendSyncPaused = true;
@@ -2050,6 +2161,33 @@ async function handleApiCall(msg) {
             case 'getPastureLedger':
                 result = require('../services/pasture-operations').pending(process.env.FARM_ACCOUNT_ID || '');
                 break;
+            case 'getPetTravel':
+                result = await require('../services/pet-travel').getPetTravelPanelView(args[0] === true);
+                break;
+            case 'doPetTravelOp':
+                result = await require('../services/pet-travel').checkPetTravel({ force: true });
+                break;
+            case 'petTravelDepart':
+                result = await require('../services/pet-travel').manualDepart(args[0] || {});
+                break;
+            case 'petTravelClaimInitial':
+                result = await require('../services/pet-travel').manualClaimInitial();
+                break;
+            case 'petTravelClaimSettle':
+                result = await require('../services/pet-travel').manualClaimSettle();
+                break;
+            case 'petTravelClaimLetter':
+                result = await require('../services/pet-travel').manualClaimLetter(args[0]);
+                break;
+            case 'petTravelBuyGoods':
+                result = await require('../services/pet-travel').manualBuyGoods(args[0] || {});
+                break;
+            case 'getPetTravelMap':
+                result = await require('../services/pet-travel').getTravelMapView();
+                break;
+            case 'getPetTravelDiaries':
+                result = await require('../services/pet-travel').getTravelDiariesView(args[0], args[1]);
+                break;
             case 'getFriends':
                 result = await getFriendsList(args[0] === true);
                 break;
@@ -2084,6 +2222,9 @@ async function handleApiCall(msg) {
                 break;
             case 'syncFriendsFromGids':
                 result = await syncFriendsFromGids(args[0]);
+                break;
+            case 'discoverQqFriendGids':
+                result = await discoverAndSyncQqFriends();
                 break;
             case 'fetchFriendsDogInfo':
                 result = await fetchFriendsDogInfo();
@@ -2243,6 +2384,16 @@ async function handleApiCall(msg) {
             case 'operateMapleMarket': {
                 const { operateMapleMarket } = require('../services/maple-market-activity');
                 result = await operateMapleMarket(args[0], args[1]);
+                break;
+            }
+            case 'getTravelBattlePassActivity': {
+                const { getTravelBattlePassActivity } = require('../services/travel-battle-pass-activity');
+                result = await getTravelBattlePassActivity();
+                break;
+            }
+            case 'operateTravelBattlePass': {
+                const { operateTravelBattlePass } = require('../services/travel-battle-pass-activity');
+                result = await operateTravelBattlePass(args[0], args[1]);
                 break;
             }
             // 奶茶热销中（S4，2026110100 族）已于 2026-11-16 退役归档：
