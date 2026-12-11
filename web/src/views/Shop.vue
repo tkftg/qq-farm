@@ -35,25 +35,32 @@ const {
   decorations,
   mallGoods,
   mysteryOffer,
+  rareShop,
   loading,
   petLoading,
   decorationLoading,
   mallLoading,
   mysteryLoading,
+  rareLoading,
   error,
   petError,
   decorationError,
   mallError,
   mysteryError,
+  rareError,
   userGoldBean,
   userDiamond,
 } = storeToRefs(shopStore)
 
-const tab = ref<'seed' | 'pet' | 'decoration' | 'mall' | 'mystery'>('seed')
+const tab = ref<'seed' | 'rare' | 'pet' | 'decoration' | 'mall' | 'mystery'>('seed')
 const ascending = ref(true)
 const FERTILIZER_MALL_GOODS_IDS = new Set([1002, 1003])
-const SHOP_TABS = new Set(['seed', 'pet', 'decoration', 'mall', 'mystery'])
+const SHOP_TABS = new Set(['seed', 'rare', 'pet', 'decoration', 'mall', 'mystery'])
 const mysteryAutoBuyEnabled = ref(false)
+const rareAutoBuyEnabled = ref(true)
+const rareAllowGold = ref(true)
+const rareAllowDiamond = ref(false)
+const rareAutoRunning = ref(false)
 const nowSeconds = ref(Math.floor(Date.now() / 1000))
 let mallExpiryTimer: ReturnType<typeof setInterval> | undefined
 
@@ -65,7 +72,7 @@ const pendingAction = ref<null | (() => Promise<void>)>(null)
 const quantityModal = ref({
   show: false,
   item: null as any,
-  mode: 'shop' as 'shop' | 'mall',
+  mode: 'shop' as 'shop' | 'mall' | 'rare',
   currencyLabel: '',
   balance: 0,
   maxQuantity: 99,
@@ -74,7 +81,7 @@ const quantityModal = ref({
 const currentLevel = computed(() => status.value?.status?.level || 0)
 const currentGold = computed(() => status.value?.status?.gold || 0)
 const currentCoupon = computed(() => status.value?.status?.coupon || 0)
-const isAnyLoading = computed(() => loading.value || petLoading.value || decorationLoading.value || mallLoading.value || mysteryLoading.value)
+const isAnyLoading = computed(() => loading.value || rareLoading.value || petLoading.value || decorationLoading.value || mallLoading.value || mysteryLoading.value)
 const mysteryBalance = computed(() => {
   if (mysteryOffer.value?.currencyId === 1002)
     return currentCoupon.value
@@ -110,6 +117,8 @@ const visibleMallGoods = computed(() => mallGoods.value.filter(item => !item.end
 const activeError = computed(() => {
   if (tab.value === 'seed')
     return error.value
+  if (tab.value === 'rare')
+    return rareError.value
   if (tab.value === 'pet')
     return petError.value
   if (tab.value === 'decoration')
@@ -121,6 +130,8 @@ const activeError = computed(() => {
 const activeIsEmpty = computed(() => {
   if (tab.value === 'seed')
     return sortedSeeds.value.length === 0
+  if (tab.value === 'rare')
+    return !rareShop.value || rareShop.value.slots.length === 0
   if (tab.value === 'pet')
     return pets.value.length === 0
   if (tab.value === 'decoration')
@@ -133,6 +144,8 @@ const activeEmptyMessage = computed(() => {
   switch (tab.value) {
     case 'seed':
       return '暂无种子商品，先刷新商城数据。'
+    case 'rare':
+      return '暂无稀有商店商品，每周一和周五刷新，可点击右上角刷新试试。'
     case 'pet':
       return '暂无宠物商品。'
     case 'decoration':
@@ -189,6 +202,9 @@ async function refreshAll() {
 async function refreshMysteryAutoBuyStatus() {
   if (!currentAccountId.value) {
     mysteryAutoBuyEnabled.value = false
+    rareAutoBuyEnabled.value = true
+    rareAllowGold.value = true
+    rareAllowDiamond.value = false
     return
   }
   const requestedAccountId = String(currentAccountId.value)
@@ -198,11 +214,19 @@ async function refreshMysteryAutoBuyStatus() {
     })
     if (String(currentAccountId.value || '') !== requestedAccountId)
       return
-    mysteryAutoBuyEnabled.value = data?.data?.automation?.mystery_shop_auto_buy === true
+    const auto = data?.data?.automation || {}
+    mysteryAutoBuyEnabled.value = auto.mystery_shop_auto_buy === true
+    rareAutoBuyEnabled.value = auto.rare_shop_auto_buy !== false
+    rareAllowGold.value = auto.rare_shop_allow_gold !== false
+    rareAllowDiamond.value = auto.rare_shop_allow_diamond === true
   }
   catch {
-    if (String(currentAccountId.value || '') === requestedAccountId)
+    if (String(currentAccountId.value || '') === requestedAccountId) {
       mysteryAutoBuyEnabled.value = false
+      rareAutoBuyEnabled.value = true
+      rareAllowGold.value = true
+      rareAllowDiamond.value = false
+    }
   }
 }
 
@@ -288,22 +312,48 @@ function confirmAbandonMysteryMerchant() {
 }
 
 function getShopMaxQuantity(item: any, balance: number) {
-  const price = Number(item?.price || 0)
+  const price = Number(item?.price ?? item?.unitPrice ?? 0)
   const byBalance = price > 0 ? Math.floor(Number(balance || 0) / price) : 99
-  const limitCount = Number(item?.limitCount || 0)
-  const boughtNum = Number(item?.boughtNum || 0)
+  const limitCount = Number(item?.limitCount ?? item?.maxCount ?? 0)
+  const boughtNum = Number(item?.boughtNum ?? item?.boughtCount ?? 0)
   const byLimit = limitCount > 0 ? Math.max(0, limitCount - boughtNum) : 99
   return Math.max(1, Math.min(99, byBalance, byLimit))
 }
 
-function openQuantityModal(item: any, mode: 'shop' | 'mall', currencyLabel: string, balance: number) {
+function openQuantityModal(item: any, mode: 'shop' | 'mall' | 'rare', currencyLabel: string, balance: number) {
   quantityModal.value = {
     show: true,
-    item,
+    item: {
+      ...item,
+      price: Number(item?.price ?? item?.unitPrice ?? 0),
+    },
     mode,
     currencyLabel,
     balance,
     maxQuantity: getShopMaxQuantity(item, balance),
+  }
+}
+
+async function buyRareSlot(slotItem: any, count = 1, confirmDiamond = false) {
+  if (!currentAccountId.value)
+    return
+  try {
+    const result = await shopStore.buyRareGoods(currentAccountId.value, {
+      slot: slotItem.slot,
+      count,
+      version: rareShop.value?.version || 0,
+      confirmDiamond,
+    })
+    if (result?.ok) {
+      toast.success(`已购买 ${slotItem.name} ×${count}`)
+      await shopStore.fetchRareShop(currentAccountId.value, true)
+    }
+    else {
+      toast.error(result?.error || '购买稀有商品失败')
+    }
+  }
+  catch (err: any) {
+    toast.error(err?.response?.data?.error || err.message || '购买稀有商品失败')
   }
 }
 
@@ -315,6 +365,8 @@ async function runQuantityPurchase(quantity: number) {
   try {
     if (quantityModal.value.mode === 'mall')
       await buyMallGoods(target, quantity)
+    else if (quantityModal.value.mode === 'rare')
+      await buyRareSlot(target, quantity, !!target.isDiamond)
     else
       await buyGoods(target, quantity)
     closeQuantityModal()
@@ -323,6 +375,87 @@ async function runQuantityPurchase(quantity: number) {
     confirmLoading.value = false
   }
 }
+
+function confirmBuyRareSlot(slotItem: any, count = 1) {
+  if (slotItem.soldOut)
+    return
+  if (!slotItem.isDiamond && slotItem.leftCount > 1 && count === 1) {
+    openQuantityModal(slotItem, 'rare', slotItem.currencyName || '金币', currentGold.value)
+    return
+  }
+  const actualCount = Math.min(Math.max(1, count), slotItem.leftCount || 1)
+  const totalPrice = (slotItem.unitPrice || 0) * actualCount
+  const diamondWarn = slotItem.isDiamond ? '\n注意：该商品将消耗珍贵的钻石资源，请再次确认！' : ''
+  openConfirm(
+    slotItem.isDiamond ? '确认消耗钻石购买' : '确认购买稀有商品',
+    `确定购买 ${slotItem.name} ×${actualCount} 吗？\n花费：${formatCurrencyAmountByLabel(totalPrice, slotItem.currencyName)} ${slotItem.currencyName}${diamondWarn}`,
+    () => buyRareSlot(slotItem, actualCount, !!slotItem.isDiamond),
+  )
+}
+
+function confirmRefreshRareShop() {
+  if (!currentAccountId.value || !rareShop.value)
+    return
+  const ch = rareShop.value.channels.diamond
+  if (ch.left <= 0) {
+    toast.warning('本周钻石刷新次数已用完')
+    return
+  }
+  openConfirm(
+    '确认消耗钻石刷新',
+    `确定消耗 ${ch.costCount} 钻石立即刷新稀有商店货架吗？\n当前剩余刷新次数：${ch.left}/${ch.limit}`,
+    async () => {
+      try {
+        const res = await shopStore.refreshRareShop(currentAccountId.value!, {
+          version: rareShop.value?.version || 0,
+          confirmDiamond: true,
+        })
+        if (res?.ok)
+          toast.success('稀有商店货架已刷新')
+        else
+          toast.error(res?.error || '刷新失败')
+      }
+      catch (err: any) {
+        toast.error(err?.response?.data?.error || err.message || '刷新失败')
+      }
+    },
+  )
+}
+
+async function handleRunRareAutoBuy() {
+  if (!currentAccountId.value || rareAutoRunning.value)
+    return
+  rareAutoRunning.value = true
+  try {
+    const res = await shopStore.runRareShopAutoBuy(currentAccountId.value)
+    if (res?.ok) {
+      const bought = res.data?.bought || []
+      if (bought.length > 0)
+        toast.success(`稀有商店自动购买完成（共 ${bought.length} 项）`)
+      else if (res.data?.reason === 'disabled')
+        toast.warning('当前账号未开启稀有商店自动购买')
+      else
+        toast.info('当前没有符合自动购买条件的稀有商品')
+      await shopStore.fetchRareShop(currentAccountId.value, true)
+    }
+    else {
+      toast.error(res?.error || '执行自动购买失败')
+    }
+  }
+  catch (err: any) {
+    toast.error(err?.response?.data?.error || err.message || '执行自动购买失败')
+  }
+  finally {
+    rareAutoRunning.value = false
+  }
+}
+
+const rareNextRefreshText = computed(() => {
+  const ts = Number(rareShop.value?.refreshState?.nextRefreshTime || 0)
+  if (!ts)
+    return '每周一、周五刷新'
+  return new Date(ts * 1000).toLocaleString('zh-CN', { hour12: false })
+})
 
 function confirmBuySeedGoods(item: any) {
   openQuantityModal(item, 'shop', '金币', currentGold.value)
@@ -430,6 +563,114 @@ onUnmounted(() => {
             :hint="getSeedHint(item)"
             @buy="confirmBuySeedGoods"
           />
+        </div>
+      </div>
+
+      <div v-else-if="tab === 'rare'" class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border border-gray-200 rounded-xl bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-900/30">
+          <div class="min-w-0 space-y-1">
+            <div class="flex flex-wrap items-center gap-2 text-sm">
+              <span :class="rareAutoBuyEnabled ? 'i-carbon-checkmark-filled text-green-500' : 'i-carbon-pause-filled text-gray-400'" />
+              <span class="text-gray-800 font-medium dark:text-gray-100">
+                自动购买：{{ rareAutoBuyEnabled ? '已开启' : '未开启' }}
+              </span>
+              <span class="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                金币：{{ rareAllowGold ? '允许' : '关闭' }}
+              </span>
+              <span
+                class="rounded px-2 py-0.5 text-xs"
+                :class="rareAllowDiamond ? 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300' : 'bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300'"
+              >
+                钻石：{{ rareAllowDiamond ? '已开启' : '默认关闭' }}
+              </span>
+            </div>
+            <div class="text-xs text-gray-500 dark:text-gray-400">
+              每周一、周五自动刷新，下次刷新：{{ rareNextRefreshText }}
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs text-white font-medium transition hover:bg-emerald-700 disabled:opacity-50"
+              type="button"
+              :disabled="rareAutoRunning || !rareAutoBuyEnabled"
+              @click="handleRunRareAutoBuy"
+            >
+              {{ rareAutoRunning ? '执行中...' : '立即按策略购买' }}
+            </button>
+            <button
+              v-if="rareShop && rareShop.channels.diamond.limit > 0"
+              class="rounded-lg bg-cyan-600 px-3 py-1.5 text-xs text-white font-medium transition hover:bg-cyan-700 disabled:opacity-50"
+              type="button"
+              :disabled="confirmLoading || rareShop.channels.diamond.left <= 0"
+              @click="confirmRefreshRareShop"
+            >
+              钻石刷新 ({{ rareShop.channels.diamond.left }}/{{ rareShop.channels.diamond.limit }} · {{ rareShop.channels.diamond.costCount }}钻)
+            </button>
+            <button class="shrink-0 text-sm text-blue-600 font-medium dark:text-blue-400 hover:underline" type="button" @click="openMysteryAutoBuySettings">
+              前往设置
+            </button>
+          </div>
+        </div>
+
+        <div v-if="rareError" class="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
+          {{ rareError }}
+        </div>
+        <ShopEmptyState v-if="!rareShop || !rareShop.slots.length" :message="activeEmptyMessage" />
+        <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(175px,1fr))] gap-3">
+          <div
+            v-for="slotItem in rareShop.slots"
+            :key="slotItem.slot"
+            class="flex flex-col justify-between border border-gray-200 rounded-xl bg-white p-3.5 shadow-sm transition dark:border-gray-700 dark:bg-gray-800/80"
+            :class="slotItem.soldOut ? 'opacity-65' : 'hover:border-amber-300 dark:hover:border-amber-600'"
+          >
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="h-12 w-12 flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-700">
+                  <img v-if="slotItem.image" :src="slotItem.image" :alt="slotItem.name" class="h-10 w-10 object-contain">
+                  <span v-else class="i-carbon-sprout text-xl text-emerald-500" />
+                </div>
+                <div class="flex flex-col items-end gap-1">
+                  <span v-if="slotItem.discount" class="rounded bg-rose-100 px-1.5 py-0.5 text-[11px] text-rose-600 font-semibold dark:bg-rose-900/30 dark:text-rose-300">
+                    {{ slotItem.discount }}
+                  </span>
+                  <span
+                    class="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                    :class="slotItem.isDiamond ? 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'"
+                  >
+                    {{ slotItem.currencyName }}
+                  </span>
+                </div>
+              </div>
+              <div class="mt-2 truncate text-sm text-gray-900 font-semibold dark:text-gray-100" :title="slotItem.name">
+                {{ slotItem.name }}
+              </div>
+              <div class="mt-1 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+                <span>单价 {{ formatCurrencyAmountByLabel(slotItem.unitPrice, slotItem.currencyName) }}</span>
+                <span>剩余 {{ slotItem.leftCount }}/{{ slotItem.maxCount }}</span>
+              </div>
+            </div>
+
+            <div class="mt-3 flex gap-1.5">
+              <button
+                type="button"
+                class="flex-1 rounded-lg px-2.5 py-1.5 text-xs text-white font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
+                :class="slotItem.isDiamond ? 'bg-cyan-600 hover:bg-cyan-700' : 'bg-amber-600 hover:bg-amber-700'"
+                :disabled="slotItem.soldOut || confirmLoading"
+                @click="confirmBuyRareSlot(slotItem, 1)"
+              >
+                {{ slotItem.soldOut ? '已售罄' : (slotItem.isDiamond ? '钻石购买' : '购买') }}
+              </button>
+              <button
+                v-if="!slotItem.soldOut && slotItem.leftCount > 1 && slotItem.isDiamond"
+                type="button"
+                class="rounded-lg bg-cyan-50 px-2 py-1.5 text-xs text-cyan-700 font-medium transition dark:bg-cyan-900/30 hover:bg-cyan-100 dark:text-cyan-300"
+                :disabled="confirmLoading"
+                @click="confirmBuyRareSlot(slotItem, slotItem.leftCount)"
+              >
+                全买
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 

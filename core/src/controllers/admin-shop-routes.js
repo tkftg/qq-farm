@@ -2,6 +2,7 @@ const { registerAdminDecorationShopRoutes } = require("./admin-decoration-shop-r
   const { registerAdminMallRoutes } = require("./admin-mall-routes");
   const { registerAdminMysteryShopRoutes } = require("./admin-mystery-shop-routes");
   const { registerAdminPetShopRoutes } = require("./admin-pet-shop-routes");
+  const { registerAdminRareShopRoutes } = require("./admin-rare-shop-routes");
   const { registerAdminSeedShopRoutes } = require("./admin-seed-shop-routes");
   const { registerAdminShopDebugRoutes } = require("./admin-shop-debug-routes");
   const { registerAdminShopPurchaseRoutes } = require("./admin-shop-purchase-routes");
@@ -10,6 +11,7 @@ function registerAdminShopRoutes(context) {
   registerAdminMallRoutes(context);
   registerAdminMysteryShopRoutes(context);
   registerAdminPetShopRoutes(context);
+  registerAdminRareShopRoutes(context);
   registerAdminSeedShopRoutes(context);
   registerAdminShopDebugRoutes(context);
   registerAdminDecorationShopRoutes(context);

@@ -408,6 +408,20 @@ async function checkAndClaimTasks() {
     await checkAndClaimActives(taskInfo.actives || []);
     // 图鉴奖励
     await checkAndClaimIllustratedRewards();
+
+    // 稀有商店每周一/周五刷新自动购买（默认仅金币，钻石按设置开关决定）
+    try {
+      const { checkAndAutoBuyRareShop } = require('./rare-shop');
+      await checkAndAutoBuyRareShop({ source: 'task' });
+    } catch { /* 稀有商店联动失败不影响任务主流程 */ }
+
+    // 密友等级奖励自动领取
+    if (isAutomationOn('close_friend_auto_claim_reward')) {
+      try {
+        const { claimAllCloseFriendRewards } = require('./close-friend');
+        await claimAllCloseFriendRewards({ silent: true });
+      } catch { /* 密友奖励联动失败不影响任务主流程 */ }
+    }
   } catch (err) {
     if (isTransientError(err)) return;
     logWarn('任务', `检查任务失败: ${err.message}`, {

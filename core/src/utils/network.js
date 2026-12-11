@@ -729,6 +729,49 @@ function handleNotify(msg) {
             return;
         }
 
+        // 稀有商店刷新通知
+        if (type.includes('RefreshShopRefreshedNotify')) {
+            try {
+                if (types.RefreshShopRefreshedNotify) {
+                    const notify = types.RefreshShopRefreshedNotify.decode(eventBody);
+                    networkEvents.emit('rareShopNotify', { kind: 'refreshed', notify });
+                }
+            } catch { }
+            return;
+        }
+        if (type.includes('RefreshShopNotify')) {
+            try {
+                if (types.RefreshShopNotify) {
+                    const notify = types.RefreshShopNotify.decode(eventBody);
+                    networkEvents.emit('rareShopNotify', { kind: 'entrance', notify });
+                }
+            } catch { }
+            return;
+        }
+
+        // 密友系统通知
+        if (
+            type.includes('CloseFriendLevelUpNotify')
+            || type.includes('CloseFriendApplicationReceivedNotify')
+            || type.includes('CloseFriendRelationChangeNotify')
+            || type.includes('CloseFriendIntimacyChangeNotify')
+        ) {
+            try {
+                let notify = null;
+                if (type.includes('CloseFriendLevelUpNotify') && types.CloseFriendCloseFriendLevelUpNotify) {
+                    notify = types.CloseFriendCloseFriendLevelUpNotify.decode(eventBody);
+                } else if (type.includes('CloseFriendApplicationReceivedNotify') && types.CloseFriendCloseFriendApplicationReceivedNotify) {
+                    notify = types.CloseFriendCloseFriendApplicationReceivedNotify.decode(eventBody);
+                } else if (type.includes('CloseFriendRelationChangeNotify') && types.CloseFriendCloseFriendRelationChangeNotify) {
+                    notify = types.CloseFriendCloseFriendRelationChangeNotify.decode(eventBody);
+                } else if (type.includes('CloseFriendIntimacyChangeNotify') && types.CloseFriendCloseFriendIntimacyChangeNotify) {
+                    notify = types.CloseFriendCloseFriendIntimacyChangeNotify.decode(eventBody);
+                }
+                networkEvents.emit('closeFriendNotify', { type, notify });
+            } catch { }
+            return;
+        }
+
         // 任务状态变化通知
         if (type.includes('TaskInfoNotify')) {
             try {

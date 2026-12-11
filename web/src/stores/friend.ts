@@ -34,6 +34,95 @@ export interface WatchlistNotifyState {
   notifyAttempted: boolean
 }
 
+export interface CloseFriendItem {
+  gid: number
+  relationType: number
+  relationName: string
+  name: string
+  avatarUrl: string
+  remark: string
+  level: number
+  intimacy: number
+  weekIntimacyRemain: number
+  rewardClaimable: boolean
+  playerLevel: number
+  socialStats: {
+    closeFriendDays: number
+    totalStealItemNum: number
+    totalHelpCount: number
+    totalPutSocialItemCount: number
+  }
+  privilegeSetting: {
+    disableHelpPlant: boolean
+    disableHelpHarvest: boolean
+    allowHelpPlant: boolean
+    allowHelpHarvest: boolean
+  }
+}
+
+export interface CloseFriendCandidateItem {
+  gid: number
+  name: string
+  avatarUrl: string
+  intimacy: number
+  playerLevel: number
+  applied: boolean
+  rejectCooldownUntil: number
+  canApply: boolean
+}
+
+export interface CloseFriendApplicationItem {
+  gid: number
+  name: string
+  avatarUrl: string
+  applyType: number
+  applyTypeLabel: string
+  relationType: number
+  relationName: string
+  appliedAt: number
+  isNew: boolean
+  playerLevel: number
+}
+
+export interface CloseFriendRewardRecord {
+  gid: number
+  nickname: string
+  avatarUrl: string
+  oldLevel: number
+  newLevel: number
+  recordTime: number
+}
+
+export interface CloseFriendInteractionRecord {
+  gid: number
+  nickname: string
+  avatarUrl: string
+  level: number
+  relationType: number
+  relationName: string
+  relationLevel: number
+  time: number
+  interactType: number
+  count: number
+  helpPlantCoinValue: number
+}
+
+export interface CloseFriendOverview {
+  isOpen: boolean
+  hasUnreadCandidates: boolean
+  closeFriends: CloseFriendItem[]
+  candidates: CloseFriendCandidateItem[]
+  applications: CloseFriendApplicationItem[]
+  rewardRecords: CloseFriendRewardRecord[]
+  interactions: CloseFriendInteractionRecord[]
+  relationCounts: Record<string, number>
+  relationLimits: Record<string, number>
+  intimacyThreshold: number
+  claimableRewardCount: number
+  pendingApplyCount: number
+  fetchedAt: number
+}
+
 export interface KnownFriendSettings {
   knownFriendGids: number[]
   knownFriendGidSyncCooldownSec: number
@@ -84,7 +173,16 @@ export const useFriendStore = defineStore('friend', () => {
   const knownFriendSettingsSaving = ref(false)
   const discoveringGids = ref(false)
 
+  const closeFriendOverview = ref<CloseFriendOverview | null>(null)
+  const closeFriendLoading = ref(false)
+  const closeFriendError = ref('')
+  let closeFriendReqSeq = 0
+
   function clearFriendData() {
+    closeFriendReqSeq++
+    closeFriendOverview.value = null
+    closeFriendLoading.value = false
+    closeFriendError.value = ''
     // 代次前移：清空后没有新 fetch 时（A→B→A / 手动清空），旧响应 seq 不再匹配，不会写回旧列表
     friendsReqSeq++
     loading.value = false
@@ -697,7 +795,82 @@ export const useFriendStore = defineStore('friend', () => {
     }
   }
 
+  async function fetchCloseFriendOverview(accountId: string, force = false) {
+    if (!accountId)
+      return
+    const requestedId = String(accountId)
+    const seq = ++closeFriendReqSeq
+    closeFriendLoading.value = true
+    closeFriendError.value = ''
+    try {
+      const res = await api.get('/api/close-friends', {
+        headers: { 'x-account-id': accountId },
+        params: force ? { force: '1' } : {},
+      })
+      if (seq !== closeFriendReqSeq || !isCurrentAccount(requestedId))
+        return
+      if (res.data?.ok)
+        closeFriendOverview.value = res.data.data || null
+      else
+        closeFriendError.value = res.data?.error || '获取密友信息失败'
+    }
+    catch (err: any) {
+      if (seq === closeFriendReqSeq && isCurrentAccount(requestedId))
+        closeFriendError.value = err?.response?.data?.error || err?.message || '获取密友信息失败'
+    }
+    finally {
+      if (seq === closeFriendReqSeq)
+        closeFriendLoading.value = false
+    }
+  }
+
+  async function postCloseFriend(accountId: string, path: string, body: Record<string, any>) {
+    if (!accountId)
+      return { ok: false, error: '未选择账号' }
+    try {
+      const res = await api.post(`/api/close-friends/${path}`, body, {
+        headers: { 'x-account-id': accountId },
+      })
+      return res.data || { ok: false, error: '请求失败' }
+    }
+    catch (err: any) {
+      return { ok: false, error: err?.response?.data?.error || err?.message || '请求失败' }
+    }
+  }
+
+  const applyCloseFriend = (accountId: string, gid: number, relationType: number) =>
+    postCloseFriend(accountId, 'apply', { gid, relationType })
+  const acceptCloseFriend = (accountId: string, gid: number, applyType = 1) =>
+    postCloseFriend(accountId, 'accept', { gid, applyType })
+  const rejectCloseFriend = (accountId: string, gid: number, applyType = 1) =>
+    postCloseFriend(accountId, 'reject', { gid, applyType })
+  const dissolveCloseFriend = (accountId: string, gid: number) =>
+    postCloseFriend(accountId, 'dissolve', { gid })
+  const setCloseFriendRemark = (accountId: string, gid: number, remark: string) =>
+    postCloseFriend(accountId, 'remark', { gid, remark })
+  const setCloseFriendPrivilege = (accountId: string, gid: number, setting: { disableHelpPlant?: boolean, disableHelpHarvest?: boolean }) =>
+    postCloseFriend(accountId, 'privilege', { gid, ...setting })
+  const claimCloseFriendReward = (accountId: string, payload: { gid?: number, oldLevel?: number, newLevel?: number } = {}) =>
+    postCloseFriend(accountId, 'claim-reward', payload)
+  const helpPlantCloseFriend = (accountId: string, gid: number, seedId = 0) =>
+    postCloseFriend(accountId, 'help-plant', { gid, seedId })
+  const helpHarvestCloseFriend = (accountId: string, gid: number) =>
+    postCloseFriend(accountId, 'help-harvest', { gid })
+
   return {
+    closeFriendOverview,
+    closeFriendLoading,
+    closeFriendError,
+    fetchCloseFriendOverview,
+    applyCloseFriend,
+    acceptCloseFriend,
+    rejectCloseFriend,
+    dissolveCloseFriend,
+    setCloseFriendRemark,
+    setCloseFriendPrivilege,
+    claimCloseFriendReward,
+    helpPlantCloseFriend,
+    helpHarvestCloseFriend,
     friends,
     loading,
     onlineEvidence,

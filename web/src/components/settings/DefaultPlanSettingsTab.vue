@@ -113,6 +113,12 @@ function createAutomationSettings() {
       mystery_shop_allow_gold: true,
       mystery_shop_allow_coupon: false,
       mystery_shop_allow_gold_bean: false,
+      rare_shop_auto_buy: true,
+      rare_shop_allow_gold: true,
+      rare_shop_allow_diamond: false,
+      close_friend_auto_claim_reward: true,
+      close_friend_auto_help_plant: false,
+      close_friend_auto_help_harvest: false,
       fertilizer: 'none',
       skip_own_weed_bug: false,
       fertilizer_multi_season: false,
@@ -128,6 +134,7 @@ function createAutomationSettings() {
     fertilizerBuyCheckIntervalMinutes: 60,
     goldenBugKeepCount: 0,
     goldenBugRoundLimit: 24,
+    closeFriendHelpPlantSeedId: 0,
   }
 }
 

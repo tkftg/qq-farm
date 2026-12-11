@@ -350,6 +350,16 @@ const DEFAULT_AUTOMATION = {
     // 缺食物时仅允许金币（1001）自动购买，钻石（1004）只能手动确认购买
     pet_travel_auto_buy_food: true,
     pet_travel_auto_toy: true,
+
+    // ─── 稀有商店（每周一、周五刷新）───
+    rare_shop_auto_buy: true,
+    rare_shop_allow_gold: true,
+    rare_shop_allow_diamond: false,
+
+    // ─── 密友系统（CloseFriendService）───
+    close_friend_auto_claim_reward: true,
+    close_friend_auto_help_plant: false,
+    close_friend_auto_help_harvest: false,
 };
 
 /** 默认间隔配置（秒） */
@@ -492,6 +502,8 @@ const DEFAULT_ACCOUNT_CONFIG = {
     petTravelPreferredDog: 0,
     petTravelFoodStrategy: 'highest_gold',
     petTravelPreferredFood: 0,
+    // 密友帮种默认使用自己背包的普通单格种子（0=自动挑选）
+    closeFriendHelpPlantSeedId: 0,
     friendBadRetryDate: '',
     intervals: DEFAULT_INTERVALS,
     friendQuietHours: DEFAULT_QUIET_HOURS,
@@ -763,6 +775,7 @@ function cloneAccountConfig(config = DEFAULT_ACCOUNT_CONFIG) {
         petTravelFoodStrategy: PET_TRAVEL_FOOD_STRATEGIES.includes(String(config.petTravelFoodStrategy || ''))
             ? String(config.petTravelFoodStrategy) : DEFAULT_ACCOUNT_CONFIG.petTravelFoodStrategy,
         petTravelPreferredFood: Math.max(0, Number.parseInt(config.petTravelPreferredFood, 10) || 0),
+        closeFriendHelpPlantSeedId: Math.max(0, Number.parseInt(config.closeFriendHelpPlantSeedId, 10) || 0),
         prioritize2x2Crops: config.prioritize2x2Crops === true,
         plantBlacklist: plantBlacklist.map(Number).filter(n => Number.isFinite(n) && n > 0),
         stealWhitelist: stealWhitelist.map(Number).filter(n => Number.isFinite(n) && n > 0),
@@ -913,6 +926,9 @@ function normalizeAccountConfig(raw, fallbackConfig = accountFallbackConfig) {
     if (input.petTravelPreferredFood !== undefined && input.petTravelPreferredFood !== null) {
         cfg.petTravelPreferredFood = Math.max(0, Number.parseInt(input.petTravelPreferredFood, 10) || 0);
     }
+    if (input.closeFriendHelpPlantSeedId !== undefined && input.closeFriendHelpPlantSeedId !== null) {
+        cfg.closeFriendHelpPlantSeedId = Math.max(0, Number.parseInt(input.closeFriendHelpPlantSeedId, 10) || 0);
+    }
     if (input.prioritize2x2Crops !== undefined && input.prioritize2x2Crops !== null) {
         cfg.prioritize2x2Crops = input.prioritize2x2Crops === true;
     }
@@ -1052,6 +1068,7 @@ function pickDefaultPlanConfig(raw) {
         petTravelPreferredDog: cfg.petTravelPreferredDog,
         petTravelFoodStrategy: cfg.petTravelFoodStrategy,
         petTravelPreferredFood: cfg.petTravelPreferredFood,
+        closeFriendHelpPlantSeedId: cfg.closeFriendHelpPlantSeedId,
         prioritize2x2Crops: cfg.prioritize2x2Crops === true,
         intervals: { ...cfg.intervals },
         friendQuietHours: { ...cfg.friendQuietHours },
@@ -1469,6 +1486,7 @@ const PANEL_OWNED_FIELDS = [
     'plantingStrategy', 'preferredSeedId', 'prioritize2x2Crops', 'autoCodeRefresh',
     'pastureBuyStrategy', 'pasturePreferredAnimal', 'pastureStealWhitelist',
     'petTravelDogStrategy', 'petTravelPreferredDog', 'petTravelFoodStrategy', 'petTravelPreferredFood',
+    'closeFriendHelpPlantSeedId',
     'friendQuietHours', 'kickoutRelogin',
     'fertilizerBuyOrganicCount', 'fertilizerBuyOrganicThresholdHours',
     'fertilizerBuyNormalCount', 'fertilizerBuyNormalThresholdHours',
@@ -1577,6 +1595,7 @@ function getConfigSnapshot(accountId) {
         petTravelPreferredDog: cfg.petTravelPreferredDog,
         petTravelFoodStrategy: cfg.petTravelFoodStrategy,
         petTravelPreferredFood: cfg.petTravelPreferredFood,
+        closeFriendHelpPlantSeedId: cfg.closeFriendHelpPlantSeedId,
         prioritize2x2Crops: cfg.prioritize2x2Crops === true,
         friendBadRetryDate: String(cfg.friendBadRetryDate || ''),
         intervals: { ...cfg.intervals },
@@ -1661,6 +1680,9 @@ function applyConfigSnapshot(patch = {}, opts = {}) {
     }
     if (patch.petTravelPreferredFood !== undefined && patch.petTravelPreferredFood !== null) {
         cfg.petTravelPreferredFood = Math.max(0, Number.parseInt(patch.petTravelPreferredFood, 10) || 0);
+    }
+    if (patch.closeFriendHelpPlantSeedId !== undefined && patch.closeFriendHelpPlantSeedId !== null) {
+        cfg.closeFriendHelpPlantSeedId = Math.max(0, Number.parseInt(patch.closeFriendHelpPlantSeedId, 10) || 0);
     }
     if (patch.prioritize2x2Crops !== undefined && patch.prioritize2x2Crops !== null) {
         cfg.prioritize2x2Crops = patch.prioritize2x2Crops === true;
@@ -2053,6 +2075,10 @@ function getPetTravelFoodStrategy(accountId) {
 
 function getPetTravelPreferredFood(accountId) {
     return getAccountConfigSnapshot(accountId).petTravelPreferredFood;
+}
+
+function getCloseFriendHelpPlantSeedId(accountId) {
+    return Math.max(0, Number.parseInt(getAccountConfigSnapshot(accountId).closeFriendHelpPlantSeedId, 10) || 0);
 }
 
 function getStealWhitelist(accountId) {
@@ -2727,6 +2753,7 @@ module.exports = {
     getPetTravelPreferredDog,
     getPetTravelFoodStrategy,
     getPetTravelPreferredFood,
+    getCloseFriendHelpPlantSeedId,
     setStealWhitelist,
     getDefaultAccountConfig,
     getAnnouncement,

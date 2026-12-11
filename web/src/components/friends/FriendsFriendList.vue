@@ -90,6 +90,12 @@ function formatActiveAgo(atMs: number) {
             <span v-if="watchlistGidSet.has(Number(friend.gid))" class="rounded bg-yellow-100 px-1.5 py-0.5 text-xs text-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-400">重点监控</span>
             <span v-if="autoBadGidSet.has(Number(friend.gid))" class="rounded bg-purple-100 px-1.5 py-0.5 text-xs text-purple-600 dark:bg-purple-900/30 dark:text-purple-400">在线捣乱</span>
             <span v-if="Number(friend?.dogId) === 90021" class="rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-400">护主犬</span>
+            <span
+              v-if="friend.intimacyRelation && friend.intimacyRelation.relationType > 0"
+              class="rounded bg-pink-100 px-1.5 py-0.5 text-xs text-pink-700 font-medium dark:bg-pink-900/30 dark:text-pink-300"
+            >
+              {{ friend.intimacyRelation.relationName || '密友' }} Lv.{{ friend.intimacyRelation.level }} · 亲密 {{ friend.intimacyRelation.intimacy }}
+            </span>
           </div>
           <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-400">
             <span

@@ -60,6 +60,12 @@ interface AutomationSettings {
     mystery_shop_allow_gold: boolean
     mystery_shop_allow_coupon: boolean
     mystery_shop_allow_gold_bean: boolean
+    rare_shop_auto_buy: boolean
+    rare_shop_allow_gold: boolean
+    rare_shop_allow_diamond: boolean
+    close_friend_auto_claim_reward: boolean
+    close_friend_auto_help_plant: boolean
+    close_friend_auto_help_harvest: boolean
     fertilizer: string
     skip_own_weed_bug: boolean
     fertilizer_multi_season: boolean
@@ -78,6 +84,7 @@ interface AutomationSettings {
   fertilizerBuyCheckIntervalMinutes: number
   goldenBugKeepCount: number
   goldenBugRoundLimit: number
+  closeFriendHelpPlantSeedId?: number
 }
 
 interface AutoCodeRefreshConfig {
@@ -254,6 +261,51 @@ const mysteryShopSettingsVisible = ref(false)
         </div>
         <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
           缺食物自动购买仅限金币（1001）基础食物；钻石（1004）食物严禁自动购买，只支持在「个人 → 宠物旅行」面板手动确认购买。
+        </p>
+      </div>
+
+      <div class="border-t border-gray-100 pt-4 dark:border-gray-700">
+        <div class="mb-2 flex items-center gap-2">
+          <span class="i-carbon-store text-base text-cyan-500" />
+          <h4 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+            稀有商店自动购买
+          </h4>
+          <span class="text-xs text-gray-400">每周一、周五刷新 · 与任务系统联动</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+          <BaseSwitch v-model="settings.automation.rare_shop_auto_buy" label="启用稀有商店自动购买" />
+          <BaseSwitch v-model="settings.automation.rare_shop_allow_gold" label="允许自动金币购买" />
+          <BaseSwitch v-model="settings.automation.rare_shop_allow_diamond" label="允许自动钻石购买（谨慎）" />
+        </div>
+        <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          开启后会在任务自动领取及刷新周期自动购入稀有商店商品；钻石自动购买默认关闭，开启后才会自动消耗钻石（绝不会自动钻石刷新货架）。
+        </p>
+      </div>
+
+      <div class="border-t border-gray-100 pt-4 dark:border-gray-700">
+        <div class="mb-2 flex items-center gap-2">
+          <span class="i-carbon-friendship text-base text-pink-500" />
+          <h4 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+            密友系统自动化
+          </h4>
+          <span class="text-xs text-gray-400">帮种 / 帮收 / 等级奖励</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+          <BaseSwitch v-model="settings.automation.close_friend_auto_claim_reward" label="自动领取密友等级奖励" />
+          <BaseSwitch v-model="settings.automation.close_friend_auto_help_plant" label="自动帮密友种地" />
+          <BaseSwitch v-model="settings.automation.close_friend_auto_help_harvest" label="自动帮密友收获" />
+        </div>
+        <div v-if="settings.automation.close_friend_auto_help_plant" class="mt-3 max-w-xs">
+          <BaseInput
+            v-model.number="settings.closeFriendHelpPlantSeedId"
+            label="帮种指定种子 ID（0 = 自动选背包普通单格种子）"
+            type="number"
+            min="0"
+            placeholder="0"
+          />
+        </div>
+        <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          自动帮密友种地会消耗自己背包里的种子（默认优先选低价普通单格种子，避开 2×2 和活动限定种子）；帮种/帮收仅在对方关系等级解锁且未禁用对应特权时生效。
         </p>
       </div>
 

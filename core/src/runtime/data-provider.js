@@ -211,6 +211,22 @@ function createDataProvider(deps) {
         getMysteryShop: (ref) => callWorkerApi(resolveAccountId(ref), 'getMysteryShop'),
         buyMysteryShopGoods: (ref, npcId) => callWorkerApi(resolveAccountId(ref), 'buyMysteryShopGoods', npcId),
         abandonMysteryShop: (ref) => callWorkerApi(resolveAccountId(ref), 'abandonMysteryShop'),
+        getRareShop: (ref, force = false) => callWorkerApi(resolveAccountId(ref), 'getRareShop', force),
+        buyRareShopGoods: (ref, input) => callWorkerApi(resolveAccountId(ref), 'buyRareShopGoods', input || {}),
+        refreshRareShop: (ref, input) => callWorkerApi(resolveAccountId(ref), 'refreshRareShop', input || {}),
+        runRareShopAutoBuy: (ref) => callWorkerApi(resolveAccountId(ref), 'runRareShopAutoBuy'),
+
+        // ========== Close Friends ==========
+        getCloseFriendOverview: (ref, force = false) => callWorkerApi(resolveAccountId(ref), 'getCloseFriendOverview', force),
+        applyCloseFriend: (ref, gid, relationType) => callWorkerApi(resolveAccountId(ref), 'applyCloseFriend', gid, relationType),
+        acceptCloseFriend: (ref, gid, applyType = 1) => callWorkerApi(resolveAccountId(ref), 'acceptCloseFriend', gid, applyType),
+        rejectCloseFriend: (ref, gid, applyType = 1) => callWorkerApi(resolveAccountId(ref), 'rejectCloseFriend', gid, applyType),
+        dissolveCloseFriend: (ref, gid, check = 0) => callWorkerApi(resolveAccountId(ref), 'dissolveCloseFriend', gid, check),
+        setCloseFriendRemark: (ref, gid, remark) => callWorkerApi(resolveAccountId(ref), 'setCloseFriendRemark', gid, remark),
+        setCloseFriendPrivilege: (ref, gid, setting) => callWorkerApi(resolveAccountId(ref), 'setCloseFriendPrivilege', gid, setting || {}),
+        claimCloseFriendReward: (ref, input) => callWorkerApi(resolveAccountId(ref), 'claimCloseFriendReward', input || {}),
+        helpPlantCloseFriend: (ref, gid, options) => callWorkerApi(resolveAccountId(ref), 'helpPlantCloseFriend', gid, options || {}),
+        helpHarvestCloseFriend: (ref, gid, options) => callWorkerApi(resolveAccountId(ref), 'helpHarvestCloseFriend', gid, options || {}),
 
         // ========== Activity ==========
         getActivityDiscoveryList: (ref) => callWorkerApi(resolveAccountId(ref), 'getActivityDiscoveryList'),
@@ -278,6 +294,7 @@ function createDataProvider(deps) {
                 petTravelPreferredDog: s.petTravelPreferredDog,
                 petTravelFoodStrategy: s.petTravelFoodStrategy,
                 petTravelPreferredFood: s.petTravelPreferredFood,
+                closeFriendHelpPlantSeedId: s.closeFriendHelpPlantSeedId,
             };
             store.applyConfigSnapshot(patch, { accountId: id });
             const rev = nextConfigRevision();

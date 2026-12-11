@@ -43,6 +43,13 @@ const {
 } = require('./farm-land-analyzer');
 const { inspectFriendLands, getFriendRipeSnapshot } = require('./fertilizer-watch');
 
+const RELATION_NAMES = {
+  1: '恋人',
+  2: '闺蜜',
+  3: '兄弟',
+  4: '死党',
+};
+
 const GOLDEN_BUG_ITEM_ID = 301101;
 const GOLDEN_BUG_SOCIAL_TYPE = 2;
 
@@ -66,6 +73,8 @@ function analyzeFriendLands(lands, myGid, friendName = '', options = {}) {
     canPutWeed: [],
     canPutBug: [],
     canPutGoldenBug: [],
+    emptyLands: [],
+    matureLands: [],
   };
 
   const landMap = buildLandMap(lands);
@@ -77,7 +86,10 @@ function analyzeFriendLands(lands, myGid, friendName = '', options = {}) {
     if (isOccupiedSlaveLand(land, landMap)) continue;
 
     const plant = land.plant;
-    if (!plant || !plant.phases || plant.phases.length === 0) continue;
+    if (!plant || !plant.phases || plant.phases.length === 0) {
+      if (land.unlocked) result.emptyLands.push(landId);
+      continue;
+    }
 
     const rawPlantId = toNum(plant.id);
     const plantConfig = getPlantByIdOrSeedId(rawPlantId);
@@ -103,6 +115,7 @@ function analyzeFriendLands(lands, myGid, friendName = '', options = {}) {
 
     // Mature & stealable
     if (phase === PlantPhase.MATURE) {
+      if (land.unlocked) result.matureLands.push(landId);
       if (plant.stealable) {
         const plantId = canonicalPlantId;
         const plantName = getKnownPlantName(plantId)
@@ -421,6 +434,14 @@ async function fetchFriendsListOnce(forceRefresh) {
         gold: toNum(friend.gold),
         dogId: cachedDog ? cachedDog.dogId : 0,
         dogName: cachedDog ? cachedDog.dogName : '',
+        intimacyRelation: friend.intimacy_relation && toNum(friend.intimacy_relation.relation_type) > 0
+          ? {
+              relationType: toNum(friend.intimacy_relation.relation_type),
+              relationName: RELATION_NAMES[toNum(friend.intimacy_relation.relation_type)] || '',
+              level: toNum(friend.intimacy_relation.level),
+              intimacy: toNum(friend.intimacy_relation.intimacy),
+            }
+          : null,
         plant: (() => {
           const ripe = getFriendRipeSnapshot(gid);
           if (!friend.plant && !ripe) return null;

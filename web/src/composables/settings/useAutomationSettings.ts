@@ -49,6 +49,12 @@ const defaultAutomation = {
   mystery_shop_allow_gold: true,
   mystery_shop_allow_coupon: false,
   mystery_shop_allow_gold_bean: false,
+  rare_shop_auto_buy: true,
+  rare_shop_allow_gold: true,
+  rare_shop_allow_diamond: false,
+  close_friend_auto_claim_reward: true,
+  close_friend_auto_help_plant: false,
+  close_friend_auto_help_harvest: false,
   fertilizer: 'none',
   skip_own_weed_bug: false,
   fertilizer_multi_season: false,
@@ -80,6 +86,7 @@ export function useAutomationSettings({
     fertilizerBuyCheckIntervalMinutes: 30,
     goldenBugKeepCount: 0,
     goldenBugRoundLimit: 24,
+    closeFriendHelpPlantSeedId: 0,
   })
 
   const localAutoCodeRefresh = ref({
@@ -151,6 +158,7 @@ export function useAutomationSettings({
       localAutomationSettings.value.fertilizerBuyCheckIntervalMinutes = settings.value.fertilizerBuyCheckIntervalMinutes ?? 30
       localAutomationSettings.value.goldenBugKeepCount = settings.value.goldenBugKeepCount ?? 0
       localAutomationSettings.value.goldenBugRoundLimit = settings.value.goldenBugRoundLimit ?? 24
+      localAutomationSettings.value.closeFriendHelpPlantSeedId = settings.value.closeFriendHelpPlantSeedId ?? 0
       localAutoCodeRefresh.value = {
         enabled: settings.value.autoCodeRefresh?.enabled === true,
         intervalMinutes: normalizeAutoCodeRefreshInterval(settings.value.autoCodeRefresh?.intervalMinutes),
@@ -188,6 +196,7 @@ export function useAutomationSettings({
         fertilizerBuyCheckIntervalMinutes: localAutomationSettings.value.fertilizerBuyCheckIntervalMinutes,
         goldenBugKeepCount: localAutomationSettings.value.goldenBugKeepCount,
         goldenBugRoundLimit: localAutomationSettings.value.goldenBugRoundLimit,
+        closeFriendHelpPlantSeedId: localAutomationSettings.value.closeFriendHelpPlantSeedId,
       }
       const res = await settingStore.saveSettings(accountId, fullSettings)
       if (res.ok) {

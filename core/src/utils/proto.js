@@ -61,6 +61,7 @@ async function performLoad() {
         getResourcePath('proto', 'ranchpb.proto'),
         getResourcePath('proto', 'homesteadpb.proto'),
         getResourcePath('proto', 'travelpb.proto'),
+        getResourcePath('proto', 'closefriendpb.proto'),
     ], { keepCase: true });
 
     // 网关
@@ -109,6 +110,8 @@ async function performLoad() {
     resolved.UnlockLandReply = newRoot.lookupType('gamepb.plantpb.UnlockLandReply');
     resolved.CheckCanOperateRequest = newRoot.lookupType('gamepb.plantpb.CheckCanOperateRequest');
     resolved.CheckCanOperateReply = newRoot.lookupType('gamepb.plantpb.CheckCanOperateReply');
+    resolved.CheckCanHelpRequest = newRoot.lookupType('gamepb.plantpb.CheckCanHelpRequest');
+    resolved.CheckCanHelpReply = newRoot.lookupType('gamepb.plantpb.CheckCanHelpReply');
     resolved.FertilizeRequest = newRoot.lookupType('gamepb.plantpb.FertilizeRequest');
     resolved.FertilizeReply = newRoot.lookupType('gamepb.plantpb.FertilizeReply');
 
@@ -140,6 +143,12 @@ async function performLoad() {
     resolved.RotationBuyGoodsReply = newRoot.lookupType('gamepb.shoppb.RotationBuyGoodsReply');
     resolved.BuyGoodsRequest = newRoot.lookupType('gamepb.shoppb.BuyGoodsRequest');
     resolved.BuyGoodsReply = newRoot.lookupType('gamepb.shoppb.BuyGoodsReply');
+    resolved.RefreshShopInfoRequest = newRoot.lookupType('gamepb.shoppb.RefreshShopInfoRequest');
+    resolved.RefreshShopInfoReply = newRoot.lookupType('gamepb.shoppb.RefreshShopInfoReply');
+    resolved.RefreshShopBuyRequest = newRoot.lookupType('gamepb.shoppb.RefreshShopBuyRequest');
+    resolved.RefreshShopBuyReply = newRoot.lookupType('gamepb.shoppb.RefreshShopBuyReply');
+    resolved.RefreshShopRefreshRequest = newRoot.lookupType('gamepb.shoppb.RefreshShopRefreshRequest');
+    resolved.RefreshShopRefreshReply = newRoot.lookupType('gamepb.shoppb.RefreshShopRefreshReply');
     resolved.GetMonthCardInfosRequest = newRoot.lookupType('gamepb.mallpb.GetMonthCardInfosRequest');
     resolved.GetMonthCardInfosReply = newRoot.lookupType('gamepb.mallpb.GetMonthCardInfosReply');
     resolved.ClaimMonthCardRewardRequest = newRoot.lookupType('gamepb.mallpb.ClaimMonthCardRewardRequest');
@@ -280,6 +289,8 @@ async function performLoad() {
     resolved.InteractRecordsReply = newRoot.lookupType('gamepb.interactpb.InteractRecordsReply');
     resolved.ItemNotify = newRoot.lookupType('gamepb.itempb.ItemNotify');
     resolved.GoodsUnlockNotify = newRoot.lookupType('gamepb.shoppb.GoodsUnlockNotify');
+    resolved.RefreshShopNotify = newRoot.lookupType('gamepb.shoppb.RefreshShopNotify');
+    resolved.RefreshShopRefreshedNotify = newRoot.lookupType('gamepb.shoppb.RefreshShopRefreshedNotify');
     resolved.TaskInfoNotify = newRoot.lookupType('gamepb.taskpb.TaskInfoNotify');
 
     // ─── 游戏场景（牧场是独立场景，进出都要走这个服务）───
@@ -309,6 +320,14 @@ async function performLoad() {
             for (const def of travelPkg.nestedArray) {
                 if (!def.name || !(def instanceof protobuf.Type)) continue;
                 resolved[`Travel${def.name}`] = def;
+            }
+        }
+        // 密友系统（gamepb.closefriendpb）使用 `CloseFriend<Name>` 前缀，避免 InteractRecord 与 interactpb 重名冲突
+        const closeFriendPkg = newRoot.lookup('gamepb.closefriendpb');
+        if (closeFriendPkg) {
+            for (const def of closeFriendPkg.nestedArray) {
+                if (!def.name || !(def instanceof protobuf.Type)) continue;
+                resolved[`CloseFriend${def.name}`] = def;
             }
         }
     }

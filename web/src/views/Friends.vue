@@ -5,6 +5,7 @@ import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import api from '@/api'
 import ConfirmModal from '@/components/ConfirmModal.vue'
+import FriendsCloseFriendsPanel from '@/components/friends/FriendsCloseFriendsPanel.vue'
 import FriendsFriendList from '@/components/friends/FriendsFriendList.vue'
 import FriendsPageHeader from '@/components/friends/FriendsPageHeader.vue'
 import FriendsSyncSettings from '@/components/friends/FriendsSyncSettings.vue'
@@ -42,14 +43,22 @@ const {
   knownFriendSettingsLoading,
   knownFriendSettingsSaving,
   discoveringGids,
+  closeFriendOverview,
+  closeFriendLoading,
+  closeFriendError,
 } = storeToRefs(friendStore)
 const { status, loading: statusLoading, realtimeConnected, currentStatusReady } = storeToRefs(statusStore)
 
 const TABS = [
   { key: 'friends', label: '好友列表', icon: 'i-carbon-user-multiple' },
+  { key: 'closeFriends', label: '密友关系', icon: 'i-carbon-friendship' },
   { key: 'blacklist', label: '好友黑名单', icon: 'i-carbon-list-blocked' },
   { key: 'visitors', label: '最近访客', icon: 'i-carbon-user-activity' },
 ] as const
+
+const closeFriendBadgeCount = computed(() =>
+  (closeFriendOverview.value?.pendingApplyCount || 0) + (closeFriendOverview.value?.claimableRewardCount || 0),
+)
 
 const activeTab = ref<FriendTabKey>('friends')
 const showConfirm = ref(false)
@@ -312,12 +321,18 @@ async function loadData() {
       friendStore.fetchBlacklist(currentAccountId.value)
       friendStore.fetchAutoBad(currentAccountId.value)
       friendStore.fetchInteractRecords(currentAccountId.value)
+      friendStore.fetchCloseFriendOverview(currentAccountId.value)
       if (isQqAccount.value) {
         friendStore.fetchKnownFriendSettings(currentAccountId.value)
       }
     }
   }
 }
+
+watch(activeTab, (tab) => {
+  if (tab === 'closeFriends' && currentAccountId.value && currentAccount.value?.running)
+    friendStore.fetchCloseFriendOverview(currentAccountId.value)
+})
 
 useIntervalFn(() => {
   // 10 秒过期的实时在线证据在这里撤销在线标记，回落到 30 秒快照兜底
@@ -810,6 +825,7 @@ async function handleDiscoverFriendGids() {
       v-model:active-tab="activeTab"
       :tabs="TABS"
       :blacklist-count="blacklist.length"
+      :close-friend-badge-count="closeFriendBadgeCount"
     />
 
     <div v-if="showInitialLoading" class="flex justify-center py-12">
@@ -1003,6 +1019,16 @@ async function handleDiscoverFriendGids() {
             @friend-avatar-error="handleFriendAvatarError"
           />
         </template>
+      </div>
+
+      <div v-else-if="activeTab === 'closeFriends'">
+        <FriendsCloseFriendsPanel
+          :account-id="currentAccountId"
+          :overview="closeFriendOverview"
+          :loading="closeFriendLoading"
+          :error="closeFriendError"
+          :running="!!currentAccount?.running"
+        />
       </div>
 
       <div v-else-if="activeTab === 'blacklist'" class="space-y-4">

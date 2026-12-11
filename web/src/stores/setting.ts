@@ -19,6 +19,12 @@ export interface AutomationConfig {
   mystery_shop_allow_gold?: boolean
   mystery_shop_allow_coupon?: boolean
   mystery_shop_allow_gold_bean?: boolean
+  rare_shop_auto_buy?: boolean
+  rare_shop_allow_gold?: boolean
+  rare_shop_allow_diamond?: boolean
+  close_friend_auto_claim_reward?: boolean
+  close_friend_auto_help_plant?: boolean
+  close_friend_auto_help_harvest?: boolean
   fertilizer?: string
   fertilizer_multi_season?: boolean
   fertilizer_land_types?: string[]
@@ -131,6 +137,7 @@ export interface SettingsState {
   petTravelPreferredDog?: number
   petTravelFoodStrategy?: string
   petTravelPreferredFood?: number
+  closeFriendHelpPlantSeedId?: number
   prioritize2x2Crops: boolean
   bagSeedPriority: number[]
   bagSeedKnownIds: number[]
@@ -335,6 +342,7 @@ export const useSettingStore = defineStore('setting', () => {
         settings.value.petTravelPreferredDog = d.petTravelPreferredDog ?? 0
         settings.value.petTravelFoodStrategy = d.petTravelFoodStrategy || 'highest_gold'
         settings.value.petTravelPreferredFood = d.petTravelPreferredFood ?? 0
+        settings.value.closeFriendHelpPlantSeedId = d.closeFriendHelpPlantSeedId ?? 0
       }
     }
     finally {
@@ -376,6 +384,7 @@ export const useSettingStore = defineStore('setting', () => {
         petTravelPreferredDog: newSettings.petTravelPreferredDog,
         petTravelFoodStrategy: newSettings.petTravelFoodStrategy,
         petTravelPreferredFood: newSettings.petTravelPreferredFood,
+        closeFriendHelpPlantSeedId: newSettings.closeFriendHelpPlantSeedId ?? 0,
       }
 
       await api.post('/api/settings/save', settingsPayload, {

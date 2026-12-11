@@ -114,6 +114,10 @@ function buildSettingsPayload(store, accountId, currentUser) {
       accountId && typeof store.getPetTravelPreferredFood === "function"
         ? store.getPetTravelPreferredFood(accountId)
         : 0,
+    closeFriendHelpPlantSeedId:
+      accountId && typeof store.getCloseFriendHelpPlantSeedId === "function"
+        ? store.getCloseFriendHelpPlantSeedId(accountId)
+        : 0,
     prioritize2x2Crops:
       accountId && typeof store.getPrioritize2x2Crops === "function"
         ? store.getPrioritize2x2Crops(accountId)
