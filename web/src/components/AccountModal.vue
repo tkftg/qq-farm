@@ -528,7 +528,7 @@ onUnmounted(() => {
 
 <template>
   <div v-if="show" class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50">
-    <div class="max-h-[90vh] max-w-md w-full overflow-hidden rounded-lg shadow-xl" :style="{ background: 'var(--theme-bg)' }">
+    <div class="max-h-[90vh] max-w-md w-full overflow-hidden rounded-lg shadow-xl glass-dialog">
       <div class="flex items-center justify-between border-b p-4" :style="{ borderColor: 'color-mix(in srgb, var(--theme-text) 10%, transparent)' }">
         <h3 class="text-lg font-semibold" :style="{ color: 'var(--theme-text)' }">
           {{ editData ? '编辑账号' : '添加账号' }}
@@ -879,7 +879,7 @@ onUnmounted(() => {
       class="fixed inset-0 z-[10001] flex items-end justify-center bg-black/50 md:items-center"
       @click.self="showCaptureHelp = false"
     >
-      <div class="max-h-[78vh] max-w-md w-full flex flex-col overflow-hidden rounded-t-lg shadow-2xl md:rounded-lg" :style="{ background: 'var(--theme-bg)' }">
+      <div class="max-h-[78vh] max-w-md w-full flex flex-col overflow-hidden rounded-t-lg shadow-2xl md:rounded-lg glass-dialog">
         <div class="h-14 flex flex-none items-center justify-between border-b border-gray-200 px-4 dark:border-gray-700">
           <h4 class="text-base font-semibold" :style="{ color: 'var(--theme-text)' }">
             抓包登录使用说明

@@ -75,7 +75,7 @@ function confirm() {
       @click="closeModal"
     >
       <div
-        class="confirm-modal"
+        class="confirm-modal glass-dialog"
         :data-tone="modalTone"
         @click.stop
       >
@@ -132,13 +132,7 @@ function confirm() {
 
 .confirm-modal {
   width: min(100%, 430px);
-  border: 1px solid rgba(102, 187, 106, 0.22);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.97);
-  box-shadow:
-    0 18px 56px rgba(46, 125, 50, 0.14),
-    0 8px 28px rgba(15, 23, 42, 0.14);
-  padding: 28px;
+  padding: var(--space);
   text-align: center;
 }
 
@@ -179,20 +173,20 @@ function confirm() {
 
 .confirm-modal-title {
   margin: 0;
-  color: #2e7d32;
+  color: var(--theme-text);
   font-size: 1.25rem;
   font-weight: 700;
   line-height: 1.25;
 }
 
 .confirm-modal[data-tone='danger'] .confirm-modal-title {
-  color: #c62828;
+  color: var(--error-ink);
 }
 
 .confirm-modal-message {
   margin: 12px 0 0;
   white-space: pre-line;
-  color: #546e5a;
+  color: var(--text-secondary);
   font-size: 0.92rem;
   line-height: 1.65;
 }

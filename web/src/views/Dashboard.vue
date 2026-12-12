@@ -1582,7 +1582,6 @@ watch(realtimeConnected, (v) => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--surface-1);
 }
 .profile-scene { position: relative; isolation: isolate; flex: 1; display: grid; align-items: center; overflow: hidden; }
 .profile-scene .farm-landscape {
@@ -1592,15 +1591,9 @@ watch(realtimeConnected, (v) => {
   width: auto;
   max-width: none;
   z-index: -2;
-  mask-image: linear-gradient(90deg, transparent, black 40%);
+  mask-image: linear-gradient(90deg, transparent, black 56%);
 }
-.profile-scene::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, var(--surface-1) 20%, var(--glass) 40%, transparent 72%);
-  z-index: -1;
-}
+
 .profile-content {
   min-width: 0;
   width: 62%;
@@ -1631,7 +1624,7 @@ watch(realtimeConnected, (v) => {
 }
 .timer-grid { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
 .timer-cell {
-  background: var(--surface-2);
+  background: var(--glass-inset);
   box-shadow: inset 0 1px 4px var(--surface-border), 0 1px var(--glass-shine);
   border-radius: 12px;
   padding: 12px 16px;
@@ -1687,11 +1680,10 @@ watch(realtimeConnected, (v) => {
   .profile-scene .farm-landscape {
     inset: auto 0 0 auto;
     height: var(--scene-height);
-    mask-image: linear-gradient(90deg, transparent, black 32px);
+    mask-image: linear-gradient(180deg, transparent, black 32%), linear-gradient(90deg, transparent, black 48px);
+    mask-composite: intersect;
   }
-  .profile-scene::before {
-    background: linear-gradient(180deg, var(--surface-1) calc(100% - var(--scene-height)), transparent calc(100% - var(--scene-height) * .72));
-  }
+
   .asset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .asset-grid > div:nth-child(odd) { border: 0; padding: 0; }
   .inventory { flex-direction: column; align-items: stretch; }

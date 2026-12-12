@@ -15,12 +15,11 @@
   --surface-shadow-soft: 0 2px 4px rgb(18 32 55 / 3%), 0 4px 16px rgb(18 32 55 / 2%);
   --surface-shadow: 0 8px 24px rgb(18 32 55 / 7%), 0 2px 4px rgb(18 32 55 / 3%);
   --text-secondary: #475569;
-  --muted-text: #626e80;
+  --muted-text: #526176;
   --accent-ink: var(--theme-secondary);
   --accent-soft: color-mix(in srgb, var(--theme-primary) 8%, var(--surface-1));
   --panel-glow: color-mix(in srgb, var(--theme-primary) 15%, transparent);
   --button-shadow: 0 2px 4px var(--panel-glow);
-  --input-bg: var(--surface-1);
   --success-ink: #08795a;
   --error-ink: #be3343;
   --content-width: 1200px;
@@ -31,7 +30,6 @@
   --section: 1.25rem;
   --label: 1rem;
   --body: 0.9375rem;
-  --glass: color-mix(in srgb, var(--surface-1) 88%, transparent);
   --glass-shine: rgb(255 255 255 / 60%);
   --dock-height: 44px;
   --duration: 220ms;
@@ -46,7 +44,7 @@
   --surface-border: #2b3547;
   --surface-border-strong: #41516a;
   --text-secondary: #c5cddd;
-  --muted-text: #a0acc0;
+  --muted-text: #b1bfd3;
   --success-ink: #67dfb9;
   --error-ink: #ffa0aa;
   --accent-ink: color-mix(in srgb, var(--theme-primary) 68%, white);
@@ -54,6 +52,71 @@
   --surface-shadow-soft: 0 2px 8px rgb(0 0 0 / 12%);
   --surface-shadow: 0 8px 24px rgb(0 0 0 / 24%);
 }
+
+/* Solid by default. Keep native menus, QR codes and game artwork opaque. */
+:root {
+  --glass: var(--surface-1);
+  --glass-bg: var(--surface-1);
+  --glass-edge: var(--surface-border);
+  --glass-filter: none;
+  --glass-depth: var(--surface-shadow-soft);
+  --glass-raised: var(--surface-shadow);
+  --glass-inset: var(--surface-2);
+  --input-bg: var(--surface-1);
+  --sky: none;
+}
+@supports (backdrop-filter: blur(1px)) and (color: color-mix(in srgb, white, transparent)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    :root {
+      --sky-blue: color-mix(in srgb, var(--theme-primary) 29%, transparent);
+      --sky-aqua: rgb(92 215 227 / 32%);
+      --sky-violet: rgb(160 143 246 / 28%);
+      --sky-light: rgb(255 255 255 / 58%);
+      --sky: radial-gradient(ellipse 95% 86% at -6% -20%,
+          transparent 74%, var(--sky-light) 86%, var(--sky-light) 86.2%,
+          var(--sky-blue) 86.4%, transparent 100%),
+        radial-gradient(ellipse 104% 90% at 113% 110%,
+          transparent 66%, var(--sky-aqua) 78%, var(--sky-light) 78.25%, transparent 91%),
+        radial-gradient(ellipse 54% 68% at 91% 8%, var(--sky-violet), transparent),
+        radial-gradient(ellipse 70% 71% at 5% 6%, var(--sky-blue), transparent),
+        radial-gradient(ellipse 54% 56% at 8% 92%, var(--sky-aqua), transparent),
+        radial-gradient(ellipse 74% 74% at 84% 99%, var(--sky-blue), transparent);
+      --glass: color-mix(in srgb, var(--surface-1) 84%, transparent);
+      --glass-bg: linear-gradient(125deg, rgb(255 255 255 / 76%), rgb(255 255 255 / 48%) 72%, rgb(255 255 255 / 60%));
+      --glass-edge: rgb(255 255 255 / 82%);
+      --glass-filter: blur(var(--blur-radius, 20px)) saturate(125%);
+      --glass-rim: inset 0 1px 0 var(--glass-shine), inset 0 -1px 0 rgb(255 255 255 / 8%);
+      --glass-depth: var(--glass-rim), 0 8px 28px rgb(43 74 125 / 8%), 0 2px 4px rgb(43 74 125 / 4%);
+      --glass-raised: var(--glass-rim), 0 12px 36px rgb(37 63 107 / 16%);
+      --glass-inset: rgb(232 240 251 / 58%);
+      --input-bg: rgb(255 255 255 / 68%);
+    }
+    :root.dark {
+      --sky-blue: color-mix(in srgb, var(--theme-primary) 27%, transparent);
+      --sky-aqua: rgb(30 172 186 / 22%);
+      --sky-violet: rgb(126 104 240 / 28%);
+      --sky-light: rgb(166 206 255 / 13%);
+      --glass-bg: linear-gradient(125deg, rgb(33 46 68 / 76%), rgb(18 26 44 / 58%) 72%, rgb(32 44 66 / 68%));
+      --glass-edge: rgb(198 221 255 / 18%);
+      --glass-inset: rgb(11 19 35 / 38%);
+      --glass-depth: var(--glass-rim), 0 8px 28px rgb(4 10 24 / 20%);
+      --glass-raised: var(--glass-rim), 0 16px 40px rgb(3 8 20 / 36%);
+      --input-bg: rgb(11 19 35 / 48%);
+    }
+  }
+}
+@media (forced-colors: active), (prefers-contrast: more) {
+  :root, :root.dark {
+    --sky: none;
+    --glass: var(--surface-1);
+    --glass-bg: var(--surface-1);
+    --glass-filter: none;
+    --glass-edge: var(--surface-border-strong);
+    --input-bg: var(--surface-1);
+    --glass-inset: var(--surface-2);
+  }
+}
+.app-root { background-image: var(--sky); }
 
 html, body, #app, .app-root, .workspace {
   height: 100%;
@@ -80,7 +143,7 @@ body {
 
 .workspace-header, .workspace-scroll { padding-inline: var(--gutter); }
 .workspace { padding-bottom: var(--dock-height); }
-.workspace-header { border-bottom: 1px solid var(--surface-border); }
+.workspace-header { border-bottom: 1px solid var(--glass-edge); box-shadow: var(--glass-depth); }
 /* Blur on a separate layer keeps the drawer and status bar viewport-relative. */
 .workspace-header::before {
   content: "";
@@ -88,10 +151,27 @@ body {
   inset: 0;
   z-index: -1;
   background: var(--glass);
-  backdrop-filter: blur(20px);
+  backdrop-filter: var(--glass-filter);
   pointer-events: none;
 }
 .workspace-header > .page-width { min-height: 72px; }
+.workspace-header .workspace-sidebar .utility-dock {
+  border-color: var(--glass-edge);
+  box-shadow: var(--glass-depth);
+  backdrop-filter: var(--glass-filter);
+}
+@media (max-width: 1023px) {
+  .workspace-header .workspace-sidebar {
+    background: var(--glass) !important;
+    backdrop-filter: var(--glass-filter);
+    box-shadow: var(--glass-raised);
+  }
+}
+.workspace-header .utility-dock .token-popover {
+  background: var(--glass);
+  box-shadow: var(--glass-raised);
+  backdrop-filter: var(--glass-filter);
+}
 .workspace-header > .page-width > :last-child { min-width: 0; max-width: clamp(152px, 14vw, 192px); }
 .workspace-header > .page-width > :last-child > button { max-width: 100%; gap: 8px; padding-inline: 4px; }
 .workspace-scroll {
@@ -142,32 +222,47 @@ body {
   max-inline-size: min(100%, calc(100vw - 32px));
 }
 
-.ui-card, .ui-card-elevated, .module-card, .panel-frame {
+.ui-card, .ui-card-elevated, .module-card, .panel-frame, .login-card,
+.index-layout .section-index, .segmented.personal-tabs, .catalog-summary > *, .pasture-counts > div {
   min-width: 0;
-  border: 1px solid var(--surface-border);
+  border: 1px solid var(--glass-edge);
   border-radius: var(--radius);
-  background: var(--surface-1);
-  box-shadow: var(--surface-shadow-soft);
+  background: var(--glass-bg);
+  box-shadow: var(--glass-depth);
   transition: box-shadow var(--duration), border-color var(--duration), translate var(--duration);
+}
+/* A backdrop filter creates a containing block. Leave fixed dialogs and open menus
+   viewport-relative and avoid a separate blur pass per row in long lists. */
+:where(.page-content, .renewal-page) :is(.ui-card, .ui-card-elevated, .module-card, .panel-frame, .section-index, .personal-tabs),
+.login-card, .catalog-summary > *, .pasture-counts > div {
+  backdrop-filter: var(--glass-filter);
+}
+.page-content :is(.ui-card, .ui-card-elevated, .module-card, .panel-frame):has(.fixed, .glass-panel, .confirm-modal-overlay, .purchase-modal-overlay),
+.index-layout.panel-frame,
+.page-content :is(.ui-card, .module-card, .panel-frame:not(.index-layout)) :is(.ui-card, .module-card, .panel-frame),
+.friends-page .space-y-4 > .module-card:has(~ .module-card) {
+  backdrop-filter: none;
 }
 .page-content :is(.ui-card, .ui-card-elevated), .module-card { padding: var(--space); }
 .panel-frame > .panel-body { padding: var(--space); }
 .ui-subtle-panel {
   border: 1px solid var(--surface-border);
-  background: var(--surface-2);
+  background: var(--glass-inset);
   border-radius: 12px;
 }
-.glass-panel {
-  border: 1px solid var(--surface-border);
-  background: var(--surface-1);
-  box-shadow: var(--surface-shadow);
-  border-radius: 12px;
+.page-content :is(div, section, article).bg-white:where(.shadow, .shadow-sm, .shadow-md),
+.page-content :is(.module-card, .panel-frame) article.bg-white {
+  background-color: var(--glass);
 }
-@supports (backdrop-filter: blur(16px)) {
-  .glass-panel {
-    background: color-mix(in srgb, var(--surface-1) 94%, transparent);
-    backdrop-filter: blur(16px);
-  }
+.glass-panel, .glass-dialog, .fixed > :is(.shadow-xl, .shadow-2xl), .fixed.shadow-xl {
+  border: 1px solid var(--glass-edge);
+  background: var(--glass);
+  box-shadow: var(--glass-raised);
+  backdrop-filter: var(--glass-filter);
+  border-radius: var(--radius);
+}
+@media (max-width: 767px) {
+  :root { --blur-radius: 12px; }
 }
 
 .segmented {
@@ -177,7 +272,9 @@ body {
   overflow-x: auto;
   padding: 4px;
   gap: 4px;
-  background: var(--surface-3);
+  background: var(--glass-inset);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-depth);
   border-radius: 12px;
   scrollbar-width: thin;
 }
@@ -190,7 +287,7 @@ body {
   color: var(--text-secondary);
 }
 .segmented > button[aria-pressed="true"] {
-  background: var(--surface-1);
+  background: var(--glass);
   box-shadow: var(--surface-shadow-soft);
   color: var(--accent-ink);
   font-weight: 600;
@@ -220,7 +317,7 @@ button:enabled:active, .base-button:active { filter: brightness(.91); }
   min-width: 0;
   transition: border-color var(--duration), box-shadow var(--duration), background-color var(--duration);
 }
-body :is(.base-input, .base-textarea, .base-select-trigger) {
+body :is(.base-input, .base-textarea, .base-select-trigger, input.bg-white, select.bg-white, textarea.bg-white) {
   border-radius: 8px;
   border-color: var(--surface-border-strong);
   color: var(--theme-text);
@@ -233,6 +330,9 @@ body .base-select-trigger.is-open {
   outline: 1px solid var(--theme-primary);
 }
 input::placeholder, textarea::placeholder { color: var(--muted-text); }
+select option { background: var(--surface-1); color: var(--theme-text); }
+.page-content table :is(thead, tbody).bg-white { background: transparent; }
+.page-content table thead.bg-gray-50 { background: var(--glass-inset); }
 table { font-size: .875rem; line-height: 1.6; }
 thead th { color: var(--muted-text); font-weight: 600; }
 tbody tr { transition: background-color var(--duration); }
@@ -249,14 +349,14 @@ tbody tr:focus-within { background-color: var(--accent-soft); }
   margin: 0 auto 12px;
   font-size: 1.5rem;
 }
-.loading-state { background: var(--surface-2); border-radius: 12px; }
+.loading-state { background: var(--glass-inset); border-radius: 12px; }
 @media (hover: hover) {
   button:enabled:hover, .base-button:hover { filter: brightness(.96); }
   .segmented button:hover, .nav-item:hover { color: var(--accent-ink); }
   .page-content tbody tr:hover { background-color: var(--accent-soft); }
   .page-content :is(.ui-card, .ui-card-elevated, .module-card):hover {
-    border-color: var(--surface-border-strong);
-    box-shadow: var(--surface-shadow);
+    border-color: var(--glass-shine);
+    box-shadow: var(--glass-raised);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -264,7 +364,7 @@ tbody tr:focus-within { background-color: var(--accent-soft); }
   .page-fade-enter-from, .page-fade-leave-to { opacity: 0; }
   @media (hover: hover) {
     /* Fixed dialogs and positioned menus must retain their original containing block. */
-    .page-content :is(.ui-card, .ui-card-elevated, .module-card):not(:has(.fixed, .glass-panel)):hover {
+    .page-content :is(.ui-card, .ui-card-elevated, .module-card):not(:has(.fixed, .glass-panel, .confirm-modal-overlay, .purchase-modal-overlay)):hover {
       translate: 0 -2px;
     }
   }
@@ -335,12 +435,12 @@ tbody tr:focus-within { background-color: var(--accent-soft); }
 }
 .renewal-page h1 { font-size: var(--title); }
 
-.shop-tabs { background: var(--surface-2); }
+.shop-tabs { background: var(--glass-inset); border: 1px solid var(--glass-edge); }
 .panel-frame > .p-4 { padding: var(--space); }
 
 /* Dense toolbars and status panels keep their own internal grid. */
 .action-row > button {
-  background: var(--surface-2);
+  background: var(--glass-inset);
   border: 1px solid var(--surface-border-strong);
   border-radius: 8px;
   color: var(--text-secondary);
@@ -381,11 +481,7 @@ tbody tr:focus-within { background-color: var(--accent-soft); }
 .index-layout > * { min-width: 0; }
 .index-heading { grid-column: 1 / -1; }
 .index-layout .section-index {
-  border: 1px solid var(--surface-border);
   padding: 8px;
-  border-radius: var(--radius);
-  background: var(--surface-1);
-  box-shadow: var(--surface-shadow-soft);
   gap: 4px;
   margin: 0;
 }
@@ -440,10 +536,6 @@ tbody tr:focus-within { background-color: var(--accent-soft); }
   gap: 16px;
 }
 .catalog-summary > *, .pasture-counts > div {
-  background: var(--surface-1);
-  border: 1px solid var(--surface-border);
-  box-shadow: var(--surface-shadow-soft);
-  border-radius: var(--radius);
   height: auto;
   padding: 16px;
   gap: 8px;

@@ -87,10 +87,6 @@ const currentPanel = computed(() =>
   width: 100%;
   padding: 8px;
   gap: 8px;
-  border: 1px solid var(--surface-border);
-  background: var(--surface-1);
-  box-shadow: var(--surface-shadow-soft);
-  border-radius: var(--radius);
 }
 .personal-tabs button { flex: 1; min-height: 48px; }
 .personal-tabs button > div { justify-content: center; }

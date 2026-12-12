@@ -51,7 +51,7 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
         class="claim-modal-overlay"
         @click.self="emit('closeClaim')"
       >
-        <div class="claim-modal">
+        <div class="claim-modal glass-dialog">
           <div class="claim-modal-header">
             <svg class="claim-modal-icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <g v-if="claimModalContent.success">
@@ -94,7 +94,7 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
         class="claim-modal-overlay"
         @click.self="emit('closeRenewal')"
       >
-        <div class="claim-modal reset-modal">
+        <div class="claim-modal reset-modal glass-dialog">
           <div class="claim-modal-header">
             <span class="claim-modal-icon">
               <span class="i-carbon-ticket" />
@@ -136,7 +136,7 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
         class="claim-modal-overlay"
         @click.self="emit('closeResetVerify')"
       >
-        <div class="claim-modal reset-modal">
+        <div class="claim-modal reset-modal glass-dialog">
           <div class="claim-modal-header">
             <span class="claim-modal-icon">
               <span class="i-carbon-password" />
@@ -175,7 +175,7 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
         class="claim-modal-overlay"
         @click.self="emit('closeResetPassword')"
       >
-        <div class="claim-modal reset-modal">
+        <div class="claim-modal reset-modal glass-dialog">
           <div class="claim-modal-header">
             <span class="claim-modal-icon">
               <span class="i-carbon-security" />
@@ -236,14 +236,7 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
 .claim-modal {
   width: 100%;
   max-width: 360px;
-  background: var(--surface-1);
-  border: 1px solid rgba(102, 187, 106, 0.22);
-  border-radius: 18px;
-  box-shadow:
-    0 18px 56px rgba(46, 125, 50, 0.14),
-    0 8px 28px rgba(15, 23, 42, 0.12);
   overflow: hidden;
-  backdrop-filter: blur(18px);
   animation: modalSlideIn 0.25s ease;
 }
 

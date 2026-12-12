@@ -682,7 +682,6 @@ async function fetchGameVersion() {
   height: 100%;
   overflow-y: auto;
   padding: 32px var(--gutter);
-  background: radial-gradient(ellipse at 50% 100%, var(--accent-soft), transparent 70%), var(--app-bg);
 }
 .login-card {
   width: min(100%, 1000px);
@@ -690,10 +689,7 @@ async function fetchGameVersion() {
   margin: auto;
   display: grid;
   grid-template-columns: minmax(0, 1.12fr) minmax(352px, 1fr);
-  border-radius: var(--radius);
-  border: 1px solid var(--surface-border);
-  box-shadow: var(--surface-shadow);
-  background: var(--surface-1);
+  box-shadow: var(--glass-raised);
   font-size: .875rem;
   overflow: hidden;
 }
@@ -702,9 +698,9 @@ async function fetchGameVersion() {
   isolation: isolate;
   overflow: hidden;
   padding: 48px 40px 320px;
-  background: linear-gradient(var(--surface-1), #9bc9fc);
+  background: linear-gradient(transparent, #9bc9fc);
 }
-.dark .welcome { background: linear-gradient(var(--surface-1), #111e44); }
+.dark .welcome { background: linear-gradient(transparent, #111e44); }
 .welcome .farm-landscape {
   position: absolute;
   right: 0;

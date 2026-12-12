@@ -1203,11 +1203,12 @@ function getIsometricBubbleClass(targetLand: any) {
   padding: 12px;
   border: 1px solid var(--surface-border-strong);
   border-radius: var(--radius);
-  background: var(--surface-1);
+  background: var(--glass);
+  backdrop-filter: var(--glass-filter);
   color: var(--text-secondary);
   text-shadow: none;
   text-align: left;
-  box-shadow: 0 14px 32px rgb(15 23 42 / 0.24);
+  box-shadow: var(--glass-raised);
   transform: translateX(-50%);
 }
 

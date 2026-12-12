@@ -40,7 +40,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         aria-labelledby="update-log-title"
         @click.self="emit('close')"
       >
-        <section class="update-log-panel">
+        <section class="update-log-panel glass-dialog">
           <header class="update-log-header">
             <div>
               <h2 id="update-log-title">
@@ -93,10 +93,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   width: min(720px, 100%);
   max-height: min(82vh, 760px);
   overflow: hidden;
-  background: var(--surface-1);
-  border: 1px solid var(--surface-border);
-  border-radius: 8px;
-  box-shadow: 0 24px 72px rgba(15, 23, 42, 0.22);
 }
 
 .update-log-header {

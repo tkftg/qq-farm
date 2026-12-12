@@ -96,7 +96,7 @@ function confirm() {
       class="purchase-modal-overlay"
       @click="closeModal"
     >
-      <div class="purchase-modal" @click.stop>
+      <div class="purchase-modal glass-dialog" @click.stop>
         <div class="purchase-modal-icon">
           <div class="i-carbon-shopping-cart" />
         </div>
@@ -207,13 +207,7 @@ function confirm() {
 
 .purchase-modal {
   width: min(100%, 460px);
-  border: 1px solid rgba(102, 187, 106, 0.22);
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.97);
-  box-shadow:
-    0 18px 56px rgba(46, 125, 50, 0.14),
-    0 8px 28px rgba(15, 23, 42, 0.14);
-  padding: 28px;
+  padding: var(--space);
   text-align: center;
 }
 
@@ -243,8 +237,8 @@ function confirm() {
   min-height: 40px;
   border: 1px solid rgba(148, 163, 184, 0.42);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.92);
-  color: #334155;
+  background: var(--input-bg);
+  color: var(--theme-text);
   font-size: 0.92rem;
   font-weight: 700;
   outline: none;
@@ -304,12 +298,11 @@ function confirm() {
   }
 
   .purchase-modal {
-    padding: 24px 22px 22px;
+    padding: 24px 16px;
   }
 
   .qty-control-row {
-    grid-template-columns: 38px minmax(0, 1fr) 38px 64px;
-    gap: 6px;
+    grid-template-columns: 36px minmax(0, 1fr) 36px 64px;
   }
 }
 </style>
