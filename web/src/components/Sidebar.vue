@@ -423,14 +423,15 @@ async function copyToken() {
 
 <template>
   <aside
+    id="workspace-navigation"
     class="workspace-sidebar fixed inset-y-0 left-0 z-50 h-full w-64 flex flex-col border-r border-gray-200/60 p-3 transition-transform duration-300 lg:static lg:translate-x-0 dark:border-gray-700/60"
     :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
     :style="{ background: 'var(--surface-1)', color: 'var(--theme-text)' }"
   >
     <!-- Brand -->
-    <div class="relative h-16 flex flex-none items-center justify-between px-2">
+    <div class="app-identity relative h-16 flex flex-none items-center justify-between px-2">
       <div class="min-w-0 flex items-center gap-3">
-        <div class="brand-mark h-10 w-10 flex flex-none items-center justify-center overflow-hidden rounded-xl">
+        <div :title="loginPageConfig.title || 'QQ农场智能助手'" class="brand-mark h-10 w-10 flex flex-none items-center justify-center overflow-hidden rounded-xl">
           <img
             v-if="loginPageConfig.logoUrl && !brandLogoFailed"
             :src="loginPageConfig.logoUrl"
@@ -440,7 +441,7 @@ async function copyToken() {
           >
           <div v-else class="i-carbon-sprout text-2xl text-white" />
         </div>
-        <div class="min-w-0">
+        <div class="brand-name min-w-0">
           <div class="truncate text-[15px] font-bold tracking-tight" style="color: var(--theme-text);">
             {{ loginPageConfig.title || 'QQ农场智能助手' }}
           </div>
@@ -460,13 +461,42 @@ async function copyToken() {
     </div>
 
     <!-- 分隔线 -->
-    <div class="mx-1 mb-3 h-px flex-none" style="background: var(--surface-border);" />
+    <div class="mx-1 mb-3 h-px flex-none lg:hidden" style="background: var(--surface-border);" />
+
+    <!-- Navigation -->
+    <nav aria-label="主导航" class="app-nav custom-scrollbar flex-1 overflow-y-auto px-1 py-1 space-y-1">
+      <router-link
+        v-for="item in navItems"
+        :key="item.path"
+        :to="item.path"
+        :active-class="item.path === '/' ? '' : 'router-link-active'"
+        :exact-active-class="item.path === '/' ? 'router-link-active' : 'router-link-exact-active'"
+        class="nav-item group relative flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors duration-200"
+      >
+        <span class="nav-icon h-7 w-7 flex flex-none items-center justify-center rounded-lg text-[20px] transition-colors duration-200">
+          <div :class="[item.icon]" />
+        </span>
+        <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ item.label }}</span>
+        <span
+          v-if="item.path === '/shop' && hasActiveMysteryOffer"
+          class="h-2 w-2 shrink-0 rounded-full bg-red-500 shadow-[0_0_0_3px_rgba(239,68,68,0.15)]"
+          title="神秘商人已出现"
+        />
+        <span
+          v-if="item.path === '/activity' && hasUnadaptedActivities"
+          class="h-2 w-2 shrink-0 rounded-full bg-red-500 shadow-[0_0_0_3px_rgba(239,68,68,0.15)]"
+          :title="`发现 ${unadaptedActivityIds.length} 个未适配活动`"
+        />
+      </router-link>
+    </nav>
 
     <!-- User Info -->
-    <div class="px-1 py-4">
+    <div class="operator-menu px-1 py-4">
       <div class="group relative">
         <button
-          class="ui-card w-full flex items-center justify-between rounded-lg px-3.5 py-3 outline-none transition-all duration-200 hover:border-gray-300 hover:-translate-y-0.5 dark:hover:border-gray-600"
+          aria-label="用户菜单"
+          :aria-expanded="showUserDropdown"
+          class="operator-trigger ui-card w-full flex items-center justify-between rounded-lg px-3.5 py-3 outline-none transition-all duration-200 hover:border-gray-300 hover:-translate-y-0.5 dark:hover:border-gray-600"
           style="--focus-ring: var(--theme-primary)"
           @click="showUserDropdown = !showUserDropdown"
         >
@@ -504,7 +534,7 @@ async function copyToken() {
         <!-- User Dropdown Menu -->
         <div
           v-if="showUserDropdown"
-          class="glass-panel absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-lg py-1"
+          class="operator-popover glass-panel absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-lg py-1"
         >
           <div class="border-b border-gray-100 px-4 py-2 dark:border-gray-700">
             <div class="text-sm text-gray-900 font-medium dark:text-white">
@@ -557,157 +587,135 @@ async function copyToken() {
       </div>
     </div>
 
-    <!-- Navigation -->
-    <nav aria-label="主导航" class="custom-scrollbar flex-1 overflow-y-auto px-1 py-1 space-y-1">
-      <router-link
-        v-for="item in navItems"
-        :key="item.path"
-        :to="item.path"
-        :active-class="item.path === '/' ? '' : 'router-link-active'"
-        :exact-active-class="item.path === '/' ? 'router-link-active' : 'router-link-exact-active'"
-        class="nav-item group relative flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors duration-200"
-      >
-        <span class="nav-icon h-7 w-7 flex flex-none items-center justify-center rounded-lg text-[20px] transition-colors duration-200">
-          <div :class="[item.icon]" />
-        </span>
-        <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ item.label }}</span>
-        <span
-          v-if="item.path === '/shop' && hasActiveMysteryOffer"
-          class="h-2 w-2 shrink-0 rounded-full bg-red-500 shadow-[0_0_0_3px_rgba(239,68,68,0.15)]"
-          title="神秘商人已出现"
-        />
-        <span
-          v-if="item.path === '/activity' && hasUnadaptedActivities"
-          class="h-2 w-2 shrink-0 rounded-full bg-red-500 shadow-[0_0_0_3px_rgba(239,68,68,0.15)]"
-          :title="`发现 ${unadaptedActivityIds.length} 个未适配活动`"
-        />
-      </router-link>
-    </nav>
-
-    <!-- Token Display (All Users) -->
-    <div v-if="userStore.token" class="ui-subtle-panel mb-3 rounded-lg px-2 py-2">
-      <button
-        class="w-full flex items-center justify-between rounded-lg px-3 py-2 transition-colors hover:bg-gray-100/50 dark:hover:bg-gray-700/50"
-        @click="showTokenDropdown = !showTokenDropdown"
-      >
-        <div class="flex items-center gap-2">
-          <div class="i-carbon-password text-base" :style="{ color: 'var(--theme-primary)' }" />
-          <span class="text-xs text-gray-500 font-medium dark:text-gray-400">我的 Token</span>
-        </div>
-        <div
-          class="i-carbon-chevron-down text-gray-400 transition-transform duration-200"
-          :class="{ 'rotate-180': showTokenDropdown }"
-        />
-      </button>
-      <div
-        v-show="showTokenDropdown"
-        class="px-1 pt-2 transition-all"
-      >
-        <div class="mb-1 flex items-center justify-between">
-          <button
-            class="flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors hover:bg-gray-100 dark:hover:bg-gray-700"
-            :class="tokenVisible ? 'text-blue-500' : 'text-gray-500 dark:text-gray-400'"
-            @click="tokenVisible = !tokenVisible"
-          >
-            <div :class="tokenVisible ? 'i-carbon-view-off' : 'i-carbon-view'" />
-            <span>{{ tokenVisible ? '隐藏' : '显示' }}</span>
-          </button>
-          <button
-            class="flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors hover:bg-gray-100 dark:hover:bg-gray-700"
-            :class="tokenCopied ? 'text-green-500' : 'text-gray-500 dark:text-gray-400'"
-            @click="copyToken"
-          >
-            <div v-if="tokenCopied" class="i-carbon-checkmark" />
-            <div v-else class="i-carbon-copy" />
-            <span>{{ tokenCopied ? '已复制' : '复制' }}</span>
-          </button>
-        </div>
-        <div class="break-all rounded bg-gray-100/50 px-2 py-1.5 text-[10px] text-gray-600 font-mono dark:bg-gray-700/50 dark:text-gray-400">
-          {{ tokenVisible ? userStore.token : '••••••••••••••••' }}
-        </div>
-      </div>
-    </div>
-
-    <!-- Footer Status -->
-    <div class="relative mt-4 flex-none rounded-xl px-3 py-2.5" style="background: color-mix(in srgb, var(--surface-2) 80%, transparent);">
-      <div class="flex items-center justify-between text-xs">
-        <div class="flex items-center gap-1.5 font-medium" style="color: var(--theme-text);">
-          <span
-            class="h-2 w-2 rounded-full"
-            :class="[connectionStatus.color, { 'animate-pulse': connectionStatus.pulse }]"
-          />
-          <span>{{ connectionStatus.text }}</span>
-        </div>
-        <span class="font-mono opacity-60" style="color: var(--theme-text);">{{ uptime }}</span>
-      </div>
-
-      <div class="mt-2 flex items-center justify-between border-t pt-2 text-xs opacity-80" style="border-color: color-mix(in srgb, var(--theme-text) 10%, transparent); color: var(--theme-text);">
-        <span class="font-mono">{{ formattedTime }}</span>
-        <!-- 主题调色盘按钮 -->
+    <div class="utility-dock">
+      <!-- Token Display (All Users) -->
+      <div v-if="userStore.token" class="token-control ui-subtle-panel mb-3 rounded-lg px-2 py-2">
         <button
-          class="h-7 w-7 flex items-center justify-center rounded-lg transition-colors hover:bg-gray-200/60 dark:hover:bg-gray-700/60"
-          title="主题设置"
-          @click="showThemeDropdown = !showThemeDropdown"
+          class="w-full flex items-center justify-between rounded-lg px-3 py-2 transition-colors hover:bg-gray-100/50 dark:hover:bg-gray-700/50"
+          @click="showTokenDropdown = !showTokenDropdown"
         >
-          <div class="i-carbon-color-palette text-base" :style="{ color: 'var(--theme-primary)' }" />
-        </button>
-      </div>
-
-      <div class="mt-1 flex items-center justify-between text-[11px] font-mono opacity-45" style="color: var(--theme-text);">
-        <div class="flex items-center gap-2">
-          <span>Web v{{ version }}</span>
-          <a
-            href="https://github.com/XyhTender/qq-farm-automation-bot"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="开源地址"
-            class="inline-flex items-center transition-colors hover:opacity-70"
-          >
-            <div class="i-carbon-logo-github text-base" />
-          </a>
-        </div>
-        <span v-if="serverVersion">Core v{{ serverVersion }}</span>
-      </div>
-
-      <!-- 主题选择弹出面板 -->
-      <div
-        v-show="showThemeDropdown"
-        class="glass-panel absolute bottom-full left-0 right-0 z-50 grid grid-cols-4 mb-2 gap-2 rounded-lg p-2"
-      >
-        <button
-          class="col-span-4 flex items-center justify-center gap-2 rounded-lg p-2 text-sm"
-          :class="{ 'text-primary': appStore.followSystem }"
-          :aria-pressed="appStore.followSystem"
-          @click="appStore.applyTheme('system'); showThemeDropdown = false"
-        >
-          <span class="i-carbon-screen" />
-          跟随系统
-          <span v-if="appStore.followSystem" class="i-carbon-checkmark" />
-        </button>
-        <button
-          v-for="(t, theme) in appStore.themes"
-          :key="theme"
-          class="group relative flex flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 transition-colors"
-          :class="{
-            'ring-2 ring-offset-1': !appStore.followSystem && appStore.currentTheme === theme,
-          }"
-          :style="{
-            'background': t.gradient,
-            '--tw-ring-color': t.primary,
-            '--tw-ring-offset-color': 'var(--theme-bg)',
-          }"
-          :title="t.name"
-          @click="appStore.applyTheme(theme as any); showThemeDropdown = false"
-        >
-          <div :class="t.icon" class="text-base text-white" />
-          <span class="text-[10px] text-white font-medium leading-tight">{{ t.name }}</span>
-          <div
-            v-if="!appStore.followSystem && appStore.currentTheme === theme"
-            class="absolute right-1 top-1 h-3 w-3 flex items-center justify-center rounded-full bg-white shadow"
-          >
-            <div class="i-carbon-checkmark text-xs" :style="{ color: t.primary }" />
+          <div class="flex items-center gap-2">
+            <div class="i-carbon-password text-base" :style="{ color: 'var(--theme-primary)' }" />
+            <span class="text-xs text-gray-500 font-medium dark:text-gray-400">我的 Token</span>
           </div>
+          <div
+            class="i-carbon-chevron-down text-gray-400 transition-transform duration-200"
+            :class="{ 'rotate-180': showTokenDropdown }"
+          />
         </button>
+        <div
+          v-show="showTokenDropdown"
+          class="token-popover px-1 pt-2 transition-all"
+        >
+          <div class="mb-1 flex items-center justify-between">
+            <button
+              class="flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors hover:bg-gray-100 dark:hover:bg-gray-700"
+              :class="tokenVisible ? 'text-blue-500' : 'text-gray-500 dark:text-gray-400'"
+              @click="tokenVisible = !tokenVisible"
+            >
+              <div :class="tokenVisible ? 'i-carbon-view-off' : 'i-carbon-view'" />
+              <span>{{ tokenVisible ? '隐藏' : '显示' }}</span>
+            </button>
+            <button
+              class="flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors hover:bg-gray-100 dark:hover:bg-gray-700"
+              :class="tokenCopied ? 'text-green-500' : 'text-gray-500 dark:text-gray-400'"
+              @click="copyToken"
+            >
+              <div v-if="tokenCopied" class="i-carbon-checkmark" />
+              <div v-else class="i-carbon-copy" />
+              <span>{{ tokenCopied ? '已复制' : '复制' }}</span>
+            </button>
+          </div>
+          <div class="break-all rounded bg-gray-100/50 px-2 py-1.5 text-[10px] text-gray-600 font-mono dark:bg-gray-700/50 dark:text-gray-400">
+            {{ tokenVisible ? userStore.token : '••••••••••••••••' }}
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer Status -->
+      <div class="service-bar relative mt-4 flex-none rounded-xl px-3 py-2.5">
+        <div class="flex items-center justify-between text-xs">
+          <div class="flex items-center gap-1.5 font-medium" style="color: var(--theme-text);">
+            <span
+              class="h-2 w-2 rounded-full"
+              :class="[connectionStatus.color, { 'animate-pulse': connectionStatus.pulse }]"
+            />
+            <span>{{ connectionStatus.text }}</span>
+          </div>
+          <span class="font-mono opacity-60" style="color: var(--theme-text);">{{ uptime }}</span>
+        </div>
+
+        <div class="mt-2 flex items-center justify-between border-t pt-2 text-xs opacity-80" style="border-color: color-mix(in srgb, var(--theme-text) 10%, transparent); color: var(--theme-text);">
+          <span class="font-mono">{{ formattedTime }}</span>
+          <!-- 主题调色盘按钮 -->
+          <button
+            class="h-7 w-7 flex items-center justify-center rounded-lg transition-colors hover:bg-gray-200/60 dark:hover:bg-gray-700/60"
+            title="主题设置"
+            aria-label="主题设置"
+            :aria-expanded="showThemeDropdown"
+            @click="showThemeDropdown = !showThemeDropdown"
+          >
+            <div class="i-carbon-color-palette text-base" :style="{ color: 'var(--theme-primary)' }" />
+            <span class="hidden lg:inline">外观</span>
+          </button>
+        </div>
+
+        <div class="mt-1 flex items-center justify-between text-[11px] font-mono opacity-45" style="color: var(--theme-text);">
+          <div class="flex items-center gap-2">
+            <span>Web v{{ version }}</span>
+            <a
+              href="https://github.com/XyhTender/qq-farm-automation-bot"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="开源地址"
+              class="inline-flex items-center transition-colors hover:opacity-70"
+            >
+              <div class="i-carbon-logo-github text-base" />
+            </a>
+          </div>
+          <span v-if="serverVersion">Core v{{ serverVersion }}</span>
+        </div>
+
+        <!-- 主题选择弹出面板 -->
+        <div
+          v-show="showThemeDropdown"
+          class="palette-popover glass-panel absolute bottom-full left-0 right-0 z-50 grid grid-cols-4 mb-2 gap-2 rounded-lg p-2"
+        >
+          <button
+            class="col-span-4 flex items-center justify-center gap-2 rounded-lg p-2 text-sm"
+            :class="{ 'text-primary': appStore.followSystem }"
+            :aria-pressed="appStore.followSystem"
+            @click="appStore.applyTheme('system'); showThemeDropdown = false"
+          >
+            <span class="i-carbon-screen" />
+            跟随系统
+            <span v-if="appStore.followSystem" class="i-carbon-checkmark" />
+          </button>
+          <button
+            v-for="(t, theme) in appStore.themes"
+            :key="theme"
+            class="group relative flex flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 transition-colors"
+            :class="{
+              'ring-2 ring-offset-1': !appStore.followSystem && appStore.currentTheme === theme,
+            }"
+            :style="{
+              'background': t.gradient,
+              '--tw-ring-color': t.primary,
+              '--tw-ring-offset-color': 'var(--theme-bg)',
+            }"
+            :title="t.name"
+            @click="appStore.applyTheme(theme as any); showThemeDropdown = false"
+          >
+            <div :class="t.icon" class="text-base text-white" />
+            <span class="text-[10px] text-white font-medium leading-tight">{{ t.name }}</span>
+            <div
+              v-if="!appStore.followSystem && appStore.currentTheme === theme"
+              class="absolute right-1 top-1 h-3 w-3 flex items-center justify-center rounded-full bg-white shadow"
+            >
+              <div class="i-carbon-checkmark text-xs" :style="{ color: t.primary }" />
+            </div>
+          </button>
+        </div>
       </div>
     </div>
   </aside>
@@ -1007,12 +1015,136 @@ async function copyToken() {
   font-weight: 600;
 }
 
-.nav-item[aria-current]::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  background: currentColor;
-  border-radius: 50%;
+
+
+
+.utility-dock { display: contents; }
+.service-bar { background: var(--surface-2); }
+
+@media (min-width: 1024px) {
+  .workspace-sidebar {
+    position: static;
+    transform: none;
+    transition: none;
+    flex: 1;
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+    width: auto;
+    max-width: none;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: transparent !important;
+    gap: 16px;
+  }
+  .app-identity { padding: 0; max-width: 200px; }
+  .app-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 0;
+    overflow: visible;
+  }
+  .app-nav .nav-item {
+    flex: none;
+    margin: 0;
+    padding: 8px 12px;
+    min-height: 40px;
+    gap: 8px;
+    border-radius: 12px;
+  }
+  .nav-icon { width: 20px; height: 20px; font-size: 18px; }
+  .nav-item[aria-current] {
+    box-shadow: inset 0 1px 0 var(--glass-shine), 0 2px 4px var(--panel-glow);
+    background: var(--theme-gradient);
+    color: white;
+  }
+  .nav-item > [title] { position: absolute; top: 4px; right: 4px; }
+  .operator-menu { padding: 0 16px 0 0; border-right: 1px solid var(--surface-border); }
+  .operator-trigger { padding: 0; border: none; box-shadow: none; background: transparent; gap: 4px; }
+  .operator-trigger .min-w-0 { display: none; }
+  .operator-popover { width: 256px; left: auto; }
+  /* The existing token and theme controls form a single, low-profile status bar. */
+  .utility-dock {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    height: var(--dock-height);
+    padding-inline: max(var(--gutter), calc((100vw - var(--content-width)) / 2));
+    background: var(--glass);
+    backdrop-filter: blur(24px);
+    border-top: 1px solid var(--surface-border);
+    color: var(--muted-text);
+  }
+  .token-control {
+    order: 2;
+    position: relative;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+  }
+  .token-control > button { gap: 8px; padding: 4px; }
+  .token-control > button > :last-child { display: none; }
+  .token-popover {
+    position: absolute;
+    bottom: calc(100% + 12px);
+    right: 0;
+    width: 256px;
+    padding: 16px;
+    border-radius: 16px;
+    background: var(--surface-1);
+    border: 1px solid var(--surface-border);
+    box-shadow: var(--surface-shadow);
+  }
+  .service-bar, .service-bar > div:nth-child(2) { display: contents; }
+  .service-bar > div:first-child, .service-bar > div:nth-child(3) {
+    gap: 12px;
+    opacity: 1;
+    margin: 0;
+  }
+  .service-bar > div:nth-child(3) { margin-left: auto; color: var(--muted-text) !important; }
+  .service-bar .font-mono { font-family: inherit; opacity: 1; }
+  .service-bar button[title="主题设置"] {
+    order: 3;
+    width: auto;
+    gap: 8px;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .palette-popover {
+    bottom: 100%;
+    width: 288px;
+    right: max(var(--gutter), calc((100vw - var(--content-width)) / 2));
+    left: auto;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1255px) {
+  .app-nav .nav-item { padding-inline: 8px; gap: 4px; }
+  .app-identity { max-width: 168px; }
+  .workspace-sidebar { gap: 8px; }
+  .operator-menu { padding-right: 8px; }
+  .nav-icon { width: 16px; font-size: 16px; }
+}
+@media (min-width: 1024px) and (max-width: 1120px) {
+  .app-identity .brand-name { display: none; }
+}
+@media (max-width: 1023px) {
+  .workspace-sidebar { padding: 16px; }
+  .workspace-sidebar.-translate-x-full { visibility: hidden; }
+  .app-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: start; }
+  .app-nav .nav-item { margin: 0; flex-direction: column; padding: 12px 4px; gap: 4px; }
+  .app-nav .nav-item[aria-current]::after { display: none; }
+  .app-nav .nav-item > [title] { position: absolute; top: 8px; right: 8px; }
+  .operator-menu { padding: 12px 0; }
+  .service-bar { margin-top: 0; }
+  .operator-popover { top: auto; bottom: calc(100% + 8px); }
 }
 
 /* 公告查看弹窗可调整大小 */

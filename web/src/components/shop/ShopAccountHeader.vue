@@ -53,7 +53,7 @@ const resourcePills = [
 </script>
 
 <template>
-  <div class="min-w-0 flex flex-wrap items-center gap-3">
+  <div class="page-stack">
     <div class="flex items-center gap-2">
       <div class="i-carbon-store text-2xl text-emerald-500" />
       <h1 class="text-xl font-bold">
@@ -61,7 +61,7 @@ const resourcePills = [
       </h1>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2 text-sm">
+    <div class="catalog-summary shop-balance">
       <div
         v-for="item in resourcePills"
         :key="item.label"
@@ -69,7 +69,8 @@ const resourcePills = [
         :class="item.class"
       >
         <span :class="item.icon" />
-        <span>{{ item.label }} {{ formatCurrencyAmount(item.value(), item.currency) }}</span>
+        <span>{{ item.label }}</span>
+        <strong>{{ formatCurrencyAmount(item.value(), item.currency) }}</strong>
       </div>
       <div class="h-8 flex items-center rounded-lg bg-gray-50 px-3 text-xs text-gray-700 dark:bg-gray-900/40 dark:text-gray-300">
         Lv.{{ level }} {{ accountName || L.none }}

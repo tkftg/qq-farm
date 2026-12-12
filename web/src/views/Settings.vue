@@ -262,8 +262,8 @@ onMounted(async () => {
       </h1>
     </div>
 
-    <div class="panel-frame">
-      <div class="panel-tabs">
+    <div class="panel-frame index-layout">
+      <div class="panel-tabs section-index">
         <nav ref="settingsTabsNav" class="flex gap-1 overflow-x-auto p-2">
           <button
             v-for="tab in tabs"
@@ -279,7 +279,7 @@ onMounted(async () => {
         </nav>
       </div>
 
-      <div class="panel-body">
+      <div class="panel-body panel-frame">
         <!-- 账号管理 -->
         <AccountSettingsTab
           v-if="activeTab === 'account'"

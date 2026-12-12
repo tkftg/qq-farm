@@ -226,7 +226,7 @@ async function handleToggleTravelAuto(value: boolean) {
 
 <template>
   <section class="activity-page page-stack">
-    <header class="module-card">
+    <header>
       <div class="page-heading-row">
         <div class="min-w-0 flex items-center gap-3">
           <span class="section-icon">
@@ -276,12 +276,14 @@ async function handleToggleTravelAuto(value: boolean) {
       请先选择账号，再查看活动数据。
     </div>
     <template v-else>
-      <div class="flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 shadow dark:bg-gray-800">
+      <div class="activity-picker grid grid-cols-2 gap-4">
         <BaseButton
-          :variant="activeTab === 'travel-battle-pass' ? 'primary' : 'secondary'"
+          :aria-pressed="activeTab === 'travel-battle-pass'"
+          variant="secondary"
           size="sm"
           @click="activeTab = 'travel-battle-pass'"
         >
+          <span class="i-carbon-compass mr-2 text-xl" />
           川蜀纪行
           <span
             v-if="travelBattlePassActivity?.fund?.hasClaimable"
@@ -291,10 +293,12 @@ async function handleToggleTravelAuto(value: boolean) {
           </span>
         </BaseButton>
         <BaseButton
-          :variant="activeTab === 'maple-market' ? 'primary' : 'secondary'"
+          :aria-pressed="activeTab === 'maple-market'"
+          variant="secondary"
           size="sm"
           @click="activeTab = 'maple-market'"
         >
+          <span class="i-carbon-gift mr-2 text-xl" />
           以薯换福
         </BaseButton>
       </div>
@@ -400,6 +404,19 @@ async function handleToggleTravelAuto(value: boolean) {
 </template>
 
 <style scoped>
+.activity-picker :deep(button) {
+  min-height: 64px;
+  justify-content: flex-start;
+  padding-inline: var(--space);
+  font-size: var(--label);
+  border-radius: var(--radius);
+  box-shadow: var(--surface-shadow-soft);
+}
+.activity-picker :deep(button[aria-pressed="true"]) {
+  color: var(--accent-ink);
+  border-color: var(--theme-primary);
+  background: var(--accent-soft);
+}
 .activity-page {
   min-width: 0;
 }

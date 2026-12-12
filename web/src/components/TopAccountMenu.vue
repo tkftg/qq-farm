@@ -251,13 +251,13 @@ async function handleAccountSaved() {
         </span>
       </div>
       <div class="min-w-0 flex flex-col">
-        <span class="truncate text-sm text-gray-900 font-semibold dark:text-gray-100">
+        <span class="truncate text-sm text-gray-900 font-semibold dark:text-gray-100" :title="displayName">
           {{ displayName }}
         </span>
         <span class="mt-0.5 flex items-center gap-1.5 text-xs text-gray-400">
           <span
             v-if="platform"
-            class="rounded px-1 py-0.2 text-[10px] font-medium leading-tight"
+            class="shrink-0 whitespace-nowrap rounded px-1 py-0.2 text-[10px] font-medium leading-tight"
             :class="getPlatformClass(currentAccount?.platform)"
           >
             {{ platform }}

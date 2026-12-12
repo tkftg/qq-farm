@@ -408,14 +408,117 @@ onUnmounted(() => {
       'farm-has-selected-land': selectedLandId !== null,
     }"
   >
-    <div class="panel-frame">
-      <!-- Header with Title and Actions -->
-      <div class="flex flex-col items-stretch justify-between gap-3 border-b border-gray-100 p-4 md:flex-row md:items-center dark:border-gray-700">
+    <div
+      v-if="dogSkillGiftPendingCount > 0"
+      class="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100"
+    >
+      <div class="i-carbon-gift text-xl" />
+      <div class="min-w-0 flex-1">
+        待拾取同气连枝礼包 ×{{ dogSkillGiftPendingCount }}
+      </div>
+      <button
+        class="rounded bg-amber-600 px-3 py-1.5 text-white hover:bg-amber-700 disabled:opacity-50"
+        :disabled="dogSkillGiftLoading"
+        @click="claimDogSkillGifts"
+      >
+        {{ dogSkillGiftLoading ? '拾取中…' : '拾取' }}
+      </button>
+    </div>
+    <div v-else-if="dogSkillGiftError" class="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
+      {{ dogSkillGiftError }}
+    </div>
+
+    <div class="farm-workspace">
+      <div class="panel-frame farm-map">
         <h3 class="flex items-center gap-2 text-lg font-bold">
           <div class="i-carbon-grid text-xl" />
           土地详情
         </h3>
-        <div class="action-row grid grid-cols-2 gap-2 md:flex md:flex-wrap">
+        <div class="land-counts">
+          <div class="flex items-center gap-2 rounded-full bg-orange-100 px-3 py-1 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400">
+            <div class="i-carbon-clean" />
+            <span class="font-medium">可收</span><strong>{{ summary?.harvestable || 0 }}</strong>
+          </div>
+          <div class="flex items-center gap-2 rounded-full bg-green-100 px-3 py-1 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+            <div class="i-carbon-sprout" />
+            <span class="font-medium">生长</span><strong>{{ summary?.growing || 0 }}</strong>
+          </div>
+          <div class="flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1 text-gray-700 dark:bg-gray-800 dark:text-gray-400">
+            <div class="i-carbon-checkbox" />
+            <span class="font-medium">空闲</span><strong>{{ summary?.empty || 0 }}</strong>
+          </div>
+          <div class="flex items-center gap-2 rounded-full bg-red-100 px-3 py-1 text-red-700 dark:bg-red-900/30 dark:text-red-400">
+            <div class="i-carbon-warning" />
+            <span class="font-medium">枯萎</span><strong>{{ summary?.dead || 0 }}</strong>
+          </div>
+        </div>
+        <div class="map-stage">
+          <div v-if="showInitialLoading" role="status" class="loading-state flex justify-center py-12">
+            <div class="i-svg-spinners-90-ring-with-bg text-4xl text-blue-500" />
+          </div>
+
+          <div v-else-if="!currentAccountId" class="empty-state flex flex-col items-center justify-center gap-4 panel-frame p-12 text-center text-gray-500">
+            <div class="i-carbon-user-offline text-4xl text-gray-400" />
+            <div>
+              <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
+                未登录账号
+              </div>
+              <div class="mt-1 text-sm text-gray-400">
+                请先添加农场账号
+              </div>
+            </div>
+          </div>
+
+          <div v-else-if="!lands || lands.length === 0" class="flex justify-center py-12 text-gray-500">
+            暂无土地数据
+          </div>
+
+          <div v-else-if="currentStatusReady && !status?.connection?.connected" class="empty-state flex flex-col items-center justify-center gap-4 panel-frame p-12 text-center text-gray-500">
+            <div class="i-carbon-connection-signal-off text-4xl text-gray-400" />
+            <div>
+              <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
+                账号未登录
+              </div>
+              <div class="mt-1 text-sm text-gray-400">
+                请先运行账号或检查网络连接
+              </div>
+            </div>
+          </div>
+
+          <div v-else>
+            <div ref="farmViewport" class="farm-land-viewport rounded-2xl" :style="farmStageStyle">
+              <div class="iso-farm-stage">
+                <canvas
+                  ref="farmCanvas"
+                  class="farm-scene-canvas"
+                  :width="FARM_CANVAS_WIDTH"
+                  :height="FARM_CANVAS_HEIGHT"
+                  aria-hidden="true"
+                />
+                <LandCard
+                  v-for="land in displayLands"
+                  :key="land.id"
+                  :land="land"
+                  isometric
+                  :style="getIsometricStyle(land)"
+                  :selected="selectedLandId === Number(land.id)"
+                  :selection-active="selectedLandId !== null"
+                  :show-actions="false"
+                  @select="selectLand"
+                  @fertilize="handleLandFertilize"
+                  @remove="handleLandRemove"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="panel-frame farm-tools">
+        <h3 class="flex items-center gap-2">
+          <div class="i-carbon-tools text-xl" />
+          农场操作
+        </h3>
+        <div class="action-row grid grid-cols-2 gap-2 farm-actions">
           <button
             v-for="op in operations"
             :key="op.type"
@@ -438,108 +541,6 @@ onUnmounted(() => {
           </button>
         </div>
       </div>
-
-      <div
-        v-if="dogSkillGiftPendingCount > 0"
-        class="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100"
-      >
-        <div class="i-carbon-gift text-xl" />
-        <div class="min-w-0 flex-1">
-          待拾取同气连枝礼包 ×{{ dogSkillGiftPendingCount }}
-        </div>
-        <button
-          class="rounded bg-amber-600 px-3 py-1.5 text-white hover:bg-amber-700 disabled:opacity-50"
-          :disabled="dogSkillGiftLoading"
-          @click="claimDogSkillGifts"
-        >
-          {{ dogSkillGiftLoading ? '拾取中…' : '拾取' }}
-        </button>
-      </div>
-      <div v-else-if="dogSkillGiftError" class="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
-        {{ dogSkillGiftError }}
-      </div>
-
-      <!-- Summary -->
-      <div class="grid grid-cols-2 gap-2 border-b border-gray-100 bg-gray-50 p-3 text-xs sm:flex sm:flex-wrap sm:gap-4 dark:border-gray-700 dark:bg-gray-900/50 sm:p-4 sm:text-sm">
-        <div class="flex items-center gap-2 rounded-full bg-orange-100 px-3 py-1 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400">
-          <div class="i-carbon-clean" />
-          <span class="font-medium">可收: {{ summary?.harvestable || 0 }}</span>
-        </div>
-        <div class="flex items-center gap-2 rounded-full bg-green-100 px-3 py-1 text-green-700 dark:bg-green-900/30 dark:text-green-400">
-          <div class="i-carbon-sprout" />
-          <span class="font-medium">生长: {{ summary?.growing || 0 }}</span>
-        </div>
-        <div class="flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1 text-gray-700 dark:bg-gray-800 dark:text-gray-400">
-          <div class="i-carbon-checkbox" />
-          <span class="font-medium">空闲: {{ summary?.empty || 0 }}</span>
-        </div>
-        <div class="flex items-center gap-2 rounded-full bg-red-100 px-3 py-1 text-red-700 dark:bg-red-900/30 dark:text-red-400">
-          <div class="i-carbon-warning" />
-          <span class="font-medium">枯萎: {{ summary?.dead || 0 }}</span>
-        </div>
-      </div>
-
-      <!-- Grid -->
-      <div class="p-2 sm:p-4">
-        <div v-if="showInitialLoading" role="status" class="loading-state flex justify-center py-12">
-          <div class="i-svg-spinners-90-ring-with-bg text-4xl text-blue-500" />
-        </div>
-
-        <div v-else-if="!currentAccountId" class="empty-state flex flex-col items-center justify-center gap-4 panel-frame p-12 text-center text-gray-500">
-          <div class="i-carbon-user-offline text-4xl text-gray-400" />
-          <div>
-            <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
-              未登录账号
-            </div>
-            <div class="mt-1 text-sm text-gray-400">
-              请先添加农场账号
-            </div>
-          </div>
-        </div>
-
-        <div v-else-if="!lands || lands.length === 0" class="flex justify-center py-12 text-gray-500">
-          暂无土地数据
-        </div>
-
-        <div v-else-if="currentStatusReady && !status?.connection?.connected" class="empty-state flex flex-col items-center justify-center gap-4 panel-frame p-12 text-center text-gray-500">
-          <div class="i-carbon-connection-signal-off text-4xl text-gray-400" />
-          <div>
-            <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
-              账号未登录
-            </div>
-            <div class="mt-1 text-sm text-gray-400">
-              请先运行账号或检查网络连接
-            </div>
-          </div>
-        </div>
-
-        <div v-else>
-          <div ref="farmViewport" class="farm-land-viewport rounded-2xl" :style="farmStageStyle">
-            <div class="iso-farm-stage">
-              <canvas
-                ref="farmCanvas"
-                class="farm-scene-canvas"
-                :width="FARM_CANVAS_WIDTH"
-                :height="FARM_CANVAS_HEIGHT"
-                aria-hidden="true"
-              />
-              <LandCard
-                v-for="land in displayLands"
-                :key="land.id"
-                :land="land"
-                isometric
-                :style="getIsometricStyle(land)"
-                :selected="selectedLandId === Number(land.id)"
-                :selection-active="selectedLandId !== null"
-                :show-actions="false"
-                @select="selectLand"
-                @fertilize="handleLandFertilize"
-                @remove="handleLandRemove"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
 
     <ConfirmModal
@@ -555,6 +556,30 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.farm-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space);
+}
+.farm-map, .farm-tools { padding: var(--space); }
+.farm-map { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.land-counts { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; font-size: .8125rem; }
+.land-counts > div { border-radius: 8px; padding: 4px 8px; }
+.map-stage { flex: 1 0 100%; min-width: 0; align-self: center; }
+.farm-tools { display: flex; flex-direction: column; gap: 16px; }
+.farm-actions { flex: 1; gap: 12px; }
+.farm-actions > button { min-height: 48px; border-radius: 12px; }
+.farm-actions > button div { font-size: var(--section); }
+@media (min-width: 900px) {
+  .farm-workspace { grid-template-columns: minmax(0, 1fr) minmax(300px, 28%); }
+  .farm-actions > button { flex-direction: column; min-height: 80px; }
+  .farm-actions > button div { font-size: 24px; }
+}
+@media (max-width: 767px) {
+  .land-counts { margin-left: 0; width: 100%; display: grid; grid-template-columns: repeat(2, 1fr); }
+  .land-counts strong { margin-left: auto; }
+  .land-counts > div { gap: 4px; }
+}
 .farm-land-viewport {
   container-type: inline-size;
   overflow: hidden;

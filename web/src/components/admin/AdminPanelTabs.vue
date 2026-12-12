@@ -15,8 +15,8 @@ const activeTab = defineModel<AdminTabKey>('activeTab', { required: true })
 </script>
 
 <template>
-  <div class="panel-frame">
-    <div class="panel-tabs">
+  <div class="panel-frame index-layout">
+    <div class="panel-tabs section-index">
       <nav class="flex gap-1 p-2">
         <button
           v-for="tab in tabs"
@@ -31,7 +31,7 @@ const activeTab = defineModel<AdminTabKey>('activeTab', { required: true })
       </nav>
     </div>
 
-    <div class="panel-body">
+    <div class="panel-body panel-frame">
       <slot />
     </div>
   </div>

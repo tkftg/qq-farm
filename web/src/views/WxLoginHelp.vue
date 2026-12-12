@@ -414,7 +414,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="page-stack mx-auto max-w-xl w-full">
+  <div class="page-stack auth-help">
     <div class="flex items-center justify-between">
       <h1 class="text-xl text-gray-900 font-bold dark:text-gray-100">
         微信重新扫码
@@ -478,7 +478,7 @@ onUnmounted(() => {
         </p>
       </div>
 
-      <div class="ui-card rounded-lg p-4">
+      <div class="ui-card qr-actions rounded-lg p-4">
         <div v-if="qrImageSrc" class="flex flex-col items-center gap-3 py-2">
           <div class="border border-gray-200 rounded bg-white p-2 dark:border-gray-700">
             <img :src="qrImageSrc" class="h-56 w-56" alt="微信登录二维码">

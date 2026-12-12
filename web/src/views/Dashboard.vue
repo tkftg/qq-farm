@@ -3,6 +3,7 @@ import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import api from '@/api'
+import FarmLandscape from '@/components/FarmLandscape.vue'
 import AccountModal from '@/components/AccountModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -991,70 +992,80 @@ watch(realtimeConnected, (v) => {
         {{ slowdownClearing ? '取消中…' : '取消降速' }}
       </button>
     </div>
-    <div v-if="showFarm" class="dashboard-metrics grid">
-      <div class="ui-card metric-card min-h-[184px] flex flex-col">
-        <div class="mb-2 flex flex-wrap items-start justify-between gap-2">
-          <div class="flex items-center gap-2 text-sm text-gray-500">
-            <div class="i-carbon-user-avatar" />
-            账号
-          </div>
-          <div class="flex items-center gap-2">
-            <div class="rounded-lg bg-blue-100 px-2 py-0.5 text-xs text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
-              Lv.{{ status?.status?.level || 0 }}
+    <div class="dashboard-metrics grid">
+      <div v-if="showFarm" class="ui-card metric-card farm-profile">
+        <div class="profile-scene">
+          <FarmLandscape />
+          <div class="profile-content">
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="flex items-center gap-2 text-sm text-gray-500">
+                <div class="i-carbon-user-avatar" />
+                账号
+              </div>
+              <div class="rounded-lg bg-blue-100 px-2 py-0.5 text-xs text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
+                Lv.{{ status?.status?.level || 0 }}
+              </div>
+              <div class="flex items-center gap-2">
+                <div class="h-2.5 w-2.5 rounded-full" :class="status?.connection?.connected ? 'bg-green-500' : currentStatusReady ? 'bg-red-500' : 'bg-gray-300'" />
+                <span class="text-xs font-bold">{{ status?.connection?.connected ? '在线' : currentStatusReady ? '离线' : '检查中' }}</span>
+              </div>
+              <div class="flex items-center gap-2 text-xs text-gray-400">
+                <div class="i-carbon-time text-purple-400" />
+                {{ formatDuration(localUptime) }}
+              </div>
             </div>
-            <button
-              v-if="currentAccount?.platform === 'wx'"
-              class="rounded bg-emerald-500 px-2 py-1 text-xs text-white transition hover:bg-emerald-600 disabled:opacity-50"
-              :disabled="reloginBusy"
-              title="先走免扫码直接登录，失败自动弹扫码"
-              @click="reloginFromHome"
-            >
-              {{ reloginBusy ? '登录中…' : '重新登录' }}
-            </button>
-            <button
-              v-if="currentAccount?.platform === 'wx'"
-              class="rounded bg-blue-500 px-2 py-1 text-xs text-white transition hover:bg-blue-600"
-              title="跳过旧凭据，直接用微信扫码为当前账号更换授权"
-              @click="rescanFromHome"
-            >
-              重新扫码授权
-            </button>
-            <button
-              v-if="currentAccountNeedsRescan"
-              class="rounded bg-amber-500 px-2 py-1 text-xs text-white transition hover:bg-amber-600"
-              title="微信登录已被系统确认失效：打开自助页面，可把新二维码推送到手机"
-              @click="openWxLoginHelp"
-            >
-              需重新扫码·发到手机
-            </button>
-          </div>
-        </div>
-        <div class="mb-1 truncate text-xl font-bold" :title="displayName">
-          {{ displayName }}
-        </div>
-        <div class="mt-auto">
-          <div class="mb-1 flex justify-between text-xs text-gray-500">
-            <div class="flex items-center gap-1">
-              <div class="i-carbon-flash text-blue-400" />
-              <span>EXP</span>
+            <div class="truncate text-xl font-bold" :title="displayName">
+              {{ displayName }}
             </div>
-            <span>{{ status?.levelProgress?.current || 0 }} / {{ status?.levelProgress?.needed || '?' }}</span>
-          </div>
-          <div class="h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
-            <div
-              class="h-full rounded-full bg-blue-500 transition-all duration-200"
-              :style="{ width: `${getExpPercent(status?.levelProgress)}%` }"
-            />
-          </div>
-          <div class="mt-2 flex justify-between text-xs text-gray-400">
-            <span>效率: {{ expRate }}</span>
-            <span>{{ timeToLevel }}</span>
+            <div class="experience">
+              <div class="mb-1 flex justify-between text-xs text-gray-500">
+                <div class="flex items-center gap-1">
+                  <div class="i-carbon-flash text-blue-400" />
+                  <span>EXP</span>
+                </div>
+                <span>{{ status?.levelProgress?.current || 0 }} / {{ status?.levelProgress?.needed || '?' }}</span>
+              </div>
+              <div class="h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
+                <div
+                  class="h-full rounded-full bg-blue-500 transition-all duration-200"
+                  :style="{ width: `${getExpPercent(status?.levelProgress)}%` }"
+                />
+              </div>
+              <div class="mt-2 flex justify-between text-xs text-gray-400">
+                <span>效率: {{ expRate }}</span>
+                <span>{{ timeToLevel }}</span>
+              </div>
+            </div>
+            <div v-if="currentAccount?.platform === 'wx' || currentAccountNeedsRescan" class="flex flex-wrap gap-2">
+              <button
+                v-if="currentAccount?.platform === 'wx'"
+                class="rounded bg-emerald-500 px-2 py-1 text-xs text-white transition hover:bg-emerald-600 disabled:opacity-50"
+                :disabled="reloginBusy"
+                title="先走免扫码直接登录，失败自动弹扫码"
+                @click="reloginFromHome"
+              >
+                {{ reloginBusy ? '登录中…' : '重新登录' }}
+              </button>
+              <button
+                v-if="currentAccount?.platform === 'wx'"
+                class="rounded bg-blue-500 px-2 py-1 text-xs text-white transition hover:bg-blue-600"
+                title="跳过旧凭据，直接用微信扫码为当前账号更换授权"
+                @click="rescanFromHome"
+              >
+                重新扫码授权
+              </button>
+              <button
+                v-if="currentAccountNeedsRescan"
+                class="rounded bg-amber-500 px-2 py-1 text-xs text-white transition hover:bg-amber-600"
+                title="微信登录已被系统确认失效：打开自助页面，可把新二维码推送到手机"
+                @click="openWxLoginHelp"
+              >
+                需重新扫码·发到手机
+              </button>
+            </div>
           </div>
         </div>
-      </div>
-
-      <div class="ui-card metric-card min-h-[184px] flex flex-col justify-between">
-        <div class="asset-grid grid grid-cols-2 gap-4">
+        <div class="asset-grid grid gap-4">
           <div class="min-w-0">
             <div class="flex items-center gap-2 text-xs text-gray-500">
               <div class="i-carbon-money text-yellow-500" />
@@ -1106,113 +1117,163 @@ watch(realtimeConnected, (v) => {
             </div>
           </div>
         </div>
-        <div class="border-t border-gray-100/80 pt-3 dark:border-gray-700/80">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <div class="h-2.5 w-2.5 rounded-full" :class="status?.connection?.connected ? 'bg-green-500' : currentStatusReady ? 'bg-red-500' : 'bg-gray-300'" />
-              <span class="text-xs font-bold">{{ status?.connection?.connected ? '在线' : currentStatusReady ? '离线' : '检查中' }}</span>
-            </div>
-            <div class="flex items-center gap-2 text-xs text-gray-400">
-              <div class="i-carbon-time text-purple-400" />
-              {{ formatDuration(localUptime) }}
-            </div>
-          </div>
-        </div>
       </div>
-
-      <div class="ui-card metric-card min-h-[184px] flex flex-col justify-between">
-        <div class="mb-2 flex items-center gap-2 text-sm text-gray-500">
-          <div class="i-carbon-chemistry text-emerald-400" />
-          化肥容器
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <div class="flex items-center gap-1 text-xs text-gray-400">
-              <div class="i-carbon-chemistry text-emerald-400" />
-              普通
+      <div class="ui-card timer-card flex flex-col">
+        <h3 class="mb-4 flex items-center gap-2 text-lg font-medium">
+          <div class="i-carbon-hourglass" />
+          <span>下次检查倒计时</span>
+        </h3>
+        <div class="timer-grid">
+          <div v-if="showFarm" class="timer-cell">
+            <div class="flex items-center gap-2 text-gray-700 dark:text-gray-300">
+              <div class="i-carbon-sprout text-lg text-green-500" />
+              <span>农场</span>
             </div>
-            <div class="font-bold">
-              {{ formatBucketTime(fertilizerNormal) }}
-            </div>
-          </div>
-          <div>
-            <div class="flex items-center gap-1 text-xs text-gray-400">
-              <div class="i-carbon-rain-drop text-emerald-400" />
-              有机
-            </div>
-            <div class="font-bold">
-              {{ formatBucketTime(fertilizerOrganic) }}
+            <div class="text-lg font-bold font-mono">
+              {{ nextFarmCheck }}
             </div>
           </div>
-        </div>
-        <div class="border-t border-gray-100/80 dark:border-gray-700/80" />
-        <div class="mb-1 flex items-center gap-2 text-sm text-gray-500">
-          <div class="i-carbon-star text-emerald-400" />
-          收藏点
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <div class="flex items-center gap-1 text-xs text-gray-400">
-              <div class="i-carbon-bookmark text-emerald-400" />
-              普通
+          <div v-if="showPasture" class="timer-cell">
+            <div class="flex items-center gap-2 text-gray-700 dark:text-gray-300">
+              <div class="i-carbon-home text-lg text-teal-500" />
+              <span>牧场</span>
             </div>
-            <div class="font-bold">
-              {{ collectionNormal?.count || 0 }}
+            <div class="text-lg font-bold font-mono">
+              {{ nextPastureCheck }}
             </div>
           </div>
-          <div>
-            <div class="flex items-center gap-1 text-xs text-gray-400">
-              <div class="i-carbon-gem text-emerald-400" />
-              典藏
+          <div v-if="showFarm" class="timer-cell">
+            <div class="flex items-center gap-2 text-gray-700 dark:text-gray-300">
+              <div class="i-carbon-user-multiple text-lg text-blue-500" />
+              <span>帮助</span>
+              <span
+                v-if="helpExpCapped"
+                class="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                title="今日帮助经验已达上限，帮忙全停，跨日（北京时间 0 点）自动恢复"
+              >经验上限</span>
             </div>
-            <div class="font-bold">
-              {{ collectionRare?.count || 0 }}
+            <div class="text-lg font-bold font-mono" :class="helpExpCapped ? 'text-amber-500' : ''">
+              {{ nextHelpCheck }}
+            </div>
+          </div>
+          <div v-if="showFarm" class="timer-cell">
+            <div class="flex items-center gap-2 text-gray-700 dark:text-gray-300">
+              <div class="i-carbon-run text-lg text-orange-500" />
+              <span>偷菜</span>
+            </div>
+            <div class="flex flex-col items-start">
+              <div class="text-lg font-bold font-mono">
+                {{ nextStealCheck }}
+              </div>
+              <div
+                v-if="nextStealKnown"
+                class="max-w-36 text-left text-[11px] text-gray-400"
+                title="这是所有已获取好友中的最早成熟墙钟，不代表刚刚偷取的好友，也不是下次检查时间"
+              >
+                {{ nextStealKnown }}
+              </div>
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- 牧场概览 -->
-    <div v-if="showPasture" class="ui-card">
-      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 class="flex items-center gap-2 text-lg font-medium">
-          <div class="i-carbon-home" />
-          <span>牧场</span>
-          <span
-            v-if="pastureSummary.hasWork"
-            class="rounded bg-teal-100 px-2 py-0.5 text-xs text-teal-700 dark:bg-teal-900/30 dark:text-teal-300"
-          >
-            {{ pastureSummary.label }}
-          </span>
-        </h3>
-        <router-link
-          to="/personal"
-          class="flex items-center gap-1 rounded bg-gray-100 px-2.5 py-1 text-xs text-gray-600 transition dark:bg-gray-700 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-600"
-        >
-          <div class="i-carbon-arrow-right" />
-          我的牧场
-        </router-link>
-      </div>
-      <div class="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
-        <div
-          v-for="card in pastureCards"
-          :key="card.key"
-          class="ui-subtle-panel flex items-center justify-between rounded-lg px-3 py-2"
-        >
-          <div class="flex items-center gap-2">
-            <div class="text-base" :class="[card.icon, card.tone]" />
-            <div class="text-xs text-gray-500">
-              {{ card.label }}
+    <div class="resource-row grid">
+      <div v-if="showFarm" class="ui-card metric-card inventory">
+        <div>
+          <div class="mb-2 flex items-center gap-2 text-sm text-gray-500">
+            <div class="i-carbon-chemistry text-emerald-400" />
+            化肥容器
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <div class="flex items-center gap-1 text-xs text-gray-400">
+                <div class="i-carbon-chemistry text-emerald-400" />
+                普通
+              </div>
+              <div class="font-bold">
+                {{ formatBucketTime(fertilizerNormal) }}
+              </div>
+            </div>
+            <div>
+              <div class="flex items-center gap-1 text-xs text-gray-400">
+                <div class="i-carbon-rain-drop text-emerald-400" />
+                有机
+              </div>
+              <div class="font-bold">
+                {{ formatBucketTime(fertilizerOrganic) }}
+              </div>
             </div>
           </div>
-          <div class="text-sm font-bold" :class="card.tone">
-            {{ card.value }}
+        </div>
+        <div>
+          <div class="mb-1 flex items-center gap-2 text-sm text-gray-500">
+            <div class="i-carbon-star text-emerald-400" />
+            收藏点
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <div class="flex items-center gap-1 text-xs text-gray-400">
+                <div class="i-carbon-bookmark text-emerald-400" />
+                普通
+              </div>
+              <div class="font-bold">
+                {{ collectionNormal?.count || 0 }}
+              </div>
+            </div>
+            <div>
+              <div class="flex items-center gap-1 text-xs text-gray-400">
+                <div class="i-carbon-gem text-emerald-400" />
+                典藏
+              </div>
+              <div class="font-bold">
+                {{ collectionRare?.count || 0 }}
+              </div>
+            </div>
           </div>
         </div>
       </div>
-      <div v-if="pastureSummary.capacity === 0" class="mt-2 text-xs text-gray-400">
-        还没有牧场数据。进一次游戏里的牧场，或到「个人 → 我的牧场」点刷新。
+      <!-- 牧场概览 -->
+      <div v-if="showPasture" class="ui-card pasture-overview">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="flex items-center gap-2 text-lg font-medium">
+            <div class="i-carbon-home" />
+            <span>牧场</span>
+            <span
+              v-if="pastureSummary.hasWork"
+              class="rounded bg-teal-100 px-2 py-0.5 text-xs text-teal-700 dark:bg-teal-900/30 dark:text-teal-300"
+            >
+              {{ pastureSummary.label }}
+            </span>
+          </h3>
+          <router-link
+            to="/personal"
+            class="flex items-center gap-1 rounded bg-gray-100 px-2.5 py-1 text-xs text-gray-600 transition dark:bg-gray-700 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-600"
+          >
+            <div class="i-carbon-arrow-right" />
+            我的牧场
+          </router-link>
+        </div>
+        <div class="pasture-grid grid grid-cols-2 gap-2">
+          <div
+            v-for="card in pastureCards"
+            :key="card.key"
+            class="ui-subtle-panel flex items-center justify-between rounded-lg px-3 py-2"
+          >
+            <div class="flex items-center gap-2">
+              <div class="text-base" :class="[card.icon, card.tone]" />
+              <div class="text-xs text-gray-500">
+                {{ card.label }}
+              </div>
+            </div>
+            <div class="text-sm font-bold" :class="card.tone">
+              {{ card.value }}
+            </div>
+          </div>
+        </div>
+        <div v-if="pastureSummary.capacity === 0" class="mt-2 text-xs text-gray-400">
+          还没有牧场数据。进一次游戏里的牧场，或到「个人 → 我的牧场」点刷新。
+        </div>
       </div>
     </div>
 
@@ -1329,65 +1390,6 @@ watch(realtimeConnected, (v) => {
       </div>
 
       <div class="page-stack">
-        <div class="ui-card flex flex-col">
-          <h3 class="mb-4 flex items-center gap-2 text-lg font-medium">
-            <div class="i-carbon-hourglass" />
-            <span>下次检查倒计时</span>
-          </h3>
-          <div class="flex flex-col justify-center gap-4">
-            <div v-if="showFarm" class="flex items-center justify-between">
-              <div class="flex items-center gap-2 text-gray-700 dark:text-gray-300">
-                <div class="i-carbon-sprout text-lg text-green-500" />
-                <span>农场</span>
-              </div>
-              <div class="text-lg font-bold font-mono">
-                {{ nextFarmCheck }}
-              </div>
-            </div>
-            <div v-if="showPasture" class="flex items-center justify-between">
-              <div class="flex items-center gap-2 text-gray-700 dark:text-gray-300">
-                <div class="i-carbon-home text-lg text-teal-500" />
-                <span>牧场</span>
-              </div>
-              <div class="text-lg font-bold font-mono">
-                {{ nextPastureCheck }}
-              </div>
-            </div>
-            <div v-if="showFarm" class="flex items-center justify-between">
-              <div class="flex items-center gap-2 text-gray-700 dark:text-gray-300">
-                <div class="i-carbon-user-multiple text-lg text-blue-500" />
-                <span>帮助</span>
-                <span
-                  v-if="helpExpCapped"
-                  class="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
-                  title="今日帮助经验已达上限，帮忙全停，跨日（北京时间 0 点）自动恢复"
-                >经验上限</span>
-              </div>
-              <div class="text-lg font-bold font-mono" :class="helpExpCapped ? 'text-amber-500' : ''">
-                {{ nextHelpCheck }}
-              </div>
-            </div>
-            <div v-if="showFarm" class="flex items-center justify-between">
-              <div class="flex items-center gap-2 text-gray-700 dark:text-gray-300">
-                <div class="i-carbon-run text-lg text-orange-500" />
-                <span>偷菜</span>
-              </div>
-              <div class="flex flex-col items-end">
-                <div class="text-lg font-bold font-mono">
-                  {{ nextStealCheck }}
-                </div>
-                <div
-                  v-if="nextStealKnown"
-                  class="max-w-36 text-right text-[11px] text-gray-400"
-                  title="这是所有已获取好友中的最早成熟墙钟，不代表刚刚偷取的好友，也不是下次检查时间"
-                >
-                  {{ nextStealKnown }}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
         <div v-if="showFarm" class="ui-card flex-1">
           <h3 class="mb-3 flex items-center gap-2 text-lg font-medium">
             <div class="i-carbon-sprout text-green-500" />
@@ -1569,25 +1571,92 @@ watch(realtimeConnected, (v) => {
 </template>
 
 <style scoped>
-.dashboard-metrics, .dashboard-columns {
+.dashboard-metrics, .dashboard-columns, .resource-row {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space);
 }
-.dashboard-columns > *, .log-filters > * { min-width: 0; }
-.metric-card { gap: 8px; }
-.metric-card [class^="i-"] { color: var(--accent-ink); font-size: 1rem; }
-.metric-card .text-xs { font-size: .8125rem; }
-.metric-card .text-sm { font-weight: 500; color: var(--text-secondary); }
-.metric-card .text-2xl, .metric-card .text-xl { letter-spacing: -.02em; }
-@media (max-width: 767px) {
-  .metric-card { min-height: auto; gap: 16px; }
-  .dashboard > .page-heading-row { flex-direction: column; align-items: flex-start; }
+.dashboard-columns > *, .log-filters > *, .timer-cell { min-width: 0; }
+.dashboard-columns > :nth-child(n+3), .timer-card:only-child { grid-column: 1 / -1; }
+.dashboard .farm-profile {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface-1);
 }
+.profile-scene { position: relative; isolation: isolate; flex: 1; display: grid; align-items: center; overflow: hidden; }
+.profile-scene .farm-landscape {
+  position: absolute;
+  inset: 0 0 0 auto;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  z-index: -2;
+  mask-image: linear-gradient(90deg, transparent, black 40%);
+}
+.profile-scene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--surface-1) 20%, var(--glass) 40%, transparent 72%);
+  z-index: -1;
+}
+.profile-content {
+  min-width: 0;
+  width: 62%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: var(--space);
+}
+.profile-content .text-xl { font-size: var(--title); line-height: 1.3; letter-spacing: -.025em; }
+.profile-content .text-xs { color: var(--text-secondary); }
+.profile-content button { border-radius: 8px; color: var(--accent-ink); background: var(--accent-soft); padding: 4px 8px; }
+.profile-content button:hover { background: var(--surface-1); }
+.experience { max-width: 320px; }
+.experience .h-full { background: var(--theme-primary); }
+.asset-grid {
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  padding: 16px var(--space);
+  border-top: 1px solid var(--surface-border);
+}
+.asset-grid > div + div { border-left: 1px solid var(--surface-border); padding-left: 16px; }
+.asset-grid [class^="i-"] { font-size: 16px; }
 .asset-grid .text-2xl {
   color: var(--theme-text);
   font-size: var(--section);
   line-height: 1.4;
   overflow-wrap: anywhere;
+  margin-top: 4px;
+}
+.timer-grid { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+.timer-cell {
+  background: var(--surface-2);
+  box-shadow: inset 0 1px 4px var(--surface-border), 0 1px var(--glass-shine);
+  border-radius: 12px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  font-size: .875rem;
+}
+.timer-cell > div:first-child { flex-wrap: wrap; }
+.timer-cell .font-mono { font-family: inherit; font-size: var(--section); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.timer-cell:only-child, .timer-cell:nth-child(3):last-child { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; }
+@media (min-width: 540px) {
+  .pasture-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.inventory { display: flex; align-items: center; gap: var(--space); }
+.inventory > div { flex: 1; }
+.inventory > div + div { padding-left: var(--space); border-left: 1px solid var(--surface-border); }
+.inventory .text-sm { font-size: var(--label); font-weight: 600; color: var(--theme-text); margin-bottom: 16px; }
+.inventory .font-bold { font-size: var(--label); margin-top: 4px; overflow-wrap: anywhere; }
+.inventory .text-sm [class^="i-"] { color: var(--accent-ink); }
+.inventory .text-xs, .asset-grid .text-xs { color: var(--muted-text); font-size: .8125rem; }
+.resource-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 456px), 1fr)); }
+@media (min-width: 960px) {
+  .pasture-overview:only-child .pasture-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 .log-filters {
   display: grid;
@@ -1597,15 +1666,36 @@ watch(realtimeConnected, (v) => {
 }
 .log-filters > * { width: auto; }
 @media (min-width: 768px) {
-  .dashboard-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dashboard-metrics > :last-child { grid-column: 1 / -1; }
   .log-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .dashboard-columns { grid-template-columns: minmax(0, 1fr) 288px; }
+  .dashboard-columns { grid-template-columns: minmax(0, 1fr) minmax(288px, 33%); }
 }
-@media (min-width: 1280px) {
-  .dashboard-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .dashboard-metrics > :last-child { grid-column: auto; }
-  .dashboard-columns { grid-template-columns: minmax(0, 1fr) 320px; }
+@media (min-width: 960px) {
+  .dashboard-metrics { grid-template-columns: minmax(0, 1fr) minmax(340px, 33%); }
+}
+@media (min-width: 1200px) {
   .log-filters { grid-template-columns: repeat(4, minmax(0, 1fr)) 44px auto; }
+}
+@media (max-width: 767px) {
+  .dashboard > .page-heading-row { align-items: flex-start; }
+  .profile-scene {
+    --scene-height: clamp(180px, 40vw, 236px);
+    align-items: start;
+    padding-bottom: calc(var(--scene-height) * .8);
+  }
+  .profile-content { width: 100%; }
+  .profile-content button { min-height: 36px; }
+  .profile-scene .farm-landscape {
+    inset: auto 0 0 auto;
+    height: var(--scene-height);
+    mask-image: linear-gradient(90deg, transparent, black 32px);
+  }
+  .profile-scene::before {
+    background: linear-gradient(180deg, var(--surface-1) calc(100% - var(--scene-height)), transparent calc(100% - var(--scene-height) * .72));
+  }
+  .asset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .asset-grid > div:nth-child(odd) { border: 0; padding: 0; }
+  .inventory { flex-direction: column; align-items: stretch; }
+  .inventory > div + div { padding: 16px 0 0; border: 0; border-top: 1px solid var(--surface-border); }
+  .timer-cell { padding: 12px; }
 }
 </style>

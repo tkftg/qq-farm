@@ -397,8 +397,8 @@ onMounted(() => {
 
 <template>
   <div class="page-stack">
-    <div class="module-card">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="pet-workspace index-layout">
+      <div class="module-card index-heading flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 class="flex items-center gap-2 text-lg text-gray-900 font-bold dark:text-gray-100">
             <span class="i-carbon-compass text-xl text-amber-500" />
@@ -424,11 +424,11 @@ onMounted(() => {
         </div>
       </div>
 
-      <div v-if="error" class="mt-3 border border-red-200 rounded bg-red-50 px-3 py-2 text-xs text-red-600 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300">
+      <div v-if="error" class="index-heading border border-red-200 rounded bg-red-50 px-3 py-2 text-xs text-red-600 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300">
         {{ error }}
       </div>
 
-      <div class="pet-tabs mt-6 flex flex-wrap gap-2 border-b border-gray-200 pb-3 dark:border-gray-700">
+      <div class="pet-tabs section-index flex flex-wrap gap-2">
         <button
           v-for="tab in [
             { key: 'main', label: '出行概览' },
@@ -439,11 +439,17 @@ onMounted(() => {
           ]"
           :key="tab.key"
           class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
+          :aria-pressed="subTab === tab.key"
           :class="subTab === tab.key
             ? 'bg-gradient-primary text-white shadow-sm'
             : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600'"
           @click="switchSubTab(tab.key as any)"
         >
+          <span v-if="tab.key === 'main'" class="i-carbon-compass" aria-hidden="true" />
+          <span v-else-if="tab.key === 'invites'" class="i-carbon-user-multiple" aria-hidden="true" />
+          <span v-else-if="tab.key === 'shop'" class="i-carbon-store" aria-hidden="true" />
+          <span v-else-if="tab.key === 'map'" class="i-carbon-map" aria-hidden="true" />
+          <span v-else class="i-carbon-book" aria-hidden="true" />
           <span>{{ tab.label }}</span>
           <span
             v-if="tab.badge && tab.badge > 0"
@@ -468,7 +474,7 @@ onMounted(() => {
 
       <template v-else>
         <!-- 子标签 1：出行概览 -->
-        <div v-if="subTab === 'main'" class="mt-4 space-y-4">
+        <div v-if="subTab === 'main'" class="module-card space-y-4">
           <!-- 顶部当前状态栏 -->
           <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div class="border border-gray-200 rounded-lg bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900/30">
@@ -670,7 +676,7 @@ onMounted(() => {
         </div>
 
         <!-- 子标签 2：结伴邀请 -->
-        <div v-else-if="subTab === 'invites'" class="mt-4 space-y-5">
+        <div v-else-if="subTab === 'invites'" class="module-card space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2 text-xs dark:bg-gray-900/30">
             <div class="text-gray-600 dark:text-gray-300">
               <span v-if="view.partner" class="text-blue-700 font-medium dark:text-blue-300">
@@ -887,7 +893,7 @@ onMounted(() => {
         </div>
 
         <!-- 子标签 3：旅行商店 -->
-        <div v-else-if="subTab === 'shop'" class="mt-4 space-y-5">
+        <div v-else-if="subTab === 'shop'" class="module-card space-y-5">
           <div>
             <h4 class="mb-2 flex items-center gap-2 text-sm text-gray-900 font-semibold dark:text-gray-100">
               <span class="inline-block h-2.5 w-2.5 rounded-full bg-amber-500" />
@@ -988,7 +994,7 @@ onMounted(() => {
         </div>
 
         <!-- 子标签 3：地图解锁 -->
-        <div v-else-if="subTab === 'map'" class="mt-4">
+        <div v-else-if="subTab === 'map'" class="module-card">
           <div class="mb-3 flex items-center justify-between">
             <span class="text-xs text-gray-500 dark:text-gray-400">
               已解锁 {{ cities.filter(c => c.unlocked).length }} / {{ cities.length }} 个地点
@@ -1023,7 +1029,7 @@ onMounted(() => {
         </div>
 
         <!-- 子标签 4：旅行游记 -->
-        <div v-else-if="subTab === 'diaries'" class="mt-4 space-y-3">
+        <div v-else-if="subTab === 'diaries'" class="module-card space-y-3">
           <div class="flex items-center justify-between">
             <span class="text-xs text-gray-500 dark:text-gray-400">最近旅行记录</span>
             <BaseButton size="sm" variant="secondary" :loading="diariesLoading" @click="travelStore.fetchDiaries(0, 20, String(currentAccountId))">

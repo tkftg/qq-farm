@@ -46,8 +46,8 @@ function tabClasses(active: boolean) {
 </script>
 
 <template>
-  <div class="min-w-0 w-full flex flex-wrap items-center gap-2 xl:w-auto xl:justify-end">
-    <div class="max-w-full min-w-0 w-full flex-none overflow-x-auto pb-1 xl:w-auto">
+  <div class="min-w-0 w-full flex flex-wrap items-center gap-2 catalog-controls">
+    <div class="max-w-full min-w-0 w-full overflow-x-auto xl:w-auto xl:mr-auto">
       <div class="shop-tabs min-w-max inline-flex gap-1 rounded-xl p-1">
         <button
           v-for="item in tabs"

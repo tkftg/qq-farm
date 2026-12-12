@@ -550,26 +550,25 @@ onUnmounted(() => {
 
 <template>
   <section class="page-stack">
-    <div class="module-card">
-      <div class="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <ShopAccountHeader
-          :account-name="currentAccount?.name"
-          :level="currentLevel"
-          :gold="currentGold"
-          :coupon="currentCoupon"
-          :diamond="userDiamond"
-          :gold-bean="userGoldBean"
-        />
+    <ShopAccountHeader
+      :account-name="currentAccount?.name"
+      :level="currentLevel"
+      :gold="currentGold"
+      :coupon="currentCoupon"
+      :diamond="userDiamond"
+      :gold-bean="userGoldBean"
+    />
 
-        <ShopTabToolbar
-          v-model:tab="tab"
-          :ascending="ascending"
-          :loading="isAnyLoading"
-          :disabled="!currentAccountId"
-          @toggle-ascending="ascending = !ascending"
-          @refresh="refreshAll"
-        />
-      </div>
+    <ShopTabToolbar
+      v-model:tab="tab"
+      :ascending="ascending"
+      :loading="isAnyLoading"
+      :disabled="!currentAccountId"
+      @toggle-ascending="ascending = !ascending"
+      @refresh="refreshAll"
+    />
+
+    <div class="module-card">
 
       <div v-if="!currentAccountId" class="empty-state rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
         请先选择账号，再查看商城。

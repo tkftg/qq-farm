@@ -169,64 +169,63 @@ onMounted(() => {
 
 <template>
   <section class="page-stack">
-    <div class="module-card">
-      <div class="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div class="min-w-0 flex flex-wrap items-center gap-3">
-          <div class="flex items-center gap-2">
-            <div class="i-carbon-book text-2xl text-emerald-500" />
-            <h1 class="text-xl font-bold">
-              图鉴
-            </h1>
-          </div>
-          <div class="flex flex-wrap items-center gap-2 text-sm">
-            <span class="h-8 flex items-center rounded-lg bg-emerald-50 px-3 text-xs text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300">
-              {{ summary.unlocked }}/{{ summary.total }} 已解锁
-            </span>
-            <span class="h-8 flex items-center rounded-lg bg-gray-50 px-3 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-              {{ lockedCount }}/{{ summary.total }} 未解锁
-            </span>
-            <span class="h-8 flex items-center rounded-lg bg-blue-50 px-3 text-xs text-blue-700 dark:bg-blue-900/20 dark:text-blue-300">
-              {{ summary.canBuy }} 可购买
-            </span>
-            <span class="h-8 flex items-center rounded-lg bg-amber-50 px-3 text-xs text-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
-              Lv.{{ userLevel }}
-            </span>
-          </div>
-        </div>
-
-        <div class="flex shrink-0 flex-wrap items-center gap-2">
-          <div class="h-9 inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
-            <button
-              v-for="item in typeTabs"
-              :key="item.value"
-              class="min-w-20 rounded-md px-3 text-sm font-medium transition"
-              :class="segmentedButtonClasses(illustratedType === item.value)"
-              :style="illustratedType === item.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
-              @click="illustratedType = item.value"
-            >
-              {{ item.label }}
-            </button>
-          </div>
-          <div class="h-9 inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
-            <button
-              v-for="item in filterTabs"
-              :key="item.value"
-              class="min-w-16 rounded-md px-3 text-sm font-medium transition"
-              :class="segmentedButtonClasses(filter === item.value)"
-              :style="filter === item.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
-              @click="filter = item.value"
-            >
-              {{ item.label }}
-            </button>
-          </div>
-          <BaseButton class="w-28" variant="primary" :loading="buying" :disabled="summary.canBuy <= 0" @click="confirmBuyAll">
-            一键购买
-          </BaseButton>
-          <BaseButton class="w-24" variant="primary" :loading="loading" @click="refreshList(true)">
-            刷新
-          </BaseButton>
-        </div>
+    <div class="page-stack">
+      <div class="flex items-center gap-2">
+        <div class="i-carbon-book text-2xl text-emerald-500" />
+        <h1 class="text-xl font-bold">
+          图鉴
+        </h1>
       </div>
+      <div class="catalog-summary">
+        <span class="h-8 flex items-center rounded-lg bg-emerald-50 px-3 text-xs text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300">
+          {{ summary.unlocked }}/{{ summary.total }} 已解锁
+        </span>
+        <span class="h-8 flex items-center rounded-lg bg-gray-50 px-3 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+          {{ lockedCount }}/{{ summary.total }} 未解锁
+        </span>
+        <span class="h-8 flex items-center rounded-lg bg-blue-50 px-3 text-xs text-blue-700 dark:bg-blue-900/20 dark:text-blue-300">
+          {{ summary.canBuy }} 可购买
+        </span>
+        <span class="h-8 flex items-center rounded-lg bg-amber-50 px-3 text-xs text-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
+          Lv.{{ userLevel }}
+        </span>
+      </div>
+    </div>
+
+    <div class="catalog-controls flex flex-wrap items-center gap-2">
+      <div class="h-9 inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+        <button
+          v-for="item in typeTabs"
+          :key="item.value"
+          class="min-w-20 rounded-md px-3 text-sm font-medium transition"
+          :class="segmentedButtonClasses(illustratedType === item.value)"
+          :style="illustratedType === item.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
+          @click="illustratedType = item.value"
+        >
+          {{ item.label }}
+        </button>
+      </div>
+      <div class="h-9 inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+        <button
+          v-for="item in filterTabs"
+          :key="item.value"
+          class="min-w-16 rounded-md px-3 text-sm font-medium transition"
+          :class="segmentedButtonClasses(filter === item.value)"
+          :style="filter === item.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
+          @click="filter = item.value"
+        >
+          {{ item.label }}
+        </button>
+      </div>
+      <BaseButton class="w-28" variant="primary" :loading="buying" :disabled="summary.canBuy <= 0" @click="confirmBuyAll">
+        一键购买
+      </BaseButton>
+      <BaseButton class="w-24" variant="primary" :loading="loading" @click="refreshList(true)">
+        刷新
+      </BaseButton>
+    </div>
+
+    <div class="module-card">
 
       <div v-if="error" class="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
         {{ error }}

@@ -327,11 +327,12 @@ function formatGrowTime(seconds: any) {
 </script>
 
 <template>
-  <div class="page-stack">
-    <h1>数据分析</h1>
-    <div class="analytics-tabs flex gap-2 overflow-x-auto">
+  <div class="page-stack index-layout">
+    <h1 class="index-heading">数据分析</h1>
+    <div class="analytics-tabs section-index flex gap-2 overflow-x-auto">
       <button
         class="shrink-0 border-b-2 px-4 py-2 text-sm font-medium transition-colors"
+        :aria-pressed="activeTab === 'crops'"
         :class="activeTab === 'crops'
           ? 'border-blue-500 text-blue-600 dark:border-blue-400 dark:text-blue-400'
           : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"
@@ -347,6 +348,7 @@ function formatGrowTime(seconds: any) {
       </button>
       <button
         class="shrink-0 border-b-2 px-4 py-2 text-sm font-medium transition-colors"
+        :aria-pressed="activeTab === 'blacklist'"
         :class="activeTab === 'blacklist'
           ? 'border-blue-500 text-blue-600 dark:border-blue-400 dark:text-blue-400'
           : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"
@@ -362,6 +364,7 @@ function formatGrowTime(seconds: any) {
       </button>
       <button
         class="shrink-0 border-b-2 px-4 py-2 text-sm font-medium transition-colors"
+        :aria-pressed="activeTab === 'strategy'"
         :class="activeTab === 'strategy'
           ? 'border-blue-500 text-blue-600 dark:border-blue-400 dark:text-blue-400'
           : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"

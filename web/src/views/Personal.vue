@@ -27,6 +27,7 @@ const currentPanel = computed(() =>
 
 <template>
   <div class="page-stack">
+    <h1>个人空间</h1>
     <div class="segmented personal-tabs">
       <button
         :aria-pressed="currentTab === 'farm'"
@@ -80,3 +81,28 @@ const currentPanel = computed(() =>
     </div>
   </div>
 </template>
+
+<style scoped>
+.personal-tabs {
+  width: 100%;
+  padding: 8px;
+  gap: 8px;
+  border: 1px solid var(--surface-border);
+  background: var(--surface-1);
+  box-shadow: var(--surface-shadow-soft);
+  border-radius: var(--radius);
+}
+.personal-tabs button { flex: 1; min-height: 48px; }
+.personal-tabs button > div { justify-content: center; }
+.personal-tabs button[aria-pressed="true"] {
+  color: white;
+  background: var(--theme-gradient);
+  box-shadow: var(--button-shadow);
+}
+@media (max-width: 767px) {
+  .personal-tabs { gap: 4px; padding: 4px; }
+  .personal-tabs button { padding: 8px 0; font-size: .75rem; }
+  .personal-tabs button > div { flex-direction: column; gap: 4px; }
+  .personal-tabs button span { margin: 0; }
+}
+</style>

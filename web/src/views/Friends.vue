@@ -810,8 +810,9 @@ async function handleDiscoverFriendGids() {
 </script>
 
 <template>
-  <div class="friends-page">
+  <div class="friends-page index-layout">
     <FriendsPageHeader
+      class="index-heading"
       v-model:search-keyword="searchKeyword"
       :active-tab="activeTab"
       :friends-count="friends.length"
@@ -822,6 +823,7 @@ async function handleDiscoverFriendGids() {
     />
 
     <FriendsTabs
+      class="section-index"
       v-model:active-tab="activeTab"
       :tabs="TABS"
       :blacklist-count="blacklist.length"

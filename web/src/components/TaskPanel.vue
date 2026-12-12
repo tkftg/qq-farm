@@ -62,7 +62,7 @@ function formatTaskProgress(task: any) {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="task-board grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
     <!-- Daily Overview (Daily Gifts & Tasks) -->
     <DailyOverview :daily-gifts="dailyGifts" />
 

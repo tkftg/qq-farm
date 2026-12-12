@@ -399,7 +399,7 @@ useIntervalFn(loadBag, 60000)
     </div>
 
     <div v-else>
-      <div class="mb-4 flex flex-wrap items-center gap-2">
+      <div class="panel-frame mb-6 flex flex-wrap items-center gap-2 p-4">
         <button
           v-for="cat in CATEGORY_OPTIONS"
           :key="cat.value"

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '@/api'
+import FarmLandscape from '@/components/FarmLandscape.vue'
 import LoginModals from '@/components/login/LoginModals.vue'
 import PasswordStrengthMeter from '@/components/login/PasswordStrengthMeter.vue'
 import UpdateLogModal from '@/components/login/UpdateLogModal.vue'
@@ -469,198 +470,174 @@ async function fetchGameVersion() {
 
 <template>
   <div class="login-container">
-    <svg class="field-lines" viewBox="0 0 1440 360" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <defs>
-        <g id="wheat">
-          <path d="M0 0v-40m0 10c-7-4-11-9-11-17 7 3 11 9 11 17Zm0 9c7-4 11-9 11-17-7 3-11 9-11 17ZM0-12c-7-4-11-9-11-17 7 3 11 9 11 17Z" />
-        </g>
-        <path id="furrow" d="M-80 170Q120 62 452 206T1040 360" />
-      </defs>
-      <g opacity=".55">
-        <circle cx="1170" cy="102" r="36" />
-        <path d="M-20 104Q132 18 262 98T570 124M820 165Q1020 33 1294 155M1010 180Q1300 30 1470 110" />
-        <path d="M300 22q10-2 16 8 5-12 16-12m5 30q6-1 10 6 3-9 11-9m720 18q7-4 15 5 3-12 13-12" />
-      </g>
-      <use href="#furrow" />
-      <use href="#furrow" transform="translate(-16 28)" />
-      <use href="#furrow" transform="translate(-32 60)" />
-      <use href="#furrow" transform="translate(-48 96)" />
-      <use href="#furrow" transform="translate(-64 136)" />
-      <use href="#furrow" transform="translate(-80 180)" />
-      <path d="M700 300Q1150 80 1490 210M840 338Q1200 110 1490 210M990 380Q1290 145 1490 210M1200 386Q1340 220 1490 210M1340 400Q1390 280 1490 210" />
-      <g transform="translate(185 125)">
-        <path d="M-50 0v-38l25-24 25 24v40m-50-40h50m-25-24h57l24 24H0m56 0V8M-34 0v-23h18V0M12-24h12v12H12zm24 0h12v12H36z" />
-        <path d="M80 14V-52m0 45c-23 0-10-64 0-64s23 64 0 64Zm22 27v-44m0 27c-18 0-9-48 0-48s18 48 0 48Z" />
-      </g>
-      <use href="#wheat" transform="translate(1250 171) rotate(-12)" />
-      <use href="#wheat" transform="translate(1282 171) scale(1.35)" />
-      <use href="#wheat" transform="translate(1314 170) rotate(12)" />
-    </svg>
-
     <main class="login-card">
-      <div class="logo-area">
-        <div class="logo-icon">
-          <img
-            v-if="loginLinks.logoUrl && !logoLoadFailed"
-            :src="loginLinks.logoUrl"
-            :alt="`${loginLinks.title || 'QQ农场智能助手'}图标`"
-            class="logo-image"
-            @error="logoLoadFailed = true"
-          >
-          <svg v-else width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" aria-hidden="true">
-            <path d="M5 21h14M12 21v-4a7 7 0 0 0-7-7H2a7 7 0 0 0 7 7h3Zm0 0v-5a9 9 0 0 1 9-9h1a9 9 0 0 1-9 9h-1" />
-          </svg>
-        </div>
-        <h1 class="logo-title">
-          {{ loginLinks.title || 'QQ农场智能助手' }}
-        </h1>
-        <p class="logo-subtitle">
-          {{ isLogin
-            ? (loginLinks.loginSubtitle || '欢迎回来，开启智慧农耕之旅')
-            : (loginLinks.registerSubtitle || '创建账号，开启智慧农耕之旅') }}
-        </p>
-      </div>
-
-      <form class="form-area" @submit.prevent="handleSubmit">
-        <div class="form-group">
-          <label class="form-label" for="username-field">
-            用户名
-          </label>
-          <BaseInput
-            id="username"
-            input-id="username-field"
-            v-model="username"
-            type="text"
-            placeholder="请输入用户名（3-32位字母数字下划线）"
-            required
-          />
-          <p v-if="username && !usernameValid.valid" class="form-hint error">
-            {{ usernameValid.message }}
+      <div class="welcome">
+        <FarmLandscape />
+        <div class="logo-area">
+          <div class="logo-icon">
+            <img
+              v-if="loginLinks.logoUrl && !logoLoadFailed"
+              :src="loginLinks.logoUrl"
+              :alt="`${loginLinks.title || 'QQ农场智能助手'}图标`"
+              class="logo-image"
+              @error="logoLoadFailed = true"
+            >
+            <svg v-else width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" aria-hidden="true">
+              <path d="M5 21h14M12 21v-4a7 7 0 0 0-7-7H2a7 7 0 0 0 7 7h3Zm0 0v-5a9 9 0 0 1 9-9h1a9 9 0 0 1-9 9h-1" />
+            </svg>
+          </div>
+          <h1 class="logo-title">
+            {{ loginLinks.title || 'QQ农场智能助手' }}
+          </h1>
+          <p class="logo-subtitle">
+            {{ isLogin
+              ? (loginLinks.loginSubtitle || '欢迎回来，开启智慧农耕之旅')
+              : (loginLinks.registerSubtitle || '创建账号，开启智慧农耕之旅') }}
           </p>
         </div>
+      </div>
+      <div class="credentials">
+        <form class="form-area" @submit.prevent="handleSubmit">
+          <div class="form-group">
+            <label class="form-label" for="username-field">
+              用户名
+            </label>
+            <BaseInput
+              id="username"
+              input-id="username-field"
+              v-model="username"
+              type="text"
+              placeholder="请输入用户名（3-32位字母数字下划线）"
+              required
+            />
+            <p v-if="username && !usernameValid.valid" class="form-hint error">
+              {{ usernameValid.message }}
+            </p>
+          </div>
 
-        <div class="form-group">
-          <label class="form-label" for="password-field">
-            密码
-          </label>
-          <BaseInput
-            id="password"
-            input-id="password-field"
-            v-model="password"
-            type="password"
-            placeholder="请输入密码"
-            required
-          />
-          <PasswordStrengthMeter
-            v-if="showPasswordStrength && password"
-            :strength="passwordStrength"
-            compact
-          />
-          <div v-if="error" class="message error-message">
-            <span class="message-icon i-carbon-warning" />
-            <div class="message-content">
-              {{ error }}
-              <span v-if="lockoutRemaining > 0" class="lockout-timer">
-                ({{ lockoutRemaining }} 分钟后解锁)
-              </span>
-              <span v-if="rateLimitRemaining > 0" class="lockout-timer">
-                ({{ rateLimitRemaining }} 秒后可重试)
-              </span>
+          <div class="form-group">
+            <label class="form-label" for="password-field">
+              密码
+            </label>
+            <BaseInput
+              id="password"
+              input-id="password-field"
+              v-model="password"
+              type="password"
+              placeholder="请输入密码"
+              required
+            />
+            <PasswordStrengthMeter
+              v-if="showPasswordStrength && password"
+              :strength="passwordStrength"
+              compact
+            />
+            <div v-if="error" class="message error-message">
+              <span class="message-icon i-carbon-warning" />
+              <div class="message-content">
+                {{ error }}
+                <span v-if="lockoutRemaining > 0" class="lockout-timer">
+                  ({{ lockoutRemaining }} 分钟后解锁)
+                </span>
+                <span v-if="rateLimitRemaining > 0" class="lockout-timer">
+                  ({{ rateLimitRemaining }} 秒后可重试)
+                </span>
+              </div>
+            </div>
+            <div v-if="success" class="message success-message">
+              <span class="message-icon i-carbon-checkmark-filled" />
+              {{ success }}
             </div>
           </div>
-          <div v-if="success" class="message success-message">
-            <span class="message-icon i-carbon-checkmark-filled" />
-            {{ success }}
+
+          <div v-if="!isLogin" class="form-group">
+            <label class="form-label" for="cardCode-field">
+              卡密
+            </label>
+
+            <div v-if="cardClaimEnabled" class="mb-2">
+              <button
+                type="button"
+                class="claim-card-btn"
+                :disabled="cardClaimLoading || claimStockEmpty"
+                @click="claimFreeCard"
+              >
+                <span v-if="cardClaimLoading" class="i-svg-spinners-90-ring-with-bg" />
+                <span v-else>{{ claimStockEmpty ? '暂无可领取卡密' : '免费领取卡密' }}</span>
+              </button>
+            </div>
+
+            <BaseInput
+              id="cardCode"
+              input-id="cardCode-field"
+              v-model="cardCode"
+              type="text"
+              placeholder="请输入卡密"
+              :required="!isLogin"
+            />
+            <p class="form-hint">
+              注册卡密由本站管理员发放。自行部署请使用配置好的管理员账号登录，管理员无需卡密。
+            </p>
           </div>
-        </div>
 
-        <div v-if="!isLogin" class="form-group">
-          <label class="form-label" for="cardCode-field">
-            卡密
-          </label>
-
-          <div v-if="cardClaimEnabled" class="mb-2">
-            <button
-              type="button"
-              class="claim-card-btn"
-              :disabled="cardClaimLoading || claimStockEmpty"
-              @click="claimFreeCard"
-            >
-              <span v-if="cardClaimLoading" class="i-svg-spinners-90-ring-with-bg" />
-              <span v-else>{{ claimStockEmpty ? '暂无可领取卡密' : '免费领取卡密' }}</span>
-            </button>
-          </div>
-
-          <BaseInput
-            id="cardCode"
-            input-id="cardCode-field"
-            v-model="cardCode"
-            type="text"
-            placeholder="请输入卡密"
-            :required="!isLogin"
-          />
-          <p class="form-hint">
-            注册卡密由本站管理员发放。自行部署请使用配置好的管理员账号登录，管理员无需卡密。
-          </p>
-        </div>
-
-        <BaseButton
-          type="submit"
-          variant="primary"
-          block
-          :loading="loading"
-          class="submit-btn"
-        >
-          <span v-if="!loading">{{ isLogin ? '登录' : '注册' }}</span>
-        </BaseButton>
-      </form>
-
-      <div class="switch-area" :class="{ 'single-action': !isLogin }">
-        <button
-          type="button"
-          class="switch-btn"
-          @click="toggleMode"
-        >
-          {{ isLogin ? '立即注册' : '立即登录' }}
-        </button>
-        <div v-if="isLogin" class="login-quick-actions">
-          <button type="button" class="quick-action-btn" @click="openResetVerifyModal">
-            忘记密码
-          </button>
-          <button type="button" class="quick-action-btn" @click="openRenewal">
-            账号续费
-          </button>
-        </div>
-      </div>
-
-      <div class="card-footer">
-        <div class="footer-info">
-          <a
-            v-if="loginLinks.purchaseUrl"
-            :href="loginLinks.purchaseUrl"
-            class="footer-link purchase-link"
+          <BaseButton
+            type="submit"
+            variant="primary"
+            block
+            :loading="loading"
+            class="submit-btn"
           >
-            购买卡密
-          </a>
-          <a
-            v-if="loginLinks.qqGroupUrl"
-            :href="loginLinks.qqGroupUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="footer-link qq-group-link"
-          >
-            加入QQ群
-          </a>
+            <span v-if="!loading">{{ isLogin ? '登录' : '注册' }}</span>
+          </BaseButton>
+        </form>
+
+        <div class="switch-area" :class="{ 'single-action': !isLogin }">
           <button
             type="button"
-            class="footer-link update-log-link"
-            @click="showUpdateLog = true"
+            class="switch-btn"
+            @click="toggleMode"
           >
-            更新日志
+            {{ isLogin ? '立即注册' : '立即登录' }}
           </button>
+          <div v-if="isLogin" class="login-quick-actions">
+            <button type="button" class="quick-action-btn" @click="openResetVerifyModal">
+              忘记密码
+            </button>
+            <button type="button" class="quick-action-btn" @click="openRenewal">
+              账号续费
+            </button>
+          </div>
         </div>
-        <div v-if="gameVersion" class="game-version">
-          当前游戏版本：{{ gameVersion }}
+
+        <div class="card-footer">
+          <div class="footer-info">
+            <a
+              v-if="loginLinks.purchaseUrl"
+              :href="loginLinks.purchaseUrl"
+              class="footer-link purchase-link"
+            >
+              购买卡密
+            </a>
+            <a
+              v-if="loginLinks.qqGroupUrl"
+              :href="loginLinks.qqGroupUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="footer-link qq-group-link"
+            >
+              加入QQ群
+            </a>
+            <button
+              type="button"
+              class="footer-link update-log-link"
+              @click="showUpdateLog = true"
+            >
+              更新日志
+            </button>
+          </div>
+          <div v-if="gameVersion" class="game-version">
+            当前游戏版本：{{ gameVersion }}
+          </div>
         </div>
       </div>
     </main>
@@ -707,27 +684,37 @@ async function fetchGameVersion() {
   padding: 32px var(--gutter);
   background: radial-gradient(ellipse at 50% 100%, var(--accent-soft), transparent 70%), var(--app-bg);
 }
-.field-lines {
-  position: fixed;
-  z-index: -1;
-  inset: auto 0 0;
-  width: 100%;
-  color: var(--theme-primary);
-  opacity: .2;
-  pointer-events: none;
-}
 .login-card {
-  width: min(100%, 448px);
+  width: min(100%, 1000px);
   min-width: 0;
   margin: auto;
-  padding: 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(352px, 1fr);
   border-radius: var(--radius);
   border: 1px solid var(--surface-border);
   box-shadow: var(--surface-shadow);
   background: var(--surface-1);
   font-size: .875rem;
+  overflow: hidden;
 }
-.logo-area { margin-bottom: 32px; }
+.welcome {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 48px 40px 320px;
+  background: linear-gradient(var(--surface-1), #9bc9fc);
+}
+.dark .welcome { background: linear-gradient(var(--surface-1), #111e44); }
+.welcome .farm-landscape {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: clamp(296px, 68%, 416px);
+  z-index: -1;
+  max-width: none;
+  mask-image: linear-gradient(transparent, black 22%);
+}
+.credentials { padding: 48px clamp(24px, 4vw, 56px); align-self: center; }
 .logo-icon {
   width: 48px;
   height: 48px;
@@ -775,7 +762,11 @@ async function fetchGameVersion() {
 .switch-area button, .footer-link { min-height: 24px; }
 .switch-area button:hover, .footer-link:hover { color: var(--accent-ink); text-decoration: underline; }
 @media (max-width: 767px) {
-  .login-card { padding: 24px; }
+  .login-card { grid-template-columns: minmax(0, 1fr); max-width: 480px; }
+  .welcome { padding: 24px 24px clamp(132px, 39vw, 192px); }
+  .welcome .farm-landscape { height: clamp(144px, 42vw, 200px); }
+  .credentials { padding: 24px; }
+  .logo-icon { margin-bottom: 12px; }
   .login-quick-actions { gap: 12px; }
 }
 @media (prefers-reduced-motion: no-preference) {

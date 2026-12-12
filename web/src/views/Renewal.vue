@@ -220,8 +220,8 @@ async function submitRenewal() {
 
 <template>
   <section class="renewal-page">
-    <div class="module-card">
-      <div class="mb-6 flex items-center gap-3">
+    <div class="renewal-layout">
+      <header class="index-heading flex items-center gap-3">
         <div class="i-carbon-renew text-2xl text-primary" />
         <div>
           <h1 class="text-2xl font-bold">
@@ -231,79 +231,79 @@ async function submitRenewal() {
             输入用户名和卡密，完成账号续费。
           </p>
         </div>
-      </div>
+      </header>
+      <div class="module-card renewal-guide">
+        <div class="grid mb-6 gap-3 sm:grid-cols-3">
+          <div class="ui-subtle-panel px-4 py-3 text-sm">
+            <div class="text-xs opacity-80">
+              步骤 1
+            </div>
+            <div class="mt-1 font-medium">
+              填写用户名
+            </div>
+          </div>
+          <div class="ui-subtle-panel px-4 py-3 text-sm">
+            <div class="text-xs opacity-80">
+              步骤 2
+            </div>
+            <div class="mt-1 font-medium">
+              输入卡密
+            </div>
+          </div>
+          <div class="ui-subtle-panel px-4 py-3 text-sm">
+            <div class="text-xs opacity-80">
+              步骤 3
+            </div>
+            <div class="mt-1 font-medium">
+              完成续费
+            </div>
+          </div>
+        </div>
 
-      <div class="grid mb-6 gap-3 md:grid-cols-3">
-        <div class="ui-subtle-panel px-4 py-3 text-sm">
-          <div class="text-xs opacity-80">
-            步骤 1
+        <div class="mb-6 rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+          {{ pageSummary }}
+        </div>
+
+        <div class="grid mb-6 gap-3 sm:grid-cols-3">
+          <div class="rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:bg-gray-900/40 dark:text-gray-200">
+            <div class="text-xs text-gray-500 dark:text-gray-400">
+              当前状态
+            </div>
+            <div class="mt-1 font-semibold">
+              {{ submitReadinessLabel }}
+            </div>
           </div>
-          <div class="mt-1 font-medium">
-            填写用户名
+          <div class="rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:bg-gray-900/40 dark:text-gray-200">
+            <div class="text-xs text-gray-500 dark:text-gray-400">
+              已填写字段
+            </div>
+            <div class="mt-1 font-semibold">
+              {{ filledFieldCount }} / 2
+            </div>
+          </div>
+          <div class="rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:bg-gray-900/40 dark:text-gray-200">
+            <div class="text-xs text-gray-500 dark:text-gray-400">
+              成功后跳转
+            </div>
+            <div class="mt-1 font-semibold">
+              {{ `${redirectSeconds} 秒后返回登录` }}
+            </div>
           </div>
         </div>
-        <div class="ui-subtle-panel px-4 py-3 text-sm">
-          <div class="text-xs opacity-80">
-            步骤 2
+
+        <div class="grid gap-3">
+          <div class="rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+            {{ isLoggedIn ? '当前已登录，将直接为当前账号续费并同步刷新本地账号信息。' : '时间卡会延长账号有效期；额度卡会增加可添加账号数量。若返回失败，优先核对用户名是否与当前登录名一致。' }}
           </div>
-          <div class="mt-1 font-medium">
-            输入卡密
-          </div>
-        </div>
-        <div class="ui-subtle-panel px-4 py-3 text-sm">
-          <div class="text-xs opacity-80">
-            步骤 3
-          </div>
-          <div class="mt-1 font-medium">
-            完成续费
+          <div
+            class="rounded-2xl px-4 py-3 text-sm"
+            :class="normalizedCardCode ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-300' : 'bg-gray-50 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300'"
+          >
+            {{ cardUsageSummary }}
           </div>
         </div>
       </div>
-
-      <div class="mb-6 rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-        {{ pageSummary }}
-      </div>
-
-      <div class="grid mb-6 gap-3 md:grid-cols-3">
-        <div class="rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:bg-gray-900/40 dark:text-gray-200">
-          <div class="text-xs text-gray-500 dark:text-gray-400">
-            当前状态
-          </div>
-          <div class="mt-1 font-semibold">
-            {{ submitReadinessLabel }}
-          </div>
-        </div>
-        <div class="rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:bg-gray-900/40 dark:text-gray-200">
-          <div class="text-xs text-gray-500 dark:text-gray-400">
-            已填写字段
-          </div>
-          <div class="mt-1 font-semibold">
-            {{ filledFieldCount }} / 2
-          </div>
-        </div>
-        <div class="rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:bg-gray-900/40 dark:text-gray-200">
-          <div class="text-xs text-gray-500 dark:text-gray-400">
-            成功后跳转
-          </div>
-          <div class="mt-1 font-semibold">
-            {{ `${redirectSeconds} 秒后返回登录` }}
-          </div>
-        </div>
-      </div>
-
-      <div class="grid mb-6 gap-3 md:grid-cols-2">
-        <div class="rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-          {{ isLoggedIn ? '当前已登录，将直接为当前账号续费并同步刷新本地账号信息。' : '时间卡会延长账号有效期；额度卡会增加可添加账号数量。若返回失败，优先核对用户名是否与当前登录名一致。' }}
-        </div>
-        <div
-          class="rounded-2xl px-4 py-3 text-sm"
-          :class="normalizedCardCode ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-300' : 'bg-gray-50 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300'"
-        >
-          {{ cardUsageSummary }}
-        </div>
-      </div>
-
-      <form class="space-y-4" @submit.prevent="submitRenewal">
+      <form class="module-card space-y-4" @submit.prevent="submitRenewal">
         <BaseInput
           v-model="username"
           label="用户名"

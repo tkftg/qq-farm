@@ -282,9 +282,9 @@ watch(connected, (value) => {
 </script>
 
 <template>
-  <div class="panel-frame">
+  <div class="page-stack pasture-panel">
     <!-- 卡片头 -->
-    <div class="flex flex-col items-stretch justify-between gap-3 border-b border-gray-100 p-4 sm:flex-row sm:items-center dark:border-gray-700">
+    <div class="page-heading-row">
       <div>
         <h3 class="flex items-center gap-2 text-lg font-bold">
           <div class="i-carbon-home text-xl" />
@@ -316,7 +316,7 @@ watch(connected, (value) => {
     </div>
 
     <!-- 药丸汇总 -->
-    <div class="grid grid-cols-3 gap-2 border-b border-gray-100 bg-gray-50 p-3 text-xs sm:flex sm:flex-wrap sm:gap-4 dark:border-gray-700 dark:bg-gray-900/50 sm:p-4">
+    <div class="pasture-counts">
       <div
         v-for="pill in pills"
         :key="pill.key"
@@ -331,12 +331,12 @@ watch(connected, (value) => {
     <!-- 未连接 -->
     <div
       v-if="!connected"
-      class="m-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-200"
+      class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-200"
     >
       账号未连接，牧场数据不可用。等登录恢复后会自动刷新。
     </div>
 
-    <div class="p-2 sm:p-4">
+    <div class="module-card">
       <!-- 空态 -->
       <div
         v-if="!hasData && !loading"
