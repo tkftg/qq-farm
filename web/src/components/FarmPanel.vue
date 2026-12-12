@@ -7,6 +7,7 @@ import LandCard from '@/components/LandCard.vue'
 import { useAccountStore } from '@/stores/account'
 import { useFarmStore } from '@/stores/farm'
 import { useStatusStore } from '@/stores/status'
+import { canFilterLand, getLandTexture } from '@/utils/land-texture'
 
 const farmStore = useFarmStore()
 const accountStore = useAccountStore()
@@ -255,20 +256,6 @@ function updateFarmStageSize() {
   farmStageWidth.value = Math.min(availableWidth, FARM_CANVAS_WIDTH, availableHeight * FARM_CANVAS_WIDTH / FARM_CANVAS_HEIGHT)
 }
 
-function getLandTextureUrl(land: any) {
-  const level = Math.min(5, Math.max(1, Number(land?.level) || 1))
-  if (Number(land?.plantSize) > 1)
-    return `/game-config/land_images/land_valid${level}_2x2.png`
-  if (land?.status === 'locked')
-    return '/game-config/land_images/land_locked.png'
-  return `/game-config/land_images/${land?.needWater ? `land_dry${level}` : `land_valid${level}`}.png`
-}
-
-function shouldRotateLandTexture(land: any) {
-  const level = Number(land?.level) || 1
-  return level === 5
-}
-
 function loadCanvasImage(src: string) {
   const cached = imageCache.get(src)
   if (cached)
@@ -305,27 +292,28 @@ async function drawFarmCanvas() {
 
   const visibleLands = displayLands.value
     .sort((a, b) => getCanvasPosition(a).y - getCanvasPosition(b).y)
-  const textures = await Promise.all(visibleLands.map(land => loadCanvasImage(getLandTextureUrl(land)).catch(() => null)))
-  visibleLands.forEach((land, index) => {
+  const tiles = await Promise.all(visibleLands.map(async (land) => {
+    const { url, rotate, filter } = getLandTexture(land)
+    const texture = filter && !canFilterLand ? null : await loadCanvasImage(url).catch(() => null)
+    return { land, texture, rotate, filter }
+  }))
+  tiles.forEach(({ land, texture, rotate, filter }) => {
     if (selectedLandId.value === Number(land?.id))
       return
-    const texture = textures[index]
     if (!texture)
       return
     const { x, y } = getCanvasPosition(land)
     const large = Number(land?.plantSize) > 1
     const width = large ? MERGED_LAND_WIDTH : SINGLE_LAND_WIDTH
     const height = large ? MERGED_LAND_HEIGHT : SINGLE_LAND_HEIGHT
-    if (shouldRotateLandTexture(land)) {
-      context.save()
-      context.translate(x, y)
+    context.save()
+    context.translate(x, y)
+    if (rotate)
       context.rotate(Math.PI)
-      context.drawImage(texture, -width / 2, -height / 2, width, height)
-      context.restore()
-    }
-    else {
-      context.drawImage(texture, x - width / 2, y - height / 2, width, height)
-    }
+    if (filter)
+      context.filter = filter
+    context.drawImage(texture, -width / 2, -height / 2, width, height)
+    context.restore()
   })
 }
 
@@ -684,8 +672,8 @@ onUnmounted(() => {
   display: none;
 }
 
-.iso-farm-stage :deep(.land-card-selected .land-ground-single),
-.iso-farm-stage :deep(.land-card-selected .land-ground-merged) {
+.iso-farm-stage :deep(:is(.land-card-selected, .land-ground-fallback) .land-ground-single),
+.iso-farm-stage :deep(:is(.land-card-selected, .land-ground-fallback) .land-ground-merged) {
   display: block;
   left: 50%;
   top: 50%;
@@ -694,11 +682,15 @@ onUnmounted(() => {
   max-height: none;
   object-fit: fill;
   opacity: 1;
-  transform: translate(-50%, -50%);
+  filter: none;
+}
+
+.iso-farm-stage :deep(.land-card-selected .land-ground-single),
+.iso-farm-stage :deep(.land-card-selected .land-ground-merged) {
   filter: saturate(1.08) brightness(1.06) drop-shadow(0 10px 7px rgb(62 46 27 / 0.35));
 }
 
-.iso-farm-stage :deep(.land-card-selected .land-ground-layer) {
+.iso-farm-stage :deep(:is(.land-card-selected, .land-ground-fallback) .land-ground-layer) {
   inset: 0;
 }
 
