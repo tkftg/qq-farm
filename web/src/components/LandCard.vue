@@ -502,41 +502,41 @@ function getIsometricBubbleClass(targetLand: any) {
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
-            <div class="text-[10px] text-gray-400">
+            <div class="text-xs bubble-label">
               土地 #{{ land.id }}
             </div>
             <div class="truncate text-sm text-gray-900 font-bold dark:text-gray-100">
               {{ land.plantName || '未种植' }}
             </div>
           </div>
-          <span class="shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-[10px] text-green-700 font-medium dark:bg-green-900/30 dark:text-green-300">{{ statusLabel }}</span>
+          <span class="shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700 font-medium dark:bg-green-900/30 dark:text-green-300">{{ statusLabel }}</span>
         </div>
 
         <div class="grid grid-cols-2 mt-2 gap-2 text-xs">
-          <div class="rounded-lg bg-gray-50 p-2 dark:bg-gray-900/60">
-            <div class="text-[10px] text-gray-400">
+          <div class="bubble-stat rounded-lg p-2">
+            <div class="text-xs bubble-label">
               成熟倒计时
             </div>
-            <div class="mt-0.5 font-semibold tabular-nums">
+            <div class="mt-1 text-sm font-semibold tabular-nums">
               {{ land.matureInSec > 0 ? formatTime(land.matureInSec) : '—' }}
             </div>
           </div>
-          <div class="rounded-lg bg-gray-50 p-2 dark:bg-gray-900/60">
-            <div class="text-[10px] text-gray-400">
+          <div class="bubble-stat rounded-lg p-2">
+            <div class="text-xs bubble-label">
               生长季数
             </div>
-            <div class="mt-0.5 font-semibold">
+            <div class="mt-1 text-sm font-semibold">
               {{ land.totalSeason > 0 ? `${land.currentSeason}/${land.totalSeason}` : '—' }}
             </div>
           </div>
         </div>
 
         <div v-if="phaseProgress" class="mt-2 rounded-lg bg-emerald-50 p-2 dark:bg-emerald-950/30">
-          <div class="flex items-center justify-between gap-2 text-[11px]">
+          <div class="flex items-center justify-between gap-2 text-xs">
             <span class="truncate text-emerald-700 font-medium dark:text-emerald-300">
               {{ land.phaseName || '当前阶段' }}
             </span>
-            <span class="shrink-0 text-emerald-600 font-semibold tabular-nums dark:text-emerald-300">
+            <span class="shrink-0 text-emerald-700 font-semibold tabular-nums dark:text-emerald-300">
               {{ phaseProgress.percent }}%
             </span>
           </div>
@@ -546,38 +546,38 @@ function getIsometricBubbleClass(targetLand: any) {
               :style="{ width: `${phaseProgress.percent}%` }"
             />
           </div>
-          <div v-if="phaseProgress.duration > 0" class="mt-1 flex justify-between text-[10px] text-gray-400 tabular-nums">
+          <div v-if="phaseProgress.duration > 0" class="mt-1 flex justify-between text-xs bubble-label tabular-nums">
             <span>已进行 {{ formatTime(phaseProgress.elapsed) }}</span>
             <span>本阶段 {{ formatTime(phaseProgress.duration) }}</span>
           </div>
         </div>
 
         <div v-if="mutantEffects.length > 0" class="mt-2 rounded-lg bg-pink-50 p-2 dark:bg-pink-950/30">
-          <div class="mb-1 text-[10px] text-pink-500 font-medium dark:text-pink-300">
+          <div class="mb-1 text-xs text-pink-700 font-medium dark:text-pink-300">
             变异效果
           </div>
           <div class="flex flex-wrap gap-1.5">
             <div
               v-for="effect in mutantEffects"
               :key="`bubble-${land.id}-${effect.id}-${effect.icon}`"
-              class="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-[11px] text-pink-700 shadow-sm dark:bg-gray-900 dark:text-pink-200"
+              class="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-xs text-pink-700 shadow-sm dark:bg-gray-900 dark:text-pink-200"
             >
               <img :src="effect.image" :alt="effect.name" class="h-4 w-4 object-contain">
               <span class="font-medium">{{ effect.name }}</span>
-              <span v-if="effect.tag && effect.tag !== '无'" class="text-[10px] text-pink-400">· {{ effect.tag }}</span>
+              <span v-if="effect.tag && effect.tag !== '无'" class="text-xs text-pink-700 dark:text-pink-300">· {{ effect.tag }}</span>
             </div>
           </div>
-          <div class="mt-2 rounded-md bg-white/85 px-2 py-1.5 text-[11px] text-pink-700 shadow-sm space-y-1 dark:bg-gray-900/85 dark:text-pink-200">
+          <div class="mt-2 rounded-md bg-white/85 px-2 py-1.5 text-xs text-pink-700 shadow-sm space-y-1 dark:bg-gray-900/85 dark:text-pink-200">
             <div v-for="effect in mutantEffects" :key="`description-${effect.id}-${effect.icon}`">
               {{ effect.description || effect.name }}
             </div>
           </div>
         </div>
 
-        <div v-if="land.needWater || land.needWeed || land.needBug" class="mt-2 flex flex-wrap gap-1 text-[10px]">
-          <span v-if="land.needWater" class="rounded-full bg-blue-100 px-2 py-0.5 text-blue-700">需要浇水</span>
-          <span v-if="land.needWeed" class="rounded-full bg-green-100 px-2 py-0.5 text-green-700">需要除草</span>
-          <span v-if="land.needBug" class="rounded-full bg-red-100 px-2 py-0.5 text-red-700">需要除虫</span>
+        <div v-if="land.needWater || land.needWeed || land.needBug" class="mt-2 flex flex-wrap gap-1 text-xs">
+          <span v-if="land.needWater" class="rounded-full bg-blue-100 px-2 py-0.5 text-blue-700 dark:bg-blue-900/40 dark:text-blue-200">需要浇水</span>
+          <span v-if="land.needWeed" class="rounded-full bg-green-100 px-2 py-0.5 text-green-700 dark:bg-green-900/40 dark:text-green-200">需要除草</span>
+          <span v-if="land.needBug" class="rounded-full bg-red-100 px-2 py-0.5 text-red-700 dark:bg-red-900/40 dark:text-red-200">需要除虫</span>
         </div>
 
         <div v-if="isFertilizable || isRemovable" class="grid grid-cols-2 mt-2 gap-2">
@@ -1201,10 +1201,11 @@ function getIsometricBubbleClass(targetLand: any) {
   width: min(240px, calc(100vw - 40px));
   display: none;
   padding: 12px;
-  border: 1px solid rgb(226 232 240);
-  border-radius: 12px;
-  background: rgb(255 255 255 / 0.98);
-  color: #334155;
+  border: 1px solid var(--surface-border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  text-shadow: none;
   text-align: left;
   box-shadow: 0 14px 32px rgb(15 23 42 / 0.24);
   transform: translateX(-50%);
@@ -1217,8 +1218,8 @@ function getIsometricBubbleClass(targetLand: any) {
   width: 12px;
   height: 12px;
   content: '';
-  border-left: 1px solid rgb(226 232 240);
-  border-top: 1px solid rgb(226 232 240);
+  border-left: 1px solid var(--surface-border-strong);
+  border-top: 1px solid var(--surface-border-strong);
   background: inherit;
   transform: translateX(-50%) rotate(45deg);
 }
@@ -1237,16 +1238,16 @@ function getIsometricBubbleClass(targetLand: any) {
   top: auto;
   bottom: -7px;
   border: 0;
-  border-right: 1px solid rgb(226 232 240);
-  border-bottom: 1px solid rgb(226 232 240);
+  border-right: 1px solid var(--surface-border-strong);
+  border-bottom: 1px solid var(--surface-border-strong);
 }
 
 .land-bubble-floating.land-bubble-floating-below::before {
   top: -7px;
   bottom: auto;
   border: 0;
-  border-left: 1px solid rgb(226 232 240);
-  border-top: 1px solid rgb(226 232 240);
+  border-left: 1px solid var(--surface-border-strong);
+  border-top: 1px solid var(--surface-border-strong);
 }
 
 .land-card-selected .land-bubble {
@@ -1286,8 +1287,8 @@ function getIsometricBubbleClass(targetLand: any) {
   top: auto;
   bottom: -7px;
   border: 0;
-  border-right: 1px solid rgb(226 232 240);
-  border-bottom: 1px solid rgb(226 232 240);
+  border-right: 1px solid var(--surface-border-strong);
+  border-bottom: 1px solid var(--surface-border-strong);
 }
 
 .land-isometric.land-grid-column-1 .land-bubble,
@@ -1304,8 +1305,8 @@ function getIsometricBubbleClass(targetLand: any) {
   top: -7px;
   bottom: auto;
   border: 0;
-  border-left: 1px solid rgb(226 232 240);
-  border-top: 1px solid rgb(226 232 240);
+  border-left: 1px solid var(--surface-border-strong);
+  border-top: 1px solid var(--surface-border-strong);
 }
 
 .land-isometric.land-bubble-below.land-grid-column-1 .land-bubble,
@@ -1330,10 +1331,16 @@ function getIsometricBubbleClass(targetLand: any) {
   opacity: 0.35;
 }
 
-:global(.dark) .land-bubble {
-  border-color: #475569;
-  background: rgb(31 41 55 / 0.98);
-  color: #e5e7eb;
+.bubble-label {
+  color: var(--muted-text);
+}
+
+.bubble-stat {
+  background: var(--surface-2);
+}
+
+.bubble-action:enabled:hover {
+  background: var(--surface-2);
 }
 
 .land-ground-single {
@@ -1387,9 +1394,9 @@ function getIsometricBubbleClass(targetLand: any) {
     0 0 5px rgba(255, 255, 255, 0.88);
 }
 
-:global(.dark) .land-card-name,
-:global(.dark) .land-card-meta,
-:global(.dark) .land-card-season {
+.dark .land-card-name,
+.dark .land-card-meta,
+.dark .land-card-season {
   text-shadow:
     0 1px 2px rgba(0, 0, 0, 0.95),
     0 0 5px rgba(0, 0, 0, 0.8);
@@ -1403,7 +1410,7 @@ function getIsometricBubbleClass(targetLand: any) {
   justify-content: center;
   gap: 3px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.78);
+  background: var(--surface-1);
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
@@ -1423,9 +1430,9 @@ function getIsometricBubbleClass(targetLand: any) {
   color: #475569;
 }
 
-:global(.dark) .land-level-black .land-card-id,
-:global(.dark) .land-level-black .land-card-meta,
-:global(.dark) .land-level-black .land-card-season {
+.dark .land-level-black .land-card-id,
+.dark .land-level-black .land-card-meta,
+.dark .land-level-black .land-card-season {
   color: #cbd5e1;
 }
 
@@ -1434,16 +1441,8 @@ function getIsometricBubbleClass(targetLand: any) {
   text-shadow: none;
 }
 
-:global(.dark) .land-level-black .land-card-name {
+.dark .land-level-black .land-card-name {
   color: #f8fafc;
   text-shadow: 0 1px 1px rgba(0, 0, 0, 0.65);
-}
-
-.land-level-black .land-action-button {
-  background: rgba(255, 255, 255, 0.78);
-}
-
-:global(.dark) .land-level-black .land-action-button {
-  background: rgba(255, 255, 255, 0.9);
 }
 </style>
