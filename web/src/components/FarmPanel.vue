@@ -7,7 +7,7 @@ import LandCard from '@/components/LandCard.vue'
 import { useAccountStore } from '@/stores/account'
 import { useFarmStore } from '@/stores/farm'
 import { useStatusStore } from '@/stores/status'
-import { canFilterLand, getLandTexture } from '@/utils/land-texture'
+import { getLandTexture } from '@/utils/land-texture'
 
 const farmStore = useFarmStore()
 const accountStore = useAccountStore()
@@ -293,11 +293,10 @@ async function drawFarmCanvas() {
   const visibleLands = displayLands.value
     .sort((a, b) => getCanvasPosition(a).y - getCanvasPosition(b).y)
   const tiles = await Promise.all(visibleLands.map(async (land) => {
-    const { url, rotate, filter } = getLandTexture(land)
-    const texture = filter && !canFilterLand ? null : await loadCanvasImage(url).catch(() => null)
-    return { land, texture, rotate, filter }
+    const texture = await loadCanvasImage(getLandTexture(land).url).catch(() => null)
+    return { land, texture }
   }))
-  tiles.forEach(({ land, texture, rotate, filter }) => {
+  tiles.forEach(({ land, texture }) => {
     if (selectedLandId.value === Number(land?.id))
       return
     if (!texture)
@@ -306,14 +305,7 @@ async function drawFarmCanvas() {
     const large = Number(land?.plantSize) > 1
     const width = large ? MERGED_LAND_WIDTH : SINGLE_LAND_WIDTH
     const height = large ? MERGED_LAND_HEIGHT : SINGLE_LAND_HEIGHT
-    context.save()
-    context.translate(x, y)
-    if (rotate)
-      context.rotate(Math.PI)
-    if (filter)
-      context.filter = filter
-    context.drawImage(texture, -width / 2, -height / 2, width, height)
-    context.restore()
+    context.drawImage(texture, x - width / 2, y - height / 2, width, height)
   })
 }
 
@@ -672,8 +664,8 @@ onUnmounted(() => {
   display: none;
 }
 
-.iso-farm-stage :deep(:is(.land-card-selected, .land-ground-fallback) .land-ground-single),
-.iso-farm-stage :deep(:is(.land-card-selected, .land-ground-fallback) .land-ground-merged) {
+.iso-farm-stage :deep(.land-card-selected .land-ground-single),
+.iso-farm-stage :deep(.land-card-selected .land-ground-merged) {
   display: block;
   left: 50%;
   top: 50%;
@@ -682,15 +674,10 @@ onUnmounted(() => {
   max-height: none;
   object-fit: fill;
   opacity: 1;
-  filter: none;
+  filter: drop-shadow(0 10px 7px rgb(62 46 27 / 0.35));
 }
 
-.iso-farm-stage :deep(.land-card-selected .land-ground-single),
-.iso-farm-stage :deep(.land-card-selected .land-ground-merged) {
-  filter: saturate(1.08) brightness(1.06) drop-shadow(0 10px 7px rgb(62 46 27 / 0.35));
-}
-
-.iso-farm-stage :deep(:is(.land-card-selected, .land-ground-fallback) .land-ground-layer) {
+.iso-farm-stage :deep(.land-card-selected .land-ground-layer) {
   inset: 0;
 }
 

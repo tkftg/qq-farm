@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { canFilterLand, getLandTexture } from '@/utils/land-texture'
+import { getLandTexture } from '@/utils/land-texture'
 
 const props = withDefaults(defineProps<{
   land: any
@@ -287,7 +287,6 @@ function getIsometricBubbleClass(targetLand: any) {
         'land-isometric': isometric,
         'land-isometric-size-2': isometric && Number(land.plantSize) > 1,
         'land-card-selected': selected,
-        'land-ground-fallback': isometric && !canFilterLand && !!ground.filter,
       },
     ]"
     :style="getFarmGridStyle(land)"
@@ -309,16 +308,12 @@ function getIsometricBubbleClass(targetLand: any) {
     />
     <div
       class="land-ground-layer pointer-events-none absolute inset-0"
-      :style="{ filter: ground.filter }"
       aria-hidden="true"
     >
       <img
         :src="ground.url"
         alt=""
-        :class="[
-          Number(land.plantSize) > 1 ? 'land-ground-merged' : 'land-ground-single',
-          { 'land-ground-rotated': ground.rotate },
-        ]"
+        :class="Number(land.plantSize) > 1 ? 'land-ground-merged' : 'land-ground-single'"
       >
     </div>
 
@@ -1324,11 +1319,6 @@ function getIsometricBubbleClass(targetLand: any) {
   transform: translate(-50%, -50%);
   opacity: 0.82;
   filter: saturate(1.05) drop-shadow(0 3px 4px rgba(71, 53, 35, 0.16));
-}
-
-.land-ground-single.land-ground-rotated,
-.land-ground-merged.land-ground-rotated {
-  transform: translate(-50%, -50%) rotate(180deg);
 }
 
 .land-card.col-span-2 .land-ground-layer,
