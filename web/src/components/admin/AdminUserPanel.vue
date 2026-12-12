@@ -156,7 +156,7 @@ function formatUserCardDate(timestamp: number | null) {
       </div>
     </div>
 
-    <div v-if="usersLoading" class="py-8 text-center text-gray-500">
+    <div v-if="usersLoading" role="status" class="loading-state py-8 text-center text-gray-500">
       <div i-svg-spinners-90-ring-with-bg class="mb-2 inline-block text-2xl" />
       <div>加载中...</div>
     </div>
@@ -257,7 +257,7 @@ function formatUserCardDate(timestamp: number | null) {
               </td>
             </tr>
             <tr v-if="filteredUsers.length === 0">
-              <td colspan="7" class="px-3 py-8 text-center text-gray-500 dark:text-gray-400">
+              <td colspan="7" class="empty-state px-3 py-8 text-center text-gray-500 dark:text-gray-400">
                 <div class="i-carbon-user-multiple mx-auto mb-2 text-3xl text-gray-300" />
                 <div class="text-sm">
                   {{ userSearchQuery.trim() ? '没有找到匹配的用户' : '暂无用户' }}

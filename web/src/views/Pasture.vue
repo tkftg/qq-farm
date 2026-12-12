@@ -8,7 +8,7 @@ import PasturePanel from '@/components/PasturePanel.vue'
 </script>
 
 <template>
-  <div class="space-y-5">
+  <div class="page-stack">
     <div>
       <h1 class="text-xl text-gray-900 font-semibold dark:text-gray-100">
         牧场

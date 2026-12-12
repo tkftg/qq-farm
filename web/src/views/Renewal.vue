@@ -219,10 +219,10 @@ async function submitRenewal() {
 </script>
 
 <template>
-  <section class="mx-auto max-w-xl py-8 space-y-6">
-    <div class="rounded-3xl bg-white p-8 shadow-sm dark:bg-gray-800">
+  <section class="renewal-page">
+    <div class="module-card">
       <div class="mb-6 flex items-center gap-3">
-        <div class="i-carbon-renew text-2xl text-emerald-500" />
+        <div class="i-carbon-renew text-2xl text-primary" />
         <div>
           <h1 class="text-2xl font-bold">
             续费中心
@@ -233,8 +233,8 @@ async function submitRenewal() {
         </div>
       </div>
 
-      <div class="grid mb-6 gap-3 sm:grid-cols-3">
-        <div class="rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300">
+      <div class="grid mb-6 gap-3 md:grid-cols-3">
+        <div class="ui-subtle-panel px-4 py-3 text-sm">
           <div class="text-xs opacity-80">
             步骤 1
           </div>
@@ -242,7 +242,7 @@ async function submitRenewal() {
             填写用户名
           </div>
         </div>
-        <div class="rounded-2xl bg-blue-50 px-4 py-3 text-sm text-blue-700 dark:bg-blue-900/20 dark:text-blue-300">
+        <div class="ui-subtle-panel px-4 py-3 text-sm">
           <div class="text-xs opacity-80">
             步骤 2
           </div>
@@ -250,7 +250,7 @@ async function submitRenewal() {
             输入卡密
           </div>
         </div>
-        <div class="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
+        <div class="ui-subtle-panel px-4 py-3 text-sm">
           <div class="text-xs opacity-80">
             步骤 3
           </div>
@@ -264,7 +264,7 @@ async function submitRenewal() {
         {{ pageSummary }}
       </div>
 
-      <div class="grid mb-6 gap-3 sm:grid-cols-3">
+      <div class="grid mb-6 gap-3 md:grid-cols-3">
         <div class="rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:bg-gray-900/40 dark:text-gray-200">
           <div class="text-xs text-gray-500 dark:text-gray-400">
             当前状态
@@ -291,7 +291,7 @@ async function submitRenewal() {
         </div>
       </div>
 
-      <div class="grid mb-6 gap-3 sm:grid-cols-2">
+      <div class="grid mb-6 gap-3 md:grid-cols-2">
         <div class="rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
           {{ isLoggedIn ? '当前已登录，将直接为当前账号续费并同步刷新本地账号信息。' : '时间卡会延长账号有效期；额度卡会增加可添加账号数量。若返回失败，优先核对用户名是否与当前登录名一致。' }}
         </div>
@@ -345,7 +345,7 @@ async function submitRenewal() {
               </span>
             </div>
 
-            <div class="grid gap-3 sm:grid-cols-2">
+            <div class="grid gap-3 md:grid-cols-2">
               <div class="rounded-xl bg-white/70 px-3 py-2 text-gray-700 dark:bg-gray-950/20 dark:text-gray-200">
                 <div class="text-xs text-gray-500 dark:text-gray-400">
                   生效结果

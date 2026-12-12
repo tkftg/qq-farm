@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 
 const props = defineProps<{
   type?: string
+  inputId?: string
   placeholder?: string
   label?: string
   disabled?: boolean
@@ -38,6 +39,7 @@ function updateModel(event: Event) {
     </label>
     <div class="relative">
       <input
+        :id="inputId"
         :value="model"
         :type="inputType"
         :placeholder="placeholder"
@@ -53,6 +55,7 @@ function updateModel(event: Event) {
         v-if="type === 'password'"
         type="button"
         class="absolute right-3 top-1/2 text-gray-400 -translate-y-1/2 hover:text-gray-600 dark:hover:text-gray-300"
+        :aria-label="showPassword ? '隐藏密码' : '显示密码'"
         @click="showPassword = !showPassword"
       >
         <div v-if="showPassword" class="i-carbon-view-off" />
@@ -63,6 +66,7 @@ function updateModel(event: Event) {
         v-else-if="clearable && model"
         type="button"
         class="absolute right-3 top-1/2 text-gray-400 -translate-y-1/2 hover:text-gray-600 dark:hover:text-gray-300"
+        aria-label="清空输入"
         @click="model = ''; emit('clear')"
       >
         <div class="i-carbon-close" />

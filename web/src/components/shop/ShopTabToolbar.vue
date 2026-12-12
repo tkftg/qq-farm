@@ -48,13 +48,13 @@ function tabClasses(active: boolean) {
 <template>
   <div class="min-w-0 w-full flex flex-wrap items-center gap-2 xl:w-auto xl:justify-end">
     <div class="max-w-full min-w-0 w-full flex-none overflow-x-auto pb-1 xl:w-auto">
-      <div class="h-9 min-w-max inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+      <div class="shop-tabs min-w-max inline-flex gap-1 rounded-xl p-1">
         <button
           v-for="item in tabs"
           :key="item.value"
-          class="min-w-20 shrink-0 rounded-md px-3 text-sm font-medium transition"
+          class="min-w-20 shrink-0 rounded-lg px-3 py-2 text-sm font-medium transition"
           :class="tabClasses(tab === item.value)"
-          :style="tab === item.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
+          :style="tab === item.value ? { background: 'var(--theme-gradient)' } : {}"
           @click="emit('update:tab', item.value)"
         >
           {{ item.label }}

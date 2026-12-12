@@ -67,7 +67,7 @@ function formatTaskProgress(task: any) {
     <DailyOverview :daily-gifts="dailyGifts" />
 
     <!-- Growth Task -->
-    <div class="flex flex-col rounded-lg bg-white p-4 shadow dark:bg-gray-800">
+    <div class="flex flex-col module-card">
       <div class="mb-3 flex items-center justify-between">
         <h3 class="flex items-center gap-2 font-medium">
           <div class="i-carbon-growth text-green-500" />
@@ -86,7 +86,7 @@ function formatTaskProgress(task: any) {
 
       <div
         v-if="!currentAccountId"
-        class="flex flex-col items-center justify-center gap-3 rounded-lg bg-gray-50 py-8 text-center text-gray-500 dark:bg-gray-900/40 dark:text-gray-400"
+        class="empty-state flex flex-col items-center justify-center gap-3 rounded-lg bg-gray-50 py-8 text-center text-gray-500 dark:bg-gray-900/40 dark:text-gray-400"
       >
         <div class="i-carbon-user-offline text-3xl text-gray-400" />
         <div>
@@ -113,7 +113,7 @@ function formatTaskProgress(task: any) {
       </div>
       <div
         v-else-if="currentStatusReady && !status?.connection?.connected"
-        class="flex flex-col items-center justify-center gap-3 rounded-lg bg-gray-50 py-8 text-center dark:bg-gray-900/40"
+        class="empty-state flex flex-col items-center justify-center gap-3 rounded-lg bg-gray-50 py-8 text-center dark:bg-gray-900/40"
       >
         <div class="i-carbon-connection-signal-off text-3xl text-gray-400 dark:text-gray-500" />
         <div>

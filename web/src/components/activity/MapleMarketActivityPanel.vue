@@ -192,9 +192,9 @@ function handleToggleAuto(
 </script>
 
 <template>
-  <div v-if="activity" class="space-y-4">
+  <div v-if="activity" class="page-stack">
     <!-- 顶部资产与今日状态 -->
-    <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+    <div class="module-card">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3 dark:border-gray-700">
         <div>
           <div class="flex items-center gap-2">
@@ -332,7 +332,7 @@ function handleToggleAuto(
     </div>
 
     <!-- 蜜薯铺子（卖出蜜薯） -->
-    <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+    <div class="module-card">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3 dark:border-gray-700">
         <div>
           <h3 class="text-base text-gray-900 font-semibold dark:text-white">
@@ -437,7 +437,7 @@ function handleToggleAuto(
     </div>
 
     <!-- 福气币兑换商店 -->
-    <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+    <div class="module-card">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3 dark:border-gray-700">
         <div>
           <h3 class="text-base text-gray-900 font-semibold dark:text-white">
@@ -511,7 +511,7 @@ function handleToggleAuto(
     </div>
 
     <!-- 交易/分红记录 & 活动说明 -->
-    <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+    <div class="module-card">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="text-base text-gray-900 font-semibold dark:text-white">
           交易与分红记录

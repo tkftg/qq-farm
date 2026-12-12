@@ -449,7 +449,7 @@ const OP_META: Record<string, { label: string, icon: string, color: string }> = 
   tongQiGift: { label: '同气礼包', icon: 'i-carbon-gift', color: 'text-rose-500' },
   // 牧场
   pastureHarvest: { label: '牧场收获', icon: 'i-carbon-home', color: 'text-teal-500' },
-  pastureCollect: { label: '牧场捡蛋', icon: 'i-carbon-egg', color: 'text-amber-400' },
+  pastureCollect: { label: '牧场捡蛋', icon: 'i-carbon-restaurant', color: 'text-amber-400' },
   pastureFeed: { label: '牧场投喂', icon: 'i-carbon-wheat', color: 'text-amber-500' },
   pastureClean: { label: '牧场清理', icon: 'i-carbon-clean', color: 'text-rose-400' },
   pastureStroke: { label: '牧场抚摸', icon: 'i-carbon-touch-1', color: 'text-violet-500' },
@@ -953,21 +953,22 @@ watch(realtimeConnected, (v) => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-5 pt-1 md:pt-2">
+  <div class="dashboard page-stack">
     <!-- 分区切换：农场与牧场的信息、统计各自独立 -->
-    <div class="flex items-center gap-1.5">
-      <button
-        v-for="tab in VIEW_TABS"
-        :key="tab.key"
-        class="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition"
-        :class="viewTab === tab.key
-          ? 'bg-blue-500 text-white shadow-sm'
-          : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600'"
-        @click="viewTab = tab.key"
-      >
-        <div :class="tab.icon" />
-        {{ tab.label }}
-      </button>
+    <div class="page-heading-row">
+      <h1>运行概览</h1>
+      <div class="segmented">
+        <button
+          v-for="tab in VIEW_TABS"
+          :key="tab.key"
+          class="flex items-center gap-2"
+          :aria-pressed="viewTab === tab.key"
+          @click="viewTab = tab.key"
+        >
+          <div :class="tab.icon" />
+          {{ tab.label }}
+        </button>
+      </div>
     </div>
 
     <div
@@ -990,11 +991,11 @@ watch(realtimeConnected, (v) => {
         {{ slowdownClearing ? '取消中…' : '取消降速' }}
       </button>
     </div>
-    <div v-if="showFarm" class="grid grid-cols-1 gap-4 lg:grid-cols-3 sm:grid-cols-2">
-      <div class="ui-card metric-card min-h-[168px] flex flex-col rounded-lg p-5">
-        <div class="mb-2 flex items-start justify-between">
-          <div class="flex items-center gap-1.5 text-sm text-gray-500">
-            <div class="i-fas-user-circle" />
+    <div v-if="showFarm" class="dashboard-metrics grid">
+      <div class="ui-card metric-card min-h-[184px] flex flex-col">
+        <div class="mb-2 flex flex-wrap items-start justify-between gap-2">
+          <div class="flex items-center gap-2 text-sm text-gray-500">
+            <div class="i-carbon-user-avatar" />
             账号
           </div>
           <div class="flex items-center gap-2">
@@ -1034,14 +1035,14 @@ watch(realtimeConnected, (v) => {
         <div class="mt-auto">
           <div class="mb-1 flex justify-between text-xs text-gray-500">
             <div class="flex items-center gap-1">
-              <div class="i-fas-bolt text-blue-400" />
+              <div class="i-carbon-flash text-blue-400" />
               <span>EXP</span>
             </div>
             <span>{{ status?.levelProgress?.current || 0 }} / {{ status?.levelProgress?.needed || '?' }}</span>
           </div>
           <div class="h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
             <div
-              class="h-full rounded-full bg-blue-500 transition-all duration-500"
+              class="h-full rounded-full bg-blue-500 transition-all duration-200"
               :style="{ width: `${getExpPercent(status?.levelProgress)}%` }"
             />
           </div>
@@ -1052,11 +1053,11 @@ watch(realtimeConnected, (v) => {
         </div>
       </div>
 
-      <div class="ui-card metric-card min-h-[168px] flex flex-col justify-between rounded-lg p-5">
-        <div class="grid grid-cols-4 gap-3">
+      <div class="ui-card metric-card min-h-[184px] flex flex-col justify-between">
+        <div class="asset-grid grid grid-cols-2 gap-4">
           <div class="min-w-0">
-            <div class="flex items-center gap-1.5 text-xs text-gray-500">
-              <div class="i-fas-coins text-yellow-500" />
+            <div class="flex items-center gap-2 text-xs text-gray-500">
+              <div class="i-carbon-money text-yellow-500" />
               金币
             </div>
             <div class="text-2xl text-yellow-600 font-bold dark:text-yellow-500">
@@ -1070,9 +1071,9 @@ watch(realtimeConnected, (v) => {
               {{ (status?.sessionGoldGained || 0) > 0 ? '+' : '' }}{{ formatGoldAmount(status?.sessionGoldGained || 0) }}
             </div>
           </div>
-          <div class="min-w-0 text-center">
-            <div class="flex items-center justify-center gap-1.5 text-xs text-gray-500">
-              <div class="i-fas-ticket-alt text-emerald-400" />
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 text-xs text-gray-500">
+              <div class="i-carbon-ticket text-emerald-400" />
               点券
             </div>
             <div class="text-2xl text-emerald-500 font-bold dark:text-emerald-400">
@@ -1086,8 +1087,8 @@ watch(realtimeConnected, (v) => {
               {{ (status?.sessionCouponGained || 0) > 0 ? '+' : '' }}{{ formatCouponAmount(status?.sessionCouponGained || 0) }}
             </div>
           </div>
-          <div class="min-w-0 text-center">
-            <div class="flex items-center justify-center gap-1.5 text-xs text-gray-500">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 text-xs text-gray-500">
               <div class="i-carbon-diamond-outline text-cyan-500" />
               钻石
             </div>
@@ -1095,9 +1096,9 @@ watch(realtimeConnected, (v) => {
               {{ formatCouponAmount(status?.status?.diamond || 0) }}
             </div>
           </div>
-          <div class="min-w-0 text-right">
-            <div class="flex items-center justify-end gap-1.5 text-xs text-gray-500">
-              <div class="i-carbon-circle text-amber-500" />
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 text-xs text-gray-500">
+              <div class="i-carbon-currency text-amber-500" />
               金豆
             </div>
             <div class="text-2xl text-amber-500 font-bold dark:text-amber-400">
@@ -1105,29 +1106,29 @@ watch(realtimeConnected, (v) => {
             </div>
           </div>
         </div>
-        <div class="mt-4 border-t border-gray-100/80 pt-3 dark:border-gray-700/80">
+        <div class="border-t border-gray-100/80 pt-3 dark:border-gray-700/80">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
               <div class="h-2.5 w-2.5 rounded-full" :class="status?.connection?.connected ? 'bg-green-500' : currentStatusReady ? 'bg-red-500' : 'bg-gray-300'" />
               <span class="text-xs font-bold">{{ status?.connection?.connected ? '在线' : currentStatusReady ? '离线' : '检查中' }}</span>
             </div>
-            <div class="flex items-center gap-1.5 text-xs text-gray-400">
-              <div class="i-fas-clock text-purple-400" />
+            <div class="flex items-center gap-2 text-xs text-gray-400">
+              <div class="i-carbon-time text-purple-400" />
               {{ formatDuration(localUptime) }}
             </div>
           </div>
         </div>
       </div>
 
-      <div class="ui-card metric-card min-h-[168px] flex flex-col justify-between rounded-lg p-5">
-        <div class="mb-2 flex items-center gap-1.5 text-sm text-gray-500">
-          <div class="i-fas-flask text-emerald-400" />
+      <div class="ui-card metric-card min-h-[184px] flex flex-col justify-between">
+        <div class="mb-2 flex items-center gap-2 text-sm text-gray-500">
+          <div class="i-carbon-chemistry text-emerald-400" />
           化肥容器
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
             <div class="flex items-center gap-1 text-xs text-gray-400">
-              <div class="i-fas-flask text-emerald-400" />
+              <div class="i-carbon-chemistry text-emerald-400" />
               普通
             </div>
             <div class="font-bold">
@@ -1136,7 +1137,7 @@ watch(realtimeConnected, (v) => {
           </div>
           <div>
             <div class="flex items-center gap-1 text-xs text-gray-400">
-              <div class="i-fas-vial text-emerald-400" />
+              <div class="i-carbon-rain-drop text-emerald-400" />
               有机
             </div>
             <div class="font-bold">
@@ -1144,15 +1145,15 @@ watch(realtimeConnected, (v) => {
             </div>
           </div>
         </div>
-        <div class="my-3 border-t border-gray-100/80 dark:border-gray-700/80" />
-        <div class="mb-1 flex items-center gap-1.5 text-sm text-gray-500">
-          <div class="i-fas-star text-emerald-400" />
+        <div class="border-t border-gray-100/80 dark:border-gray-700/80" />
+        <div class="mb-1 flex items-center gap-2 text-sm text-gray-500">
+          <div class="i-carbon-star text-emerald-400" />
           收藏点
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
             <div class="flex items-center gap-1 text-xs text-gray-400">
-              <div class="i-fas-bookmark text-emerald-400" />
+              <div class="i-carbon-bookmark text-emerald-400" />
               普通
             </div>
             <div class="font-bold">
@@ -1161,7 +1162,7 @@ watch(realtimeConnected, (v) => {
           </div>
           <div>
             <div class="flex items-center gap-1 text-xs text-gray-400">
-              <div class="i-fas-gem text-emerald-400" />
+              <div class="i-carbon-gem text-emerald-400" />
               典藏
             </div>
             <div class="font-bold">
@@ -1173,7 +1174,7 @@ watch(realtimeConnected, (v) => {
     </div>
 
     <!-- 牧场概览 -->
-    <div v-if="showPasture" class="ui-card rounded-lg p-5">
+    <div v-if="showPasture" class="ui-card">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 class="flex items-center gap-2 text-lg font-medium">
           <div class="i-carbon-home" />
@@ -1193,7 +1194,7 @@ watch(realtimeConnected, (v) => {
           我的牧场
         </router-link>
       </div>
-      <div class="grid grid-cols-3 gap-2 sm:grid-cols-6">
+      <div class="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
         <div
           v-for="card in pastureCards"
           :key="card.key"
@@ -1215,16 +1216,16 @@ watch(realtimeConnected, (v) => {
       </div>
     </div>
 
-    <div class="flex flex-1 flex-col items-stretch gap-5 md:flex-row md:flex-wrap">
-      <div class="flex flex-1 flex-col gap-5 md:min-w-0 md:flex-1">
-        <div v-if="showFarm" class="ui-card-elevated flex flex-1 flex-col rounded-lg p-5 md:overflow-hidden">
-          <div class="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div class="dashboard-columns grid items-stretch">
+      <div class="page-stack">
+        <div v-if="showFarm" class="ui-card-elevated flex flex-1 flex-col  md:overflow-hidden">
+          <div class="mb-4 flex flex-col gap-4">
             <h3 class="flex items-center gap-2 text-lg font-medium">
               <div class="i-carbon-document" />
               <span>运行日志</span>
             </h3>
 
-            <div class="flex flex-wrap items-center gap-2 text-sm">
+            <div class="log-filters">
               <BaseSelect
                 v-model="filter.module"
                 :options="modules"
@@ -1258,6 +1259,7 @@ watch(realtimeConnected, (v) => {
               <BaseButton
                 variant="primary"
                 size="sm"
+                aria-label="搜索日志"
                 @click="onLogSearchTrigger"
               >
                 <div class="i-carbon-search" />
@@ -1276,7 +1278,7 @@ watch(realtimeConnected, (v) => {
           </div>
 
           <div ref="logContainer" class="ui-subtle-panel max-h-[50vh] min-h-0 flex-1 overflow-y-auto rounded-lg p-4 text-sm leading-relaxed font-mono" @scroll="onLogScroll">
-            <div v-if="!allLogs.length" class="py-8 text-center text-gray-400">
+            <div v-if="!allLogs.length" class="empty-state">
               <div class="i-carbon-document-blank mx-auto mb-3 text-3xl text-gray-300" />
               <div class="text-sm text-gray-500 dark:text-gray-400">
                 暂无日志
@@ -1295,7 +1297,7 @@ watch(realtimeConnected, (v) => {
         </div>
 
         <!-- 牧场分区主体：动物栏位 -->
-        <div v-if="showPasture" class="ui-card flex flex-1 flex-col rounded-lg p-5">
+        <div v-if="showPasture" class="ui-card flex flex-1 flex-col">
           <h3 class="mb-3 flex items-center gap-2 text-lg font-medium">
             <div class="i-carbon-catalog" />
             <span>动物栏位</span>
@@ -1326,8 +1328,8 @@ watch(realtimeConnected, (v) => {
         </div>
       </div>
 
-      <div class="flex flex-col gap-5 md:w-80 md:shrink-0">
-        <div class="ui-card flex flex-col rounded-lg p-5">
+      <div class="page-stack">
+        <div class="ui-card flex flex-col">
           <h3 class="mb-4 flex items-center gap-2 text-lg font-medium">
             <div class="i-carbon-hourglass" />
             <span>下次检查倒计时</span>
@@ -1386,7 +1388,7 @@ watch(realtimeConnected, (v) => {
           </div>
         </div>
 
-        <div v-if="showFarm" class="ui-card flex-1 rounded-lg p-5">
+        <div v-if="showFarm" class="ui-card flex-1">
           <h3 class="mb-3 flex items-center gap-2 text-lg font-medium">
             <div class="i-carbon-sprout text-green-500" />
             <span>今日统计 · 农场</span>
@@ -1431,7 +1433,7 @@ watch(realtimeConnected, (v) => {
         </div>
 
         <!-- 今日统计 · 牧场 -->
-        <div v-if="showPasture" class="ui-card flex-1 rounded-lg p-5">
+        <div v-if="showPasture" class="ui-card flex-1">
           <h3 class="mb-3 flex items-center gap-2 text-lg font-medium">
             <div class="i-carbon-home text-teal-500" />
             <span>今日统计 · 牧场</span>
@@ -1476,7 +1478,7 @@ watch(realtimeConnected, (v) => {
         </div>
       </div>
 
-      <div v-if="showFarm && watchlistRipe.length" class="ui-card w-full rounded-lg p-5">
+      <div v-if="showFarm && watchlistRipe.length" class="ui-card w-full">
         <h3 class="mb-3 flex items-center gap-2 text-lg font-medium">
           <div class="i-carbon-star-filled text-yellow-500" />
           <span>重点监控</span>
@@ -1503,7 +1505,7 @@ watch(realtimeConnected, (v) => {
         </div>
       </div>
 
-      <div class="ui-card w-full rounded-lg p-5">
+      <div class="ui-card w-full">
         <h3 class="mb-3 flex items-center gap-2 text-lg font-medium">
           <div class="i-carbon-list-checked" />
           <span>今日事件</span>
@@ -1565,3 +1567,45 @@ watch(realtimeConnected, (v) => {
     @saved="onAccountSaved"
   />
 </template>
+
+<style scoped>
+.dashboard-metrics, .dashboard-columns {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space);
+}
+.dashboard-columns > *, .log-filters > * { min-width: 0; }
+.metric-card { gap: 8px; }
+.metric-card [class^="i-"] { color: var(--accent-ink); font-size: 1rem; }
+.metric-card .text-xs { font-size: .8125rem; }
+.metric-card .text-sm { font-weight: 500; color: var(--text-secondary); }
+.metric-card .text-2xl, .metric-card .text-xl { letter-spacing: -.02em; }
+@media (max-width: 767px) {
+  .metric-card { min-height: auto; gap: 16px; }
+  .dashboard > .page-heading-row { flex-direction: column; align-items: flex-start; }
+}
+.asset-grid .text-2xl {
+  color: var(--theme-text);
+  font-size: var(--section);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.log-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: stretch;
+}
+.log-filters > * { width: auto; }
+@media (min-width: 768px) {
+  .dashboard-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashboard-metrics > :last-child { grid-column: 1 / -1; }
+  .log-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dashboard-columns { grid-template-columns: minmax(0, 1fr) 288px; }
+}
+@media (min-width: 1280px) {
+  .dashboard-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dashboard-metrics > :last-child { grid-column: auto; }
+  .dashboard-columns { grid-template-columns: minmax(0, 1fr) 320px; }
+  .log-filters { grid-template-columns: repeat(4, minmax(0, 1fr)) 44px auto; }
+}
+</style>

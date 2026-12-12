@@ -225,19 +225,18 @@ async function handleToggleTravelAuto(value: boolean) {
 </script>
 
 <template>
-  <section class="activity-page space-y-4">
-    <header class="relative overflow-hidden rounded-xl from-slate-800 via-sky-800 to-indigo-900 bg-gradient-to-r shadow-sm">
-      <div class="absolute h-64 w-64 rounded-full bg-sky-300/15 blur-3xl -right-12 -top-20" />
-      <div class="relative flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+  <section class="activity-page page-stack">
+    <header class="module-card">
+      <div class="page-heading-row">
         <div class="min-w-0 flex items-center gap-3">
-          <span class="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white/10 text-3xl text-sky-100">
+          <span class="section-icon">
             <span class="i-carbon-events" />
           </span>
           <div>
-            <h1 class="text-xl text-white font-bold">
+            <h1 class="font-bold">
               活动中心
             </h1>
-            <div class="mt-1 text-xs text-sky-100/75">
+            <div class="mt-1 text-sm text-gray-500">
               当前账号 {{ currentAccount?.name || '未选择' }} · 查看与操作进行中的限时活动
             </div>
           </div>
@@ -273,7 +272,7 @@ async function handleToggleTravelAuto(value: boolean) {
       </button>
     </div>
 
-    <div v-if="!currentAccountId" class="rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+    <div v-if="!currentAccountId" class="empty-state panel-frame p-10 text-center text-sm text-gray-500">
       请先选择账号，再查看活动数据。
     </div>
     <template v-else>
@@ -301,13 +300,13 @@ async function handleToggleTravelAuto(value: boolean) {
       </div>
 
       <template v-if="activeTab === 'travel-battle-pass'">
-        <div v-if="travelBattlePassLoading && !travelBattlePassActivity" class="rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+        <div v-if="travelBattlePassLoading && !travelBattlePassActivity" role="status" class="loading-state rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
           正在读取「川蜀纪行」活动数据...
         </div>
-        <div v-else-if="travelBattlePassRetired" class="rounded-lg bg-white p-8 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+        <div v-else-if="travelBattlePassRetired" class="empty-state panel-frame p-8 text-center text-sm text-gray-500">
           {{ travelBattlePassRetired.message }}
         </div>
-        <div v-else-if="travelBattlePassError && !travelBattlePassActivity" class="rounded-lg bg-white p-8 text-center text-sm text-red-600 shadow dark:bg-gray-800 dark:text-red-400">
+        <div v-else-if="travelBattlePassError && !travelBattlePassActivity" class="panel-frame p-8 text-center text-sm text-red-600 dark:text-red-400">
           <p>{{ travelBattlePassError }}</p>
           <BaseButton class="mt-3" variant="secondary" size="sm" @click="refreshActivity">
             重试读取
@@ -324,19 +323,19 @@ async function handleToggleTravelAuto(value: boolean) {
           @operate="handleTravelOperate"
           @toggle-auto="handleToggleTravelAuto"
         />
-        <p v-else class="rounded-lg bg-white p-8 text-center text-sm text-gray-500 dark:bg-gray-800">
+        <p v-else class="empty-state panel-frame p-8 text-center text-sm text-gray-500 dark:bg-gray-800">
           暂无「川蜀纪行」活动数据。
         </p>
       </template>
 
       <template v-else>
-        <div v-if="mapleMarketLoading && !mapleMarketActivity" class="rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+        <div v-if="mapleMarketLoading && !mapleMarketActivity" role="status" class="loading-state rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
           正在读取「以薯换福」活动数据...
         </div>
-        <div v-else-if="mapleMarketRetired" class="rounded-lg bg-white p-8 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+        <div v-else-if="mapleMarketRetired" class="empty-state panel-frame p-8 text-center text-sm text-gray-500">
           {{ mapleMarketRetired.message }}
         </div>
-        <div v-else-if="mapleMarketError && !mapleMarketActivity" class="rounded-lg bg-white p-8 text-center text-sm text-red-600 shadow dark:bg-gray-800 dark:text-red-400">
+        <div v-else-if="mapleMarketError && !mapleMarketActivity" class="panel-frame p-8 text-center text-sm text-red-600 dark:text-red-400">
           <p>{{ mapleMarketError }}</p>
           <BaseButton class="mt-3" variant="secondary" size="sm" @click="refreshActivity">
             重试读取
@@ -356,7 +355,7 @@ async function handleToggleTravelAuto(value: boolean) {
           @operate="handleOperate"
           @toggle-auto="handleToggleMapleAuto"
         />
-        <p v-else class="rounded-lg bg-white p-8 text-center text-sm text-gray-500 dark:bg-gray-800">
+        <p v-else class="empty-state panel-frame p-8 text-center text-sm text-gray-500 dark:bg-gray-800">
           暂无进行中的活动。
         </p>
       </template>

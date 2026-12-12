@@ -549,8 +549,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="space-y-4">
-    <div class="rounded-lg bg-white p-4 shadow-sm dark:bg-gray-800">
+  <section class="page-stack">
+    <div class="module-card">
       <div class="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <ShopAccountHeader
           :account-name="currentAccount?.name"
@@ -571,11 +571,11 @@ onUnmounted(() => {
         />
       </div>
 
-      <div v-if="!currentAccountId" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+      <div v-if="!currentAccountId" class="empty-state rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
         请先选择账号，再查看商城。
       </div>
 
-      <div v-else-if="isAnyLoading && activeIsEmpty" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+      <div v-else-if="isAnyLoading && activeIsEmpty" role="status" class="loading-state rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
         正在加载当前分区商品...
       </div>
 
@@ -588,7 +588,7 @@ onUnmounted(() => {
           {{ error }}
         </div>
         <ShopEmptyState v-if="!sortedSeeds.length" :message="activeEmptyMessage" />
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-3">
+        <div class="module-grid grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-3">
           <SeedGoodsCard
             v-for="item in sortedSeeds"
             :key="item.id"
@@ -664,11 +664,11 @@ onUnmounted(() => {
           {{ rareError }}
         </div>
         <ShopEmptyState v-if="!rareShop || !rareShop.slots.length" :message="activeEmptyMessage" />
-        <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(175px,1fr))] gap-3">
+        <div v-else class="module-grid grid grid-cols-[repeat(auto-fill,minmax(175px,1fr))] gap-3">
           <div
             v-for="slotItem in rareShop.slots"
             :key="slotItem.slot"
-            class="flex flex-col justify-between border border-gray-200 rounded-xl bg-white p-3.5 shadow-sm transition dark:border-gray-700 dark:bg-gray-800/80"
+            class="flex flex-col justify-between border border-gray-200 rounded-xl bg-white p-4 shadow-sm transition dark:border-gray-700 dark:bg-gray-800/80"
             :class="slotItem.soldOut ? 'opacity-65' : 'hover:border-amber-300 dark:hover:border-amber-600'"
           >
             <div>
@@ -727,7 +727,7 @@ onUnmounted(() => {
           {{ petError }}
         </div>
         <ShopEmptyState v-if="!pets.length" :message="activeEmptyMessage" />
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-3">
+        <div class="module-grid grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-3">
           <PetGoodsCard
             v-for="item in pets"
             :key="item.id"
@@ -746,7 +746,7 @@ onUnmounted(() => {
           {{ decorationError }}
         </div>
         <ShopEmptyState v-if="!decorations.length" :message="activeEmptyMessage" />
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-3">
+        <div class="module-grid grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-3">
           <DecorationGoodsCard
             v-for="item in decorations"
             :key="item.id"
@@ -764,7 +764,7 @@ onUnmounted(() => {
           {{ mallError }}
         </div>
         <ShopEmptyState v-if="!visibleMallGoods.length" :message="activeEmptyMessage" />
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-3">
+        <div class="module-grid grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-3">
           <MallGoodsCard
             v-for="item in visibleMallGoods"
             :key="item.goodsId"

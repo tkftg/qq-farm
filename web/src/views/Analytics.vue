@@ -327,10 +327,11 @@ function formatGrowTime(seconds: any) {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex gap-2 border-b border-gray-200 dark:border-gray-700">
+  <div class="page-stack">
+    <h1>数据分析</h1>
+    <div class="analytics-tabs flex gap-2 overflow-x-auto">
       <button
-        class="border-b-2 px-4 py-2 text-sm font-medium transition-colors"
+        class="shrink-0 border-b-2 px-4 py-2 text-sm font-medium transition-colors"
         :class="activeTab === 'crops'
           ? 'border-blue-500 text-blue-600 dark:border-blue-400 dark:text-blue-400'
           : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"
@@ -345,7 +346,7 @@ function formatGrowTime(seconds: any) {
         </div>
       </button>
       <button
-        class="border-b-2 px-4 py-2 text-sm font-medium transition-colors"
+        class="shrink-0 border-b-2 px-4 py-2 text-sm font-medium transition-colors"
         :class="activeTab === 'blacklist'
           ? 'border-blue-500 text-blue-600 dark:border-blue-400 dark:text-blue-400'
           : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"
@@ -360,7 +361,7 @@ function formatGrowTime(seconds: any) {
         </div>
       </button>
       <button
-        class="border-b-2 px-4 py-2 text-sm font-medium transition-colors"
+        class="shrink-0 border-b-2 px-4 py-2 text-sm font-medium transition-colors"
         :class="activeTab === 'strategy'
           ? 'border-blue-500 text-blue-600 dark:border-blue-400 dark:text-blue-400'
           : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"
@@ -374,15 +375,15 @@ function formatGrowTime(seconds: any) {
     </div>
 
     <div>
-      <div v-if="loading" class="flex justify-center py-12">
+      <div v-if="loading" role="status" class="loading-state flex justify-center py-12">
         <div class="i-svg-spinners-90-ring-with-bg text-4xl text-blue-500" />
       </div>
 
-      <div v-else-if="!currentAccountId" class="rounded-lg bg-white p-8 text-center text-gray-500 shadow dark:bg-gray-800">
+      <div v-else-if="!currentAccountId" class="empty-state panel-frame p-8 text-center text-gray-500">
         请选择账号后查看数据分析
       </div>
 
-      <div v-else-if="list.length === 0" class="rounded-lg bg-white p-8 text-center text-gray-500 shadow dark:bg-gray-800">
+      <div v-else-if="list.length === 0" class="empty-state panel-frame p-8 text-center text-gray-500">
         暂无数据
       </div>
 
@@ -427,7 +428,7 @@ function formatGrowTime(seconds: any) {
         </div>
 
         <div class="p-4 space-y-4">
-          <div class="block sm:hidden space-y-4">
+          <div class="block md:hidden space-y-4">
             <div v-for="(item, idx) in sortedList" :key="idx" class="border border-gray-200 rounded-lg bg-white p-4 shadow dark:border-gray-700 dark:bg-gray-800">
               <div class="mb-3 flex items-start gap-3">
                 <div class="relative h-12 w-12 flex shrink-0 items-center justify-center overflow-hidden border border-gray-200 rounded-lg bg-gray-100 dark:border-gray-600 dark:bg-gray-700">
@@ -494,7 +495,7 @@ function formatGrowTime(seconds: any) {
             </div>
           </div>
 
-          <div class="hidden overflow-hidden border border-gray-200 rounded-lg bg-white shadow sm:block dark:border-gray-700 dark:bg-gray-800">
+          <div class="panel-frame hidden overflow-hidden md:block">
             <div class="overflow-x-auto">
               <table class="w-full whitespace-nowrap text-left text-sm">
                 <thead class="border-b bg-gray-50 text-xs text-gray-500 uppercase dark:border-gray-700 dark:bg-gray-700/50 dark:text-gray-400">
@@ -595,7 +596,7 @@ function formatGrowTime(seconds: any) {
         </div>
       </div>
 
-      <div v-if="activeTab === 'blacklist'" class="overflow-hidden border border-gray-200 rounded-lg bg-white shadow dark:border-gray-700 dark:bg-gray-800">
+      <div v-if="activeTab === 'blacklist'" class="panel-frame overflow-hidden">
         <div class="border-b border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-700/50">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-3">
@@ -633,7 +634,7 @@ function formatGrowTime(seconds: any) {
         </div>
 
         <div class="p-4">
-          <div v-if="blacklist.length === 0" class="py-8 text-center text-gray-500 dark:text-gray-400">
+          <div v-if="blacklist.length === 0" class="empty-state py-8 text-center text-gray-500 dark:text-gray-400">
             暂无黑名单蔬菜
           </div>
           <div v-else class="space-y-3">
@@ -672,7 +673,7 @@ function formatGrowTime(seconds: any) {
         </div>
       </div>
 
-      <div v-if="activeTab === 'strategy'" class="overflow-hidden border border-gray-200 rounded-lg bg-white shadow dark:border-gray-700 dark:bg-gray-800">
+      <div v-if="activeTab === 'strategy'" class="panel-frame overflow-hidden">
         <div class="border-b border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-700/50">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-3">

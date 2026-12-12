@@ -93,8 +93,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   width: min(720px, 100%);
   max-height: min(82vh, 760px);
   overflow: hidden;
-  background: #fff;
-  border: 1px solid #dbe4dc;
+  background: var(--surface-1);
+  border: 1px solid var(--surface-border);
   border-radius: 8px;
   box-shadow: 0 24px 72px rgba(15, 23, 42, 0.22);
 }
@@ -104,20 +104,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
-  padding: 20px 22px 16px;
-  border-bottom: 1px solid #e5e7eb;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--surface-border);
 }
 
 .update-log-header h2 {
   margin: 0;
-  color: #1f2937;
+  color: var(--theme-text);
   font-size: 1.2rem;
   line-height: 1.4;
 }
 
 .update-log-header p {
   margin: 3px 0 0;
-  color: #6b7280;
+  color: var(--muted-text);
   font-size: 0.8rem;
 }
 
@@ -129,7 +129,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
   width: 36px;
   height: 36px;
   padding: 0;
-  color: #64748b;
+  color: var(--muted-text);
   cursor: pointer;
   background: transparent;
   border: 1px solid transparent;
@@ -138,36 +138,36 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 }
 
 .update-log-close:hover {
-  color: #1f2937;
-  background: #f3f4f6;
-  border-color: #e5e7eb;
+  color: var(--theme-text);
+  background: var(--surface-2);
+  border-color: var(--surface-border);
 }
 
 .update-log-body {
   min-height: 0;
-  padding: 4px 22px 20px;
+  padding: 4px 24px 20px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .markdown-content {
-  color: #374151;
+  color: var(--text-secondary);
   font-size: 0.9rem;
   line-height: 1.72;
 }
 
 .markdown-content :deep(h1) {
   margin: 18px 0 8px;
-  color: #166534;
+  color: var(--accent-ink);
   font-size: 1.35rem;
 }
 
 .markdown-content :deep(h2) {
   margin: 24px 0 10px;
   padding-bottom: 7px;
-  color: #1f2937;
+  color: var(--theme-text);
   font-size: 1.05rem;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid var(--surface-border);
 }
 
 .markdown-content :deep(p) {
@@ -176,19 +176,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 
 .markdown-content :deep(ul) {
   display: grid;
-  gap: 7px;
+  gap: 8px;
   margin: 8px 0;
   padding-left: 20px;
 }
 
 .markdown-content :deep(li::marker) {
-  color: #16a34a;
+  color: var(--theme-primary);
 }
 
 .markdown-content :deep(code) {
-  padding: 2px 5px;
-  color: #9f1239;
-  background: #fff1f2;
+  padding: 4px 8px;
+  color: var(--error-ink);
+  background: var(--surface-2);
   border-radius: 4px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.84em;
@@ -197,25 +197,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 .update-log-footer {
   display: flex;
   justify-content: flex-end;
-  padding: 14px 22px;
-  background: #f9fafb;
-  border-top: 1px solid #e5e7eb;
+  padding: 16px 24px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--surface-border);
 }
 
 .update-log-footer button {
   min-width: 84px;
-  padding: 9px 16px;
+  padding: 8px 16px;
   color: #fff;
   font-size: 0.875rem;
   font-weight: 700;
   cursor: pointer;
-  background: #15803d;
+  background: var(--theme-primary);
   border: 0;
   border-radius: 6px;
 }
 
 .update-log-footer button:hover {
-  background: #166534;
+  background: var(--theme-secondary);
 }
 
 .update-log-modal-enter-active,

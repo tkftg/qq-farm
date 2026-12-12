@@ -236,7 +236,7 @@ const statusFilterOptions = [
       </button>
     </div>
 
-    <div v-if="cardsLoading" class="py-8 text-center text-gray-500">
+    <div v-if="cardsLoading" role="status" class="loading-state py-8 text-center text-gray-500">
       <div i-svg-spinners-90-ring-with-bg class="mb-2 inline-block text-2xl" />
       <div>加载中...</div>
     </div>

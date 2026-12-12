@@ -168,8 +168,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="space-y-4">
-    <div class="rounded-lg bg-white p-4 shadow-sm dark:bg-gray-800">
+  <section class="page-stack">
+    <div class="module-card">
       <div class="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div class="min-w-0 flex flex-wrap items-center gap-3">
           <div class="flex items-center gap-2">
@@ -232,20 +232,20 @@ onMounted(() => {
         {{ error }}
       </div>
 
-      <div v-if="!currentAccountId" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+      <div v-if="!currentAccountId" class="empty-state rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
         请先选择账号，再查看图鉴。
       </div>
 
-      <div v-else-if="loading && filteredItems.length === 0" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+      <div v-else-if="loading && filteredItems.length === 0" role="status" class="loading-state rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
         正在加载图鉴数据...
       </div>
 
       <div v-else class="space-y-4">
-        <div v-if="filteredItems.length === 0" class="border border-gray-200 rounded-lg border-dashed bg-white px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-900/30 dark:text-gray-400">
+        <div v-if="filteredItems.length === 0" class="empty-state border border-gray-200 rounded-lg border-dashed bg-white px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-900/30 dark:text-gray-400">
           暂无图鉴项目
         </div>
 
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-3">
+        <div class="module-grid grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-3">
           <IllustratedItemCard
             v-for="item in filteredItems"
             :key="item.seedId"

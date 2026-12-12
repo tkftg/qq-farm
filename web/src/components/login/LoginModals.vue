@@ -53,7 +53,13 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
       >
         <div class="claim-modal">
           <div class="claim-modal-header">
-            <span class="claim-modal-icon">{{ claimModalContent.success ? '🎉' : '⚠️' }}</span>
+            <svg class="claim-modal-icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <g v-if="claimModalContent.success">
+                <circle cx="12" cy="12" r="10" />
+                <path d="m8 12 3 3 5-6" />
+              </g>
+              <path v-else d="M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3zM12 9v4m0 4h.01" />
+            </svg>
             <h3 class="claim-modal-title">
               {{ claimModalContent.title }}
             </h3>
@@ -230,7 +236,7 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
 .claim-modal {
   width: 100%;
   max-width: 360px;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--surface-1);
   border: 1px solid rgba(102, 187, 106, 0.22);
   border-radius: 18px;
   box-shadow:
@@ -254,7 +260,7 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
 
 .claim-modal-header {
   text-align: center;
-  padding: 30px 28px 14px;
+  padding: 24px 24px 16px;
   background: transparent;
 }
 
@@ -265,10 +271,10 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
   align-items: center;
   justify-content: center;
   margin-bottom: 14px;
-  background: #e8f5e9;
-  border: 2px solid #66bb6a;
+  background: var(--accent-soft);
+  border: 2px solid var(--accent-ink);
   border-radius: 50%;
-  color: #43a047;
+  color: var(--accent-ink);
   font-size: 1.65rem;
   box-shadow: 0 6px 18px rgba(102, 187, 106, 0.16);
 }
@@ -276,33 +282,33 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
 .claim-modal-title {
   font-size: 1.3rem;
   font-weight: 700;
-  color: #2e7d32;
+  color: var(--accent-ink);
   margin: 0;
 }
 
 .claim-modal-body {
-  padding: 18px 28px 26px;
+  padding: 16px 24px 24px;
   text-align: center;
 }
 
 .claim-modal-message {
   font-size: 1rem;
-  color: #37474f;
+  color: var(--text-secondary);
   margin: 0 0 16px;
   line-height: 1.5;
 }
 
 .claim-modal-card-info {
-  background: #fafafa;
+  background: var(--surface-2);
   border: 1px solid #e0e0e0;
   border-radius: 10px;
-  padding: 14px 16px;
+  padding: 16px 16px;
   margin-top: 8px;
 }
 
 .card-code-label {
   font-size: 0.75rem;
-  color: #66bb6a;
+  color: var(--accent-ink);
   margin-bottom: 8px;
 }
 
@@ -310,22 +316,22 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
   font-family: 'Courier New', monospace;
   font-size: 0.9rem;
   font-weight: 600;
-  color: #2e7d32;
-  background: white;
+  color: var(--accent-ink);
+  background: var(--surface-1);
   padding: 8px 12px;
   border-radius: 8px;
   word-break: break-all;
 }
 
 .claim-modal-footer {
-  padding: 0 28px 28px;
+  padding: 0 24px 24px;
 }
 
 .claim-modal-btn {
   width: 100%;
   min-height: 46px;
   padding: 12px 16px;
-  background: #4caf50;
+  background: var(--theme-primary);
   border: none;
   border-radius: 10px;
   color: white;
@@ -337,7 +343,7 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
 }
 
 .claim-modal-btn:hover {
-  background: #43a047;
+  background: var(--accent-ink);
   transform: translateY(-1px);
   box-shadow: 0 8px 20px rgba(76, 175, 80, 0.34);
 }
@@ -353,16 +359,16 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
 }
 
 .claim-modal-btn.secondary {
-  background: #ffffff;
+  background: var(--surface-1);
   border: 1px solid #e0e0e0;
-  color: #757575;
+  color: var(--text-secondary);
   box-shadow: none;
 }
 
 .claim-modal-btn.secondary:hover {
-  background: #f0fdf4;
-  border-color: #86efac;
-  color: #15803d;
+  background: var(--accent-soft);
+  border-color: var(--surface-border-strong);
+  color: var(--accent-ink);
 }
 
 .reset-modal {
@@ -373,31 +379,31 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
   display: flex;
   flex-direction: column;
   gap: 15px;
-  padding: 6px 28px 28px;
+  padding: 8px 24px 24px;
 }
 
 .reset-modal-body :deep(.base-input) {
   min-height: 42px;
-  border-color: #d7dce2;
+  border-color: var(--surface-border-strong);
   border-radius: 8px;
-  background: #fafafa;
-  padding: 10px 12px;
+  background: var(--surface-2);
+  padding: 12px 12px;
   font-size: 0.94rem;
 }
 
 .reset-modal-body :deep(.base-input:focus) {
-  border-color: #66bb6a;
-  background: #ffffff;
+  border-color: var(--accent-ink);
+  background: var(--surface-1);
   box-shadow: 0 0 0 3px rgba(102, 187, 106, 0.16);
 }
 
 .reset-modal-body :deep(label) {
-  color: #558b2f;
+  color: var(--accent-ink);
   font-weight: 700;
 }
 
 .reset-modal-tip {
-  color: #757575;
+  color: var(--text-secondary);
   font-size: 0.88rem;
   line-height: 1.5;
   margin: 0;
@@ -407,17 +413,17 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
 .reset-modal-error {
   background: rgba(239, 83, 80, 0.1);
   border-radius: 10px;
-  color: #d32f2f;
+  color: var(--error-ink);
   font-size: 0.875rem;
-  padding: 10px 12px;
+  padding: 12px 12px;
 }
 
 .reset-modal-success {
   background: rgba(102, 187, 106, 0.12);
   border-radius: 10px;
-  color: #2e7d32;
+  color: var(--accent-ink);
   font-size: 0.875rem;
-  padding: 10px 12px;
+  padding: 12px 12px;
 }
 
 .reset-modal-actions {
@@ -466,7 +472,7 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
   }
 
   .claim-modal-header {
-    padding: 24px 22px 12px;
+    padding: 24px 24px 12px;
   }
 
   .claim-modal-icon {
@@ -476,11 +482,11 @@ const resetPasswordTouched = defineModel<boolean>('resetPasswordTouched', { requ
   }
 
   .claim-modal-body {
-    padding: 16px 22px 22px;
+    padding: 16px 24px 24px;
   }
 
   .claim-modal-footer {
-    padding: 0 22px 22px;
+    padding: 0 24px 24px;
   }
 
   .claim-modal-btn {

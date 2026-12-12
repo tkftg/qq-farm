@@ -235,7 +235,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="admin-panel">
+  <div class="admin-panel page-stack">
     <AdminPanelHeader
       :total-cards="cards.length"
       :unused-time-cards-count="unusedTimeCardsCount"

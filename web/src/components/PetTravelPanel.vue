@@ -396,8 +396,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="rounded-lg bg-white p-4 shadow dark:bg-gray-800">
+  <div class="page-stack">
+    <div class="module-card">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 class="flex items-center gap-2 text-lg text-gray-900 font-bold dark:text-gray-100">
@@ -428,7 +428,7 @@ onMounted(() => {
         {{ error }}
       </div>
 
-      <div class="mt-4 flex flex-wrap gap-2 border-b border-gray-200 pb-3 dark:border-gray-700">
+      <div class="pet-tabs mt-6 flex flex-wrap gap-2 border-b border-gray-200 pb-3 dark:border-gray-700">
         <button
           v-for="tab in [
             { key: 'main', label: '出行概览' },
@@ -438,9 +438,9 @@ onMounted(() => {
             { key: 'diaries', label: '旅行游记' },
           ]"
           :key="tab.key"
-          class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors"
+          class="inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
           :class="subTab === tab.key
-            ? 'bg-amber-500 text-white shadow-sm'
+            ? 'bg-gradient-primary text-white shadow-sm'
             : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600'"
           @click="switchSubTab(tab.key as any)"
         >
@@ -455,14 +455,14 @@ onMounted(() => {
         </button>
       </div>
 
-      <div v-if="loading && !view" class="py-10 text-center text-gray-500">
+      <div v-if="loading && !view" role="status" class="loading-state py-10 text-center text-gray-500">
         <div class="i-svg-spinners-ring-resize mx-auto mb-2 text-2xl" />
         <p class="text-sm">
           正在读取宠物旅行状态...
         </p>
       </div>
 
-      <div v-else-if="!view" class="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
+      <div v-else-if="!view" class="empty-state py-10 text-center text-sm text-gray-500 dark:text-gray-400">
         暂无宠物旅行数据，请确认账号已登录且功能已解锁。
       </div>
 
@@ -534,7 +534,7 @@ onMounted(() => {
             <div v-if="view.dogs.length === 0" class="text-xs text-gray-500 dark:text-gray-400">
               暂无已同步的宠物信息。
             </div>
-            <div v-else class="grid grid-cols-1 gap-2 lg:grid-cols-3 sm:grid-cols-2">
+            <div v-else class="grid grid-cols-1 gap-2 lg:grid-cols-3 md:grid-cols-2">
               <div
                 v-for="dog in view.dogs"
                 :key="dog.dogId"
@@ -997,7 +997,7 @@ onMounted(() => {
               刷新地图
             </BaseButton>
           </div>
-          <div class="grid grid-cols-1 gap-3 lg:grid-cols-3 sm:grid-cols-2">
+          <div class="grid grid-cols-1 gap-3 lg:grid-cols-3 md:grid-cols-2">
             <div
               v-for="city in cities"
               :key="city.cityId"

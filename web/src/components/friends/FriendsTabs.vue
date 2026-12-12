@@ -17,11 +17,12 @@ const activeTab = defineModel<FriendTabKey>('activeTab', { required: true })
 </script>
 
 <template>
-  <div class="mb-4 flex border-b border-gray-200 dark:border-gray-700">
+  <div class="mb-6 grid grid-cols-2 gap-2 border-b md:flex md:overflow-x-auto border-gray-200 dark:border-gray-700">
     <button
       v-for="tab in tabs"
       :key="tab.key"
-      class="flex items-center gap-2 px-4 py-3 text-sm font-medium transition-colors"
+      :aria-pressed="activeTab === tab.key"
+      class="flex shrink-0 items-center gap-2 whitespace-nowrap px-2 py-3 md:px-4 text-sm font-medium transition-colors"
       :class="activeTab === tab.key
         ? 'border-b-2'
         : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"

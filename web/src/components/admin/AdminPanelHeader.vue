@@ -8,11 +8,11 @@ defineProps<{
 </script>
 
 <template>
-  <div class="mb-4 rounded-3xl bg-white p-6 shadow-sm dark:bg-gray-800">
+  <div class="module-card">
     <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
       <div>
         <h1 class="flex items-center gap-2 text-2xl text-gray-900 font-bold dark:text-gray-100">
-          <div class="i-fas-user-shield text-lg" />
+          <div class="i-carbon-security text-lg" />
           后台管理
         </h1>
         <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
@@ -20,36 +20,36 @@ defineProps<{
         </p>
       </div>
 
-      <div class="grid gap-2 text-sm sm:grid-cols-2 xl:grid-cols-4">
-        <div class="rounded-2xl bg-blue-50 px-4 py-3 text-blue-700 dark:bg-blue-900/20 dark:text-blue-300">
-          <div class="text-xs opacity-80">
+      <div class="module-grid grid gap-2 text-sm sm:grid-cols-2 xl:grid-cols-4">
+        <div class="ui-subtle-panel px-4 py-3">
+          <div class="text-xs text-gray-500">
             卡密总数
           </div>
-          <div class="mt-1 font-medium">
+          <div class="mt-1 text-base font-semibold">
             {{ totalCards }} 个
           </div>
         </div>
-        <div class="rounded-2xl bg-emerald-50 px-4 py-3 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300">
-          <div class="text-xs opacity-80">
+        <div class="ui-subtle-panel px-4 py-3">
+          <div class="text-xs text-gray-500">
             可领时间卡
           </div>
-          <div class="mt-1 font-medium">
+          <div class="mt-1 text-base font-semibold">
             {{ unusedTimeCardsCount }} 张
           </div>
         </div>
-        <div class="rounded-2xl bg-amber-50 px-4 py-3 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
-          <div class="text-xs opacity-80">
+        <div class="ui-subtle-panel px-4 py-3">
+          <div class="text-xs text-gray-500">
             用户数量
           </div>
-          <div class="mt-1 font-medium">
+          <div class="mt-1 text-base font-semibold">
             {{ totalUsers }} 人
           </div>
         </div>
-        <div class="rounded-2xl bg-rose-50 px-4 py-3 text-rose-700 dark:bg-rose-900/20 dark:text-rose-300">
-          <div class="text-xs opacity-80">
+        <div class="ui-subtle-panel px-4 py-3">
+          <div class="text-xs text-gray-500">
             登录日志
           </div>
-          <div class="mt-1 font-medium">
+          <div class="mt-1 text-base font-semibold">
             {{ loginLogsTotal }} 条
           </div>
         </div>

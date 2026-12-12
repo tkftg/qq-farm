@@ -255,25 +255,22 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="settings-page">
-    <div class="mb-4">
+  <div class="settings-page page-stack">
+    <div class="min-w-0">
       <h1 class="text-2xl text-gray-900 font-bold dark:text-gray-100">
         设置
       </h1>
     </div>
 
-    <div class="border border-gray-200 rounded-lg bg-white shadow dark:border-gray-700 dark:bg-gray-800">
-      <div class="border-b border-gray-200 dark:border-gray-700">
+    <div class="panel-frame">
+      <div class="panel-tabs">
         <nav ref="settingsTabsNav" class="flex gap-1 overflow-x-auto p-2">
           <button
             v-for="tab in tabs"
             :key="tab.key"
             :data-settings-tab="tab.key"
             class="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-all"
-            :class="activeTab === tab.key
-              ? 'text-white shadow-sm'
-              : 'text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700'"
-            :style="activeTab === tab.key ? { backgroundColor: 'var(--theme-primary)' } : {}"
+            :aria-pressed="activeTab === tab.key"
             @click="activeTab = tab.key"
           >
             <div :class="tab.icon" />
@@ -282,7 +279,7 @@ onMounted(async () => {
         </nav>
       </div>
 
-      <div class="p-4">
+      <div class="panel-body">
         <!-- 账号管理 -->
         <AccountSettingsTab
           v-if="activeTab === 'account'"

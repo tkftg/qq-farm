@@ -97,12 +97,12 @@ function accountAvatar(acc: any) {
       </div>
     </div>
 
-    <div v-if="accountsLoading && accounts.length === 0" class="py-8 text-center text-gray-500">
+    <div v-if="accountsLoading && accounts.length === 0" role="status" class="loading-state py-8 text-center text-gray-500">
       <div i-svg-spinners-90-ring-with-bg class="mb-2 inline-block text-2xl" />
       <div>加载中...</div>
     </div>
 
-    <div v-else-if="accounts.length === 0" class="rounded-lg bg-white py-12 text-center shadow dark:bg-gray-800">
+    <div v-else-if="accounts.length === 0" class="empty-state panel-frame py-12 text-center">
       <div i-carbon-user-avatar class="mb-4 inline-block text-4xl text-gray-400" />
       <p class="mb-4 text-gray-500">
         暂无账号
@@ -118,20 +118,20 @@ function accountAvatar(acc: any) {
       </BaseButton>
     </div>
 
-    <div v-else class="grid grid-cols-1 gap-4 lg:grid-cols-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div v-else class="module-grid grid gap-6 md:grid-cols-2 xl:grid-cols-3">
       <div
         v-for="acc in accounts"
         :key="acc.id"
-        class="cursor-pointer border rounded-lg bg-white p-3 shadow transition-all duration-200 dark:bg-gray-800 sm:p-4"
+        class="cursor-pointer border rounded-xl bg-white p-4 shadow transition-all duration-200 dark:bg-gray-800"
         :class="String(currentAccountId) === String(acc.id)
           ? 'ring-2'
           : 'border-transparent'"
         :style="String(currentAccountId) === String(acc.id)
-          ? { borderColor: 'var(--theme-primary)', backgroundColor: 'rgba(var(--theme-primary-rgb, 59, 130, 246), 0.1)' }
+          ? { borderColor: 'var(--theme-primary)', backgroundColor: 'var(--accent-soft)' }
           : {}"
         @click="emit('select', acc)"
       >
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <div class="flex flex-col gap-4">
           <div class="min-w-0 flex flex-1 items-center gap-3">
             <div class="h-10 w-10 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 sm:h-12 sm:w-12 dark:bg-gray-700">
               <img v-if="accountAvatar(acc)" :src="accountAvatar(acc)" class="h-full w-full object-cover">
@@ -161,7 +161,7 @@ function accountAvatar(acc: any) {
               </div>
             </div>
           </div>
-          <div class="flex items-center justify-end gap-2 sm:flex-col sm:items-end">
+          <div class="flex flex-wrap items-center gap-2">
             <span class="flex items-center gap-1 text-xs text-gray-500 sm:hidden">
               <div class="h-2 w-2 rounded-full" :class="acc.running ? 'bg-green-500' : (acc.autoLogin === false ? 'bg-amber-400' : 'bg-gray-300')" />
               {{ acc.running ? '运行中' : (acc.autoLogin === false ? '不登录' : '已停止') }}
@@ -169,13 +169,13 @@ function accountAvatar(acc: any) {
             <BaseButton
               variant="secondary"
               size="sm"
-              class="border rounded-full shadow-sm transition-all duration-500 ease-in-out active:scale-95"
-              :class="[acc.running ? 'sm:w-20 border-red-200 bg-red-50 text-red-600 hover:bg-red-100 focus:ring-red-500 active:border-red-300 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30 dark:focus:ring-red-500 dark:active:border-red-700' : 'sm:w-24 border-green-200 bg-green-50 text-green-600 hover:bg-green-100 focus:ring-green-500 active:border-green-300 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400 dark:hover:bg-green-900/30 dark:focus:ring-green-500 dark:active:border-green-700']"
+              class="border rounded-full shadow-sm transition-all duration-200 ease-in-out active:scale-95"
+              :class="[acc.running ? 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100 focus:ring-red-500 active:border-red-300 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30 dark:focus:ring-red-500 dark:active:border-red-700' : 'border-green-200 bg-green-50 text-green-600 hover:bg-green-100 focus:ring-green-500 active:border-green-300 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400 dark:hover:bg-green-900/30 dark:focus:ring-green-500 dark:active:border-green-700']"
               :disabled="!acc.running && isAccountOpsDisabled"
               :title="!acc.running && isAccountOpsDisabled ? '账号已到期，无法启动账号' : ''"
               @click.stop="emit('toggle', acc)"
             >
-              <div :class="acc.running ? 'i-carbon-stop-filled' : 'i-carbon-login-filled'" class="mr-1" />
+              <div :class="acc.running ? 'i-carbon-stop-filled' : 'i-carbon-login'" class="shrink-0" />
               {{ acc.running ? '停止' : '立即登录' }}
             </BaseButton>
             <BaseButton

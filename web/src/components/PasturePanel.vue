@@ -94,7 +94,7 @@ const ops = [
   { op: 'clean', icon: 'i-carbon-clean', label: '清理', hint: '清除虫与杂草', color: 'bg-rose-500 hover:bg-rose-600' },
   { op: 'stroke', icon: 'i-carbon-touch-1', label: '抚摸', hint: '抚摸推进动物产出', color: 'bg-violet-500 hover:bg-violet-600' },
   { op: 'refill', icon: 'i-carbon-add-alt', label: '补栏', hint: '把背包里的动物放进空栏', color: 'bg-sky-500 hover:bg-sky-600' },
-  { op: 'grass', icon: 'i-carbon-plant', label: '补草', hint: '给牧草机加料', color: 'bg-emerald-500 hover:bg-emerald-600' },
+  { op: 'grass', icon: 'i-carbon-sprout', label: '补草', hint: '给牧草机加料', color: 'bg-emerald-500 hover:bg-emerald-600' },
 ]
 
 /**
@@ -282,7 +282,7 @@ watch(connected, (value) => {
 </script>
 
 <template>
-  <div class="rounded-lg bg-white shadow dark:bg-gray-800">
+  <div class="panel-frame">
     <!-- 卡片头 -->
     <div class="flex flex-col items-stretch justify-between gap-3 border-b border-gray-100 p-4 sm:flex-row sm:items-center dark:border-gray-700">
       <div>
@@ -295,7 +295,7 @@ watch(connected, (value) => {
           <span v-if="updatedAt">更新于 {{ formatTime(updatedAt) }}</span>
         </p>
       </div>
-      <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+      <div class="action-row grid grid-cols-2 gap-2 md:flex md:flex-wrap">
         <button
           class="flex items-center justify-center gap-1.5 rounded bg-emerald-600 px-3 py-2 text-sm text-white transition disabled:cursor-not-allowed hover:bg-emerald-700 disabled:opacity-50"
           :disabled="!connected || operating"

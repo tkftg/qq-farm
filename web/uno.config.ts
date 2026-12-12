@@ -1,4 +1,4 @@
-import { defineConfig, presetAttributify, presetIcons, presetUno, presetWebFonts } from 'unocss'
+import { defineConfig, presetAttributify, presetIcons, presetUno } from 'unocss'
 
 export default defineConfig({
   content: {
@@ -9,16 +9,20 @@ export default defineConfig({
       ],
     },
   },
-  shortcuts: {
-    'i-carbon-list-blocked': 'i-fas-ban',
-    'i-carbon-user-offline': 'i-fas-user-slash',
-    'i-carbon-leaf': 'i-fas-leaf',
-    'i-carbon-crown': 'i-fas-crown',
-    'i-carbon-circle': 'i-fas-circle',
-    'i-fas-circle-notch-function': 'i-fas-circle-notch',
-    'i-fas-circle-notch-string': 'i-fas-circle-notch',
-    'i-fas-circle-notch-return': 'i-fas-circle-notch',
-  },
+  shortcuts: [
+    // Keep existing class names while snapping spacing utilities to the 4px grid.
+    [/^((?:gap|[pm][xytrbl]?|space-[xy])-)([0-3]\.[25])$/, ([, prefix, size]) => prefix + Math.ceil(Number(size))],
+    {
+      'i-carbon-list-blocked': 'i-fas-ban',
+      'i-carbon-user-offline': 'i-fas-user-slash',
+      'i-carbon-leaf': 'i-fas-leaf',
+      'i-carbon-crown': 'i-fas-crown',
+      'i-carbon-circle': 'i-fas-circle',
+      'i-fas-circle-notch-function': 'i-fas-circle-notch',
+      'i-fas-circle-notch-string': 'i-fas-circle-notch',
+      'i-fas-circle-notch-return': 'i-fas-circle-notch',
+    },
+  ],
   presets: [
     presetUno(),
     presetAttributify(),
@@ -37,13 +41,6 @@ export default defineConfig({
         carbon: () => import('@iconify-json/carbon/icons.json').then(i => i.default),
         fas: () => import('@iconify-json/fa-solid/icons.json').then(i => i.default),
         'svg-spinners': () => import('@iconify-json/svg-spinners/icons.json').then(i => i.default),
-      },
-    }),
-    presetWebFonts({
-      fonts: {
-        sans: 'DM Sans',
-        serif: 'DM Serif Display',
-        mono: 'DM Mono',
       },
     }),
   ],

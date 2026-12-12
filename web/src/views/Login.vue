@@ -469,13 +469,33 @@ async function fetchGameVersion() {
 
 <template>
   <div class="login-container">
-    <div class="bg-decoration" aria-hidden="true">
-      <div class="sky-gradient" />
-      <div class="ground-pattern" />
-      <div class="sun-decoration" />
-      <div class="plant-decoration plant-left" />
-      <div class="plant-decoration plant-right" />
-    </div>
+    <svg class="field-lines" viewBox="0 0 1440 360" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <defs>
+        <g id="wheat">
+          <path d="M0 0v-40m0 10c-7-4-11-9-11-17 7 3 11 9 11 17Zm0 9c7-4 11-9 11-17-7 3-11 9-11 17ZM0-12c-7-4-11-9-11-17 7 3 11 9 11 17Z" />
+        </g>
+        <path id="furrow" d="M-80 170Q120 62 452 206T1040 360" />
+      </defs>
+      <g opacity=".55">
+        <circle cx="1170" cy="102" r="36" />
+        <path d="M-20 104Q132 18 262 98T570 124M820 165Q1020 33 1294 155M1010 180Q1300 30 1470 110" />
+        <path d="M300 22q10-2 16 8 5-12 16-12m5 30q6-1 10 6 3-9 11-9m720 18q7-4 15 5 3-12 13-12" />
+      </g>
+      <use href="#furrow" />
+      <use href="#furrow" transform="translate(-16 28)" />
+      <use href="#furrow" transform="translate(-32 60)" />
+      <use href="#furrow" transform="translate(-48 96)" />
+      <use href="#furrow" transform="translate(-64 136)" />
+      <use href="#furrow" transform="translate(-80 180)" />
+      <path d="M700 300Q1150 80 1490 210M840 338Q1200 110 1490 210M990 380Q1290 145 1490 210M1200 386Q1340 220 1490 210M1340 400Q1390 280 1490 210" />
+      <g transform="translate(185 125)">
+        <path d="M-50 0v-38l25-24 25 24v40m-50-40h50m-25-24h57l24 24H0m56 0V8M-34 0v-23h18V0M12-24h12v12H12zm24 0h12v12H36z" />
+        <path d="M80 14V-52m0 45c-23 0-10-64 0-64s23 64 0 64Zm22 27v-44m0 27c-18 0-9-48 0-48s18 48 0 48Z" />
+      </g>
+      <use href="#wheat" transform="translate(1250 171) rotate(-12)" />
+      <use href="#wheat" transform="translate(1282 171) scale(1.35)" />
+      <use href="#wheat" transform="translate(1314 170) rotate(12)" />
+    </svg>
 
     <main class="login-card">
       <div class="logo-area">
@@ -487,7 +507,9 @@ async function fetchGameVersion() {
             class="logo-image"
             @error="logoLoadFailed = true"
           >
-          <div v-else class="i-carbon-home text-3xl" />
+          <svg v-else width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" aria-hidden="true">
+            <path d="M5 21h14M12 21v-4a7 7 0 0 0-7-7H2a7 7 0 0 0 7 7h3Zm0 0v-5a9 9 0 0 1 9-9h1a9 9 0 0 1-9 9h-1" />
+          </svg>
         </div>
         <h1 class="logo-title">
           {{ loginLinks.title || 'QQ农场智能助手' }}
@@ -501,12 +523,12 @@ async function fetchGameVersion() {
 
       <form class="form-area" @submit.prevent="handleSubmit">
         <div class="form-group">
-          <label class="form-label">
-            <span class="label-icon i-carbon-user" />
+          <label class="form-label" for="username-field">
             用户名
           </label>
           <BaseInput
             id="username"
+            input-id="username-field"
             v-model="username"
             type="text"
             placeholder="请输入用户名（3-32位字母数字下划线）"
@@ -518,12 +540,12 @@ async function fetchGameVersion() {
         </div>
 
         <div class="form-group">
-          <label class="form-label">
-            <span class="label-icon i-carbon-password" />
+          <label class="form-label" for="password-field">
             密码
           </label>
           <BaseInput
             id="password"
+            input-id="password-field"
             v-model="password"
             type="password"
             placeholder="请输入密码"
@@ -553,8 +575,7 @@ async function fetchGameVersion() {
         </div>
 
         <div v-if="!isLogin" class="form-group">
-          <label class="form-label">
-            <span class="label-icon i-carbon-ticket" />
+          <label class="form-label" for="cardCode-field">
             卡密
           </label>
 
@@ -572,6 +593,7 @@ async function fetchGameVersion() {
 
           <BaseInput
             id="cardCode"
+            input-id="cardCode-field"
             v-model="cardCode"
             type="text"
             placeholder="请输入卡密"
@@ -677,453 +699,87 @@ async function fetchGameVersion() {
 
 <style scoped>
 .login-container {
-  min-height: 100vh;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(180deg, #cfe8f9 0%, #edf7f9 48%, #fef9e8 55%, #eff8df 100%);
-  font-family:
-    'Noto Sans SC',
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
   position: relative;
-  overflow: hidden;
-  padding: 24px;
-}
-
-.bg-decoration {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.sky-gradient {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 56%;
-  background: linear-gradient(180deg, rgba(187, 222, 251, 0.42) 0%, rgba(255, 249, 230, 0.55) 100%);
-}
-
-.ground-pattern {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 45%;
-  opacity: 0.58;
-  background:
-    repeating-linear-gradient(
-      90deg,
-      rgba(129, 199, 132, 0.04) 0,
-      rgba(129, 199, 132, 0.04) 40px,
-      rgba(255, 255, 255, 0.12) 40px,
-      rgba(255, 255, 255, 0.12) 80px
-    ),
-    linear-gradient(180deg, #f1f8e9 0%, #dcedc8 100%);
-}
-
-.sun-decoration {
-  position: absolute;
-  top: 8%;
-  right: 12%;
-  width: 78px;
-  height: 78px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 224, 130, 0.75) 0%, rgba(255, 213, 79, 0.44) 52%, transparent 72%);
-  filter: blur(1px);
-}
-
-.plant-decoration {
-  position: absolute;
-  bottom: 6%;
-  width: 72px;
-  height: 120px;
-  opacity: 0.18;
-}
-
-.plant-decoration::before,
-.plant-decoration::after {
-  content: '';
-  position: absolute;
-  border-radius: 999px 999px 999px 0;
-  background: #81c784;
-  transform-origin: bottom center;
-}
-
-.plant-decoration::before {
-  left: 28px;
-  bottom: 42px;
-  width: 28px;
-  height: 48px;
-  transform: rotate(34deg);
-}
-
-.plant-decoration::after {
-  left: 12px;
-  bottom: 46px;
-  width: 30px;
-  height: 44px;
-  transform: rotate(-36deg);
-}
-
-.plant-decoration {
-  background: linear-gradient(86deg, transparent 45%, #81c784 47%, #81c784 53%, transparent 55%) bottom center / 30px
-    76px no-repeat;
-}
-
-.plant-left {
-  left: 9%;
-}
-
-.plant-right {
-  right: 9%;
-  transform: scaleX(-1);
-}
-
-.login-card {
-  width: 100%;
-  max-width: 420px;
-  min-height: 620px;
-  padding: 46px 36px 34px;
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid rgba(102, 187, 106, 0.22);
-  border-radius: 18px;
-  box-shadow:
-    0 18px 56px rgba(46, 125, 50, 0.12),
-    0 8px 28px rgba(15, 23, 42, 0.08);
-  position: relative;
-  z-index: 10;
-  backdrop-filter: blur(18px);
-}
-
-.logo-area {
+  isolation: isolate;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0;
-  text-align: center;
-  margin-bottom: 34px;
-}
-
-.logo-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 74px;
-  height: 74px;
-  flex: 0 0 auto;
-  background: #e8f5e9;
-  border: 3px solid #66bb6a;
-  border-radius: 50%;
-  color: #43a047;
-  margin-bottom: 24px;
-  box-shadow: 0 6px 18px rgba(102, 187, 106, 0.16);
-}
-
-.logo-title {
-  color: #2e7d32;
-  font-size: 1.82rem;
-  font-weight: 700;
-  line-height: 1.2;
-  margin: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
-.logo-subtitle {
-  color: #757575;
-  font-size: 0.9rem;
-  margin: 10px 0 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
-.logo-image {
-  width: 100%;
   height: 100%;
-  object-fit: cover;
-  border-radius: 50%;
+  overflow-y: auto;
+  padding: 32px var(--gutter);
+  background: radial-gradient(ellipse at 50% 100%, var(--accent-soft), transparent 70%), var(--app-bg);
 }
-
-.form-area {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
-
-.login-card :deep(.base-input) {
-  min-height: 42px;
-  border-color: #d7dce2;
-  border-radius: 8px;
-  background: #fafafa;
-  padding: 10px 12px;
-  font-size: 0.94rem;
-}
-
-.login-card :deep(.base-input:focus) {
-  border-color: #66bb6a;
-  background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(102, 187, 106, 0.16);
-}
-
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.form-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: #558b2f;
-}
-
-.label-icon {
-  color: #7cb342;
-  font-size: 1rem;
-}
-
-.form-hint {
-  font-size: 0.75rem;
-  color: #64748b;
-  margin-top: 4px;
-}
-
-.form-hint.error {
-  color: #ef5350;
-}
-
-.lockout-timer {
-  display: block;
-  font-size: 0.75rem;
-  opacity: 0.8;
-  margin-top: 2px;
-}
-
-.message {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  font-size: 0.875rem;
-  line-height: 1.45;
-}
-
-.message-icon {
-  flex: 0 0 auto;
-  font-size: 1rem;
-  margin-top: 1px;
-}
-
-.error-message {
-  background: #fef2f2;
-  color: #c62828;
-  border: 1px solid #fecaca;
-}
-
-.success-message {
-  background: #f0fdf4;
-  color: #166534;
-  border: 1px solid #bbf7d0;
-}
-
-.submit-btn {
-  margin-top: 6px;
-  height: 52px;
-  font-size: 1rem;
-  font-weight: 700;
-  border-radius: 10px;
-  box-shadow: 0 8px 18px rgba(76, 175, 80, 0.32);
-  transition: all 0.25s ease;
-}
-
-.submit-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 24px rgba(76, 175, 80, 0.38);
-}
-
-.submit-btn:active {
-  transform: translateY(0);
-}
-
-.switch-area {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: 22px;
-  text-align: center;
-}
-
-.switch-area.single-action {
-  grid-template-columns: 1fr;
-}
-
-.switch-btn {
-  background: #ffffff;
-  border: 1px solid #e0e0e0;
-  color: #757575;
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 12px 16px;
-  border-radius: 10px;
-  transition: all 0.2s ease;
-}
-
-.switch-btn:hover {
-  background: #f0fdf4;
-  border-color: #86efac;
-  color: #15803d;
-}
-
-.login-quick-actions {
-  display: contents;
-}
-
-.quick-action-btn {
-  background: #ffffff;
-  border: 1px solid #e0e0e0;
-  border-radius: 10px;
-  color: #757575;
-  cursor: pointer;
-  font-size: 0.875rem;
-  font-weight: 600;
-  padding: 12px 14px;
-  transition: all 0.2s ease;
-}
-
-.quick-action-btn:hover {
-  background: #f0fdf4;
-  color: #166534;
-}
-
-.card-footer {
-  text-align: center;
-  margin-top: 28px;
-  color: #94a3b8;
-  font-size: 0.8rem;
-}
-
-.footer-info {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-size: 0.75rem;
-  color: #94a3b8;
-}
-
-.footer-link {
-  border-radius: 6px;
-  padding: 5px 10px;
-  font-weight: 700;
-  text-decoration: none;
-  transition: all 0.2s ease;
-  cursor: pointer;
-}
-
-.footer-link:hover {
-  text-decoration: none;
-}
-
-.purchase-link {
-  color: #166534;
-  background: #dcfce7;
-  border: 1px solid #bbf7d0;
-}
-
-.purchase-link:hover {
-  background: #bbf7d0;
-}
-
-.qq-group-link {
-  color: #075985;
-  background: #e0f2fe;
-  border: 1px solid #bae6fd;
-}
-
-.qq-group-link:hover {
-  background: #bae6fd;
-}
-
-.update-log-link {
-  color: #854d0e;
-  background: #fef9c3;
-  border: 1px solid #fde047;
-  font-size: inherit;
-}
-
-.update-log-link:hover {
-  color: #713f12;
-  background: #fef08a;
-}
-
-.game-version {
-  margin-top: 8px;
-  font-size: 0.7rem;
-  color: #94a3b8;
-  text-align: center;
-}
-
-.claim-card-btn {
+.field-lines {
+  position: fixed;
+  z-index: -1;
+  inset: auto 0 0;
   width: 100%;
-  padding: 9px 14px;
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
+  color: var(--theme-primary);
+  opacity: .2;
+  pointer-events: none;
+}
+.login-card {
+  width: min(100%, 448px);
+  min-width: 0;
+  margin: auto;
+  padding: 32px;
+  border-radius: var(--radius);
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--surface-shadow);
+  background: var(--surface-1);
+  font-size: .875rem;
+}
+.logo-area { margin-bottom: 32px; }
+.logo-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--theme-gradient);
+  color: white;
+  margin-bottom: 20px;
+}
+.logo-image { width: 100%; height: 100%; object-fit: cover; }
+.logo-title { font-size: var(--title); font-weight: 650; letter-spacing: -.025em; line-height: 1.35; }
+.logo-subtitle { color: var(--muted-text); margin-top: 8px; }
+.form-area, .form-group { display: flex; flex-direction: column; gap: 20px; }
+.form-group { gap: 8px; }
+.form-label { font-weight: 600; }
+.login-card :deep(.base-input) { height: 44px; padding-inline-start: 12px; }
+.login-card :deep(.base-input::placeholder) { font-size: .875rem; }
+.login-card :deep(.base-input + button) { width: 24px; height: 24px; display: grid; place-items: center; }
+.form-hint, .game-version { font-size: .75rem; color: var(--muted-text); }
+.form-hint.error, .error-message { color: var(--error-ink); }
+.message {
+  padding: 12px;
+  display: flex;
+  gap: 8px;
   border-radius: 8px;
-  color: #15803d;
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
+  background: var(--surface-2);
+}
+.message-icon { flex: none; margin-top: 4px; }
+.success-message { color: var(--success-ink); }
+.submit-btn { margin-top: 4px; min-height: 44px; font-size: var(--body); font-weight: 600; }
+.switch-area, .login-quick-actions, .footer-info {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 16px;
+  color: var(--muted-text);
 }
-
-.claim-card-btn:hover {
-  border-color: #86efac;
-  background: #dcfce7;
+.switch-area { justify-content: space-between; margin-top: 16px; }
+.switch-btn, .claim-card-btn { color: var(--accent-ink); font-weight: 600; }
+.card-footer { border-top: 1px solid var(--surface-border); margin-top: 24px; padding-top: 16px; }
+.footer-info { font-size: .8125rem; }
+.game-version { margin-top: 8px; }
+.switch-area button, .footer-link { min-height: 24px; }
+.switch-area button:hover, .footer-link:hover { color: var(--accent-ink); text-decoration: underline; }
+@media (max-width: 767px) {
+  .login-card { padding: 24px; }
+  .login-quick-actions { gap: 12px; }
 }
-
-.claim-card-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-@media (max-width: 480px) {
-  .login-container {
-    align-items: flex-start;
-    padding: 16px;
-  }
-
-  .login-card {
-    padding: 24px;
-    border-radius: 14px;
-  }
-
-  .logo-icon {
-    width: 46px;
-    height: 46px;
-  }
-
-  .logo-title {
-    font-size: 1.25rem;
-  }
-
-  .plant-decoration {
-    display: none;
-  }
+@media (prefers-reduced-motion: no-preference) {
+  .login-card { animation: login-in var(--duration) ease-out; }
+  @keyframes login-in { from { opacity: 0; } }
 }
 </style>

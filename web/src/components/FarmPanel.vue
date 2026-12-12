@@ -402,24 +402,24 @@ onUnmounted(() => {
 
 <template>
   <div
-    class="space-y-4"
+    class="page-stack"
     :class="{
       'farm-panel-modal-open': confirmVisible,
       'farm-has-selected-land': selectedLandId !== null,
     }"
   >
-    <div class="rounded-lg bg-white shadow dark:bg-gray-800">
+    <div class="panel-frame">
       <!-- Header with Title and Actions -->
-      <div class="flex flex-col items-stretch justify-between gap-3 border-b border-gray-100 p-4 sm:flex-row sm:items-center dark:border-gray-700">
+      <div class="flex flex-col items-stretch justify-between gap-3 border-b border-gray-100 p-4 md:flex-row md:items-center dark:border-gray-700">
         <h3 class="flex items-center gap-2 text-lg font-bold">
           <div class="i-carbon-grid text-xl" />
           土地详情
         </h3>
-        <div class="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
+        <div class="action-row grid grid-cols-2 gap-2 md:flex md:flex-wrap">
           <button
             v-for="op in operations"
             :key="op.type"
-            class="flex items-center justify-center gap-1.5 rounded px-3 py-2 text-sm text-white transition disabled:cursor-not-allowed disabled:opacity-50"
+            class="flex items-center justify-center gap-2 rounded px-3 py-2 text-sm text-white transition disabled:cursor-not-allowed disabled:opacity-50"
             :class="op.color"
             :disabled="operating"
             @click="handleOperate(op.type)"
@@ -429,7 +429,7 @@ onUnmounted(() => {
             <span class="sm:hidden">{{ op.type === 'clear' ? '务农' : op.label.replace('一键', '') }}</span>
           </button>
           <button
-            class="flex items-center justify-center gap-1.5 rounded bg-red-600 px-3 py-2 text-sm text-white transition disabled:cursor-not-allowed hover:bg-red-700 disabled:opacity-50"
+            class="flex items-center justify-center gap-2 rounded bg-red-600 px-3 py-2 text-sm text-white transition disabled:cursor-not-allowed hover:bg-red-700 disabled:opacity-50"
             :disabled="operating"
             @click="handleRemoveAllPlants"
           >
@@ -460,20 +460,20 @@ onUnmounted(() => {
       </div>
 
       <!-- Summary -->
-      <div class="grid grid-cols-4 gap-2 border-b border-gray-100 bg-gray-50 p-3 text-xs sm:flex sm:flex-wrap sm:gap-4 dark:border-gray-700 dark:bg-gray-900/50 sm:p-4 sm:text-sm">
-        <div class="flex items-center gap-1.5 rounded-full bg-orange-100 px-3 py-1 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400">
+      <div class="grid grid-cols-2 gap-2 border-b border-gray-100 bg-gray-50 p-3 text-xs sm:flex sm:flex-wrap sm:gap-4 dark:border-gray-700 dark:bg-gray-900/50 sm:p-4 sm:text-sm">
+        <div class="flex items-center gap-2 rounded-full bg-orange-100 px-3 py-1 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400">
           <div class="i-carbon-clean" />
           <span class="font-medium">可收: {{ summary?.harvestable || 0 }}</span>
         </div>
-        <div class="flex items-center gap-1.5 rounded-full bg-green-100 px-3 py-1 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+        <div class="flex items-center gap-2 rounded-full bg-green-100 px-3 py-1 text-green-700 dark:bg-green-900/30 dark:text-green-400">
           <div class="i-carbon-sprout" />
           <span class="font-medium">生长: {{ summary?.growing || 0 }}</span>
         </div>
-        <div class="flex items-center gap-1.5 rounded-full bg-gray-100 px-3 py-1 text-gray-700 dark:bg-gray-800 dark:text-gray-400">
+        <div class="flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1 text-gray-700 dark:bg-gray-800 dark:text-gray-400">
           <div class="i-carbon-checkbox" />
           <span class="font-medium">空闲: {{ summary?.empty || 0 }}</span>
         </div>
-        <div class="flex items-center gap-1.5 rounded-full bg-red-100 px-3 py-1 text-red-700 dark:bg-red-900/30 dark:text-red-400">
+        <div class="flex items-center gap-2 rounded-full bg-red-100 px-3 py-1 text-red-700 dark:bg-red-900/30 dark:text-red-400">
           <div class="i-carbon-warning" />
           <span class="font-medium">枯萎: {{ summary?.dead || 0 }}</span>
         </div>
@@ -481,11 +481,11 @@ onUnmounted(() => {
 
       <!-- Grid -->
       <div class="p-2 sm:p-4">
-        <div v-if="showInitialLoading" class="flex justify-center py-12">
+        <div v-if="showInitialLoading" role="status" class="loading-state flex justify-center py-12">
           <div class="i-svg-spinners-90-ring-with-bg text-4xl text-blue-500" />
         </div>
 
-        <div v-else-if="!currentAccountId" class="flex flex-col items-center justify-center gap-4 rounded-lg bg-white p-12 text-center text-gray-500 shadow dark:bg-gray-800">
+        <div v-else-if="!currentAccountId" class="empty-state flex flex-col items-center justify-center gap-4 panel-frame p-12 text-center text-gray-500">
           <div class="i-carbon-user-offline text-4xl text-gray-400" />
           <div>
             <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
@@ -501,7 +501,7 @@ onUnmounted(() => {
           暂无土地数据
         </div>
 
-        <div v-else-if="currentStatusReady && !status?.connection?.connected" class="flex flex-col items-center justify-center gap-4 rounded-lg bg-white p-12 text-center text-gray-500 shadow dark:bg-gray-800">
+        <div v-else-if="currentStatusReady && !status?.connection?.connected" class="empty-state flex flex-col items-center justify-center gap-4 panel-frame p-12 text-center text-gray-500">
           <div class="i-carbon-connection-signal-off text-4xl text-gray-400" />
           <div>
             <div class="text-lg text-gray-700 font-medium dark:text-gray-300">

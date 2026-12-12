@@ -365,11 +365,11 @@ useIntervalFn(loadBag, 60000)
       </div>
     </div>
 
-    <div v-if="showInitialLoading" class="flex justify-center py-12">
+    <div v-if="showInitialLoading" role="status" class="loading-state flex justify-center py-12">
       <div class="i-svg-spinners-90-ring-with-bg text-4xl text-blue-500" />
     </div>
 
-    <div v-else-if="!currentAccountId" class="rounded-lg bg-white p-8 text-center text-gray-500 shadow dark:bg-gray-800">
+    <div v-else-if="!currentAccountId" class="empty-state panel-frame p-8 text-center text-gray-500">
       请选择账号后查看背包
     </div>
 
@@ -382,7 +382,7 @@ useIntervalFn(loadBag, 60000)
       </div>
     </div>
 
-    <div v-else-if="currentStatusReady && !status?.connection?.connected && items.length === 0" class="flex flex-col items-center justify-center gap-4 rounded-lg bg-white p-12 text-center text-gray-500 shadow dark:bg-gray-800">
+    <div v-else-if="currentStatusReady && !status?.connection?.connected && items.length === 0" class="empty-state flex flex-col items-center justify-center gap-4 panel-frame p-12 text-center text-gray-500">
       <div class="i-carbon-connection-signal-off text-4xl text-gray-400" />
       <div>
         <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
@@ -394,7 +394,7 @@ useIntervalFn(loadBag, 60000)
       </div>
     </div>
 
-    <div v-else-if="items.length === 0" class="rounded-lg bg-white p-8 text-center text-gray-500 shadow dark:bg-gray-800">
+    <div v-else-if="items.length === 0" class="empty-state panel-frame p-8 text-center text-gray-500">
       无可展示物品
     </div>
 

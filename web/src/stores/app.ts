@@ -1,3 +1,4 @@
+import { usePreferredDark } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import api from '@/api'
@@ -26,7 +27,12 @@ const defaultLoginPageConfig: LoginPageConfig = {
 
 export const useAppStore = defineStore('app', () => {
   const sidebarOpen = ref(false)
-  const currentTheme = ref<Theme>((localStorage.getItem(THEME_KEY) as Theme) || 'light-blue')
+  // usePreferredDark tracks (prefers-color-scheme: dark), including live OS changes.
+  const prefersDark = usePreferredDark()
+  const systemTheme = computed<Theme>(() => prefersDark.value ? 'dark-blue' : 'light-blue')
+  const savedTheme = localStorage.getItem(THEME_KEY)
+  const followSystem = ref(!savedTheme || savedTheme === 'system')
+  const currentTheme = ref<Theme>(systemTheme.value)
   const showThemePanel = ref(false)
   const loginPageConfig = ref<LoginPageConfig>({ ...defaultLoginPageConfig })
   let loginPageConfigPromise: Promise<void> | null = null
@@ -44,21 +50,21 @@ export const useAppStore = defineStore('app', () => {
     'light-blue': {
       name: '晴空蓝',
       isDark: false,
-      bg: '#f6f8fb',
+      bg: '#f6f7f9',
       text: '#172033',
       primary: '#2563eb',
-      secondary: '#0f766e',
-      gradient: 'linear-gradient(135deg, #2563eb 0%, #0f766e 100%)',
+      secondary: '#1d4ed8',
+      gradient: 'linear-gradient(135deg, #316ff1 0%, #245ee2 100%)',
       icon: 'i-carbon-sun',
     },
     'dark-blue': {
       name: '深海蓝',
       isDark: true,
-      bg: '#0b1020',
+      bg: '#101622',
       text: '#e5e7eb',
       primary: '#60a5fa',
       secondary: '#2dd4bf',
-      gradient: 'linear-gradient(135deg, #60a5fa 0%, #2dd4bf 100%)',
+      gradient: 'linear-gradient(135deg, #316ff1 0%, #245ee2 100%)',
       icon: 'i-carbon-moon',
     },
     'light-pink': {
@@ -139,7 +145,7 @@ export const useAppStore = defineStore('app', () => {
     try {
       const res = await api.get('/api/settings')
       const theme = res.data?.data?.ui?.theme as Theme | undefined
-      if (res.data.ok && theme && themes[theme])
+      if (res.data.ok && theme && themes[theme] && localStorage.getItem(THEME_KEY) !== 'system')
         applyTheme(theme)
     }
     catch {
@@ -164,14 +170,15 @@ export const useAppStore = defineStore('app', () => {
     return loginPageConfigPromise
   }
 
-  function applyTheme(theme: Theme) {
-    if (!themes[theme]) {
-      theme = 'light-pink'
-    }
+  function applyTheme(theme: Theme | 'system') {
+    followSystem.value = theme === 'system'
+    localStorage.setItem(THEME_KEY, theme)
+    setPalette(theme === 'system' ? systemTheme.value : theme)
+  }
 
+  function setPalette(theme: Theme) {
     const t = themes[theme]
     currentTheme.value = theme
-    localStorage.setItem(THEME_KEY, theme)
 
     if (typeof document !== 'undefined' && document.documentElement) {
       document.documentElement.style.setProperty('--theme-bg', t.bg)
@@ -194,27 +201,23 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function toggleDark() {
-    const current = currentTheme.value
-    if (themes[current]?.isDark) {
-      applyTheme('light-green')
-    }
-    else {
-      applyTheme('light-pink')
-    }
+    applyTheme(themes[currentTheme.value].isDark ? 'light-blue' : 'dark-blue')
   }
 
   const isDark = computed(() => themes[currentTheme.value]?.isDark ?? false)
 
-  watch(currentTheme, (val) => {
-    applyTheme(val)
+  watch(systemTheme, (theme) => {
+    if (followSystem.value)
+      setPalette(theme)
   })
 
-  applyTheme(currentTheme.value)
+  setPalette(savedTheme && Object.keys(themes).includes(savedTheme) ? savedTheme as Theme : systemTheme.value)
 
   return {
     sidebarOpen,
     isDark,
     currentTheme,
+    followSystem,
     showThemePanel,
     loginPageConfig,
     themes,

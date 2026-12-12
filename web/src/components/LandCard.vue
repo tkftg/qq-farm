@@ -405,10 +405,10 @@ function getIsometricBubbleClass(targetLand: any) {
         <i v-for="index in 6" :key="index" />
       </div>
       <div v-if="hasFrozenMutation && cropImageUrl" class="frozen-mutation-layer" aria-hidden="true">
-        <i v-for="index in 6" :key="index">✦</i>
+        <i v-for="index in 6" :key="index" class="i-carbon-star" />
       </div>
       <div v-if="hasLoveMutation && cropImageUrl" class="love-mutation-layer" aria-hidden="true">
-        <i v-for="index in 5" :key="index">♥</i>
+        <i v-for="index in 5" :key="index" class="i-carbon-favorite" />
       </div>
       <div v-if="hasDarkMutation && cropImageUrl" class="dark-mutation-layer" aria-hidden="true">
         <img v-for="index in 4" :key="`smoke-${index}`" :src="darkSmokeImageUrl" alt="" class="dark-mutation-smoke">

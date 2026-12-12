@@ -173,7 +173,7 @@ const mysteryShopSettingsVisible = ref(false)
     </div>
 
     <div v-else class="space-y-4">
-      <div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
         <BaseSwitch v-model="settings.automation.farm" label="农场巡查（浇水/除草/除虫）" />
         <BaseSwitch v-model="settings.automation.harvest" label="自动收菜" />
         <BaseSwitch v-model="settings.automation.plant" label="自动种菜" />
@@ -209,7 +209,7 @@ const mysteryShopSettingsVisible = ref(false)
           </h4>
           <span class="text-xs text-gray-400">与农场共用同一条连接</span>
         </div>
-        <div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
           <BaseSwitch v-model="settings.automation.pasture" label="牧场巡查" />
           <BaseSwitch v-model="settings.automation.pasture_harvest" label="自动收获（含货架）" />
           <BaseSwitch v-model="settings.automation.pasture_harvest_animals" label="自动把动物收出栏（关掉才留栏持续产蛋）" />
@@ -253,7 +253,7 @@ const mysteryShopSettingsVisible = ref(false)
           </h4>
           <span class="text-xs text-gray-400">常驻功能</span>
         </div>
-        <div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
           <BaseSwitch v-model="settings.automation.pet_travel" label="启用宠物旅行巡查" />
           <BaseSwitch v-model="settings.automation.pet_travel_auto_settle" label="自动领归来结算奖励" />
           <BaseSwitch v-model="settings.automation.pet_travel_auto_letter" label="自动领旅行信件奖励" />
@@ -276,7 +276,7 @@ const mysteryShopSettingsVisible = ref(false)
           </h4>
           <span class="text-xs text-gray-400">每周一、周五刷新 · 与任务系统联动</span>
         </div>
-        <div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
           <BaseSwitch v-model="settings.automation.rare_shop_auto_buy" label="启用稀有商店自动购买" />
           <BaseSwitch v-model="settings.automation.rare_shop_allow_gold" label="允许自动金币购买" />
           <BaseSwitch v-model="settings.automation.rare_shop_allow_diamond" label="允许自动钻石购买（谨慎）" />
@@ -294,7 +294,7 @@ const mysteryShopSettingsVisible = ref(false)
           </h4>
           <span class="text-xs text-gray-400">帮种 / 帮收 / 等级奖励</span>
         </div>
-        <div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
           <BaseSwitch v-model="settings.automation.close_friend_auto_claim_reward" label="自动领取密友等级奖励" />
           <BaseSwitch v-model="settings.automation.close_friend_auto_help_plant" label="自动帮密友种地" />
           <BaseSwitch v-model="settings.automation.close_friend_auto_help_harvest" label="自动帮密友收获" />

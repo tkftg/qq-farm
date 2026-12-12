@@ -14,12 +14,12 @@ const searchKeyword = defineModel<string>('searchKeyword', { required: true })
 </script>
 
 <template>
-  <div class="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+  <div class="page-heading-row mb-6">
     <div>
-      <h2 class="flex items-center gap-2 text-2xl font-bold">
+      <h1 class="flex items-center gap-2 text-2xl font-bold">
         <div class="i-carbon-user-multiple" />
         好友
-      </h2>
+      </h1>
     </div>
     <div class="flex items-center gap-3">
       <div v-if="activeTab === 'friends'" class="relative">

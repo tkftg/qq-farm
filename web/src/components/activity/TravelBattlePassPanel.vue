@@ -193,7 +193,7 @@ function handleToggleAuto(nextVal: boolean | undefined) {
 <template>
   <div v-if="activity && fund" class="space-y-4">
     <!-- 顶部总览卡 -->
-    <div class="rounded-xl bg-white p-4 shadow dark:bg-gray-800">
+    <div class="module-card">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div class="flex flex-wrap items-center gap-2">
@@ -334,7 +334,7 @@ function handleToggleAuto(nextVal: boolean | undefined) {
         </div>
       </div>
 
-      <div v-if="fund.canBuyExp && fund.buyableLevelCount > 0" class="rounded-xl bg-white p-4 shadow dark:bg-gray-800">
+      <div v-if="fund.canBuyExp && fund.buyableLevelCount > 0" class="module-card">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 class="text-sm text-gray-900 font-semibold dark:text-white">
@@ -410,7 +410,7 @@ function handleToggleAuto(nextVal: boolean | undefined) {
     </div>
 
     <!-- 档位列表 -->
-    <div class="rounded-xl bg-white p-4 shadow dark:bg-gray-800">
+    <div class="module-card">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3 dark:border-gray-700">
         <h3 class="text-sm text-gray-900 font-semibold dark:text-white">
           战令档位（共 {{ fund.tiers.length }} 档）

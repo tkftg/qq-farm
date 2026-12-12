@@ -414,7 +414,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-xl p-4 space-y-4">
+  <div class="page-stack mx-auto max-w-xl w-full">
     <div class="flex items-center justify-between">
       <h1 class="text-xl text-gray-900 font-bold dark:text-gray-100">
         微信重新扫码

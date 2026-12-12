@@ -810,7 +810,7 @@ async function handleDiscoverFriendGids() {
 </script>
 
 <template>
-  <div class="p-4">
+  <div class="friends-page">
     <FriendsPageHeader
       v-model:search-keyword="searchKeyword"
       :active-tab="activeTab"
@@ -828,11 +828,11 @@ async function handleDiscoverFriendGids() {
       :close-friend-badge-count="closeFriendBadgeCount"
     />
 
-    <div v-if="showInitialLoading" class="flex justify-center py-12">
+    <div v-if="showInitialLoading" role="status" class="loading-state flex justify-center py-12">
       <div class="i-svg-spinners-90-ring-with-bg text-4xl text-blue-500" />
     </div>
 
-    <div v-else-if="!currentAccountId" class="flex flex-col items-center justify-center gap-4 rounded-lg bg-white p-12 text-center text-gray-500 shadow dark:bg-gray-800">
+    <div v-else-if="!currentAccountId" class="empty-state flex flex-col items-center justify-center gap-4 panel-frame p-12 text-center text-gray-500">
       <div class="i-carbon-user-offline text-4xl text-gray-400" />
       <div>
         <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
@@ -844,7 +844,7 @@ async function handleDiscoverFriendGids() {
       </div>
     </div>
 
-    <div v-else-if="currentAccountDisconnected && !hasAnyFriendData" class="flex flex-col items-center justify-center gap-4 rounded-lg bg-white p-12 text-center text-gray-500 shadow dark:bg-gray-800">
+    <div v-else-if="currentAccountDisconnected && !hasAnyFriendData" class="empty-state flex flex-col items-center justify-center gap-4 panel-frame p-12 text-center text-gray-500">
       <div class="i-carbon-connection-signal-off text-4xl text-gray-400" />
       <div>
         <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
@@ -876,7 +876,7 @@ async function handleDiscoverFriendGids() {
 
         <!-- 重点名单管理块（2026-10-07 陈旧名单治理）：配置+暂停镜像本地构建，
              账号停止/好友列表为空时也可加载与操作；暂停只拦普通基线巡田 -->
-        <div class="rounded-lg bg-white p-4 shadow dark:bg-gray-800">
+        <div class="module-card">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span class="text-sm text-gray-800 font-medium dark:text-gray-200">重点监控管理</span>
@@ -937,7 +937,7 @@ async function handleDiscoverFriendGids() {
           </p>
         </div>
 
-        <div v-if="friends.length === 0" class="rounded-lg bg-white p-8 text-center text-gray-500 shadow dark:bg-gray-800">
+        <div v-if="friends.length === 0" class="empty-state panel-frame p-8 text-center text-gray-500">
           <div class="i-carbon-user-multiple mx-auto mb-3 text-4xl text-gray-300" />
           <div class="text-base text-gray-700 font-medium dark:text-gray-200">
             暂无好友数据
@@ -1032,7 +1032,7 @@ async function handleDiscoverFriendGids() {
       </div>
 
       <div v-else-if="activeTab === 'blacklist'" class="space-y-4">
-        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div class="module-grid grid gap-6 md:grid-cols-2 xl:grid-cols-3">
           <div class="rounded-2xl bg-white px-4 py-3 shadow dark:bg-gray-800">
             <div class="text-xs text-gray-500 dark:text-gray-400">
               黑名单数量
@@ -1059,13 +1059,13 @@ async function handleDiscoverFriendGids() {
           </div>
         </div>
 
-        <div class="rounded-lg bg-white p-4 shadow dark:bg-gray-800">
+        <div class="module-card">
           <p class="text-sm text-gray-500 dark:text-gray-400">
             加入黑名单的好友在自动偷菜和帮助时会被跳过。
           </p>
         </div>
 
-        <div v-if="blacklist.length === 0" class="rounded-lg bg-white p-8 text-center text-gray-500 shadow dark:bg-gray-800">
+        <div v-if="blacklist.length === 0" class="empty-state panel-frame p-8 text-center text-gray-500">
           <div class="i-carbon-list-blocked mx-auto mb-3 text-4xl text-gray-300" />
           <div class="text-base text-gray-700 font-medium dark:text-gray-200">
             暂无黑名单好友
@@ -1079,7 +1079,7 @@ async function handleDiscoverFriendGids() {
           <div
             v-for="item in blacklist"
             :key="item.gid"
-            class="flex items-center justify-between rounded-lg bg-white p-4 shadow dark:bg-gray-800"
+            class="flex items-center justify-between module-card"
           >
             <div class="flex items-center gap-3">
               <div class="h-10 w-10 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 ring-1 ring-gray-100 dark:bg-gray-600 dark:ring-gray-700">
@@ -1108,7 +1108,7 @@ async function handleDiscoverFriendGids() {
       </div>
 
       <div v-else-if="activeTab === 'visitors'" class="space-y-4">
-        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="module-grid grid gap-6 md:grid-cols-2 xl:grid-cols-4">
           <div class="rounded-2xl bg-white px-4 py-3 shadow dark:bg-gray-800">
             <div class="text-xs text-gray-500 dark:text-gray-400">
               访客总数
@@ -1172,7 +1172,7 @@ async function handleDiscoverFriendGids() {
           {{ interactError }}
         </div>
 
-        <div v-else-if="visibleInteractRecords.length === 0" class="rounded-lg bg-white p-8 text-center text-gray-500 shadow dark:bg-gray-800">
+        <div v-else-if="visibleInteractRecords.length === 0" class="empty-state panel-frame p-8 text-center text-gray-500">
           <div class="i-carbon-user-activity mx-auto mb-3 text-4xl text-gray-300" />
           <div class="text-base text-gray-700 font-medium dark:text-gray-200">
             暂无访客记录
@@ -1186,7 +1186,7 @@ async function handleDiscoverFriendGids() {
           <div
             v-for="record in visibleInteractRecords"
             :key="record.key"
-            class="flex items-start gap-3 rounded-lg bg-white p-4 shadow dark:bg-gray-800"
+            class="flex items-start gap-3 module-card"
           >
             <div class="h-12 w-12 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 ring-1 ring-gray-100 dark:bg-gray-700 dark:ring-gray-600">
               <img
@@ -1326,7 +1326,7 @@ async function handleDiscoverFriendGids() {
           </div>
 
           <div class="flex-1 overflow-y-auto p-4">
-            <div v-if="filteredKnownFriendGids.length === 0" class="py-8 text-center text-gray-500 dark:text-gray-400">
+            <div v-if="filteredKnownFriendGids.length === 0" class="empty-state py-8 text-center text-gray-500 dark:text-gray-400">
               暂无数据
             </div>
             <div v-else class="grid gap-2 lg:grid-cols-3 sm:grid-cols-2">
