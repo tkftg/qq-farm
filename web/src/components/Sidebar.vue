@@ -36,7 +36,6 @@ const brandLogoFailed = ref(false)
 
 const systemConnected = ref(true)
 const serverUptimeBase = ref(0)
-const serverVersion = ref('')
 const lastPingTime = ref(Date.now())
 const now = useNow()
 const formattedTime = useDateFormat(now, 'YYYY-MM-DD HH:mm:ss')
@@ -59,9 +58,6 @@ async function checkConnection() {
       if (res.data.data.uptime) {
         serverUptimeBase.value = res.data.data.uptime
         lastPingTime.value = Date.now()
-      }
-      if (res.data.data.version) {
-        serverVersion.value = res.data.data.version
       }
     }
     const accountRef = currentAccount.value?.id || currentAccount.value?.uin
@@ -218,8 +214,6 @@ const hasActiveMysteryOffer = computed(() => {
   const endMs = endTime > 10_000_000_000 ? endTime : endTime * 1000
   return !endMs || endMs > Date.now()
 })
-
-const version = __APP_VERSION__
 
 watch(
   () => route.path,
@@ -660,22 +654,6 @@ async function copyToken() {
           </button>
         </div>
 
-        <div class="mt-1 flex items-center justify-between text-[11px] font-mono opacity-45" style="color: var(--theme-text);">
-          <div class="flex items-center gap-2">
-            <span>Web v{{ version }}</span>
-            <a
-              href="https://github.com/XyhTender/qq-farm-automation-bot"
-              target="_blank"
-              rel="noopener noreferrer"
-              title="开源地址"
-              class="inline-flex items-center transition-colors hover:opacity-70"
-            >
-              <div class="i-carbon-logo-github text-base" />
-            </a>
-          </div>
-          <span v-if="serverVersion">Core v{{ serverVersion }}</span>
-        </div>
-
         <!-- 主题选择弹出面板 -->
         <div
           v-show="showThemeDropdown"
@@ -1104,12 +1082,14 @@ async function copyToken() {
     box-shadow: var(--surface-shadow);
   }
   .service-bar, .service-bar > div:nth-child(2) { display: contents; }
-  .service-bar > div:first-child, .service-bar > div:nth-child(3) {
+  .service-bar > div:first-child {
     gap: 12px;
     opacity: 1;
     margin: 0;
   }
-  .service-bar > div:nth-child(3) { margin-left: auto; color: var(--muted-text) !important; }
+  .service-bar > div:nth-child(2) > span {
+    margin-right: auto;
+  }
   .service-bar .font-mono { font-family: inherit; opacity: 1; }
   .service-bar button[title="主题设置"] {
     order: 3;
