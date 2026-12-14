@@ -297,6 +297,7 @@ const PET_TRAVEL_PUSH_DEBOUNCE_MS = 1500;
 const PET_TRAVEL_PUSH_LEAD_MS = 1200;
 let onPetTravelSummary = null;
 let onPetTravelRedDot = null;
+let onPetTravelCardBookNotify = null;
 let onRareShopNotify = null;
 let onCloseFriendNotify = null;
 let harvestSellRunning = false;
@@ -1844,6 +1845,19 @@ async function startBot(config) {
         };
         networkEvents.on('petTravelRedDot', onPetTravelRedDot);
 
+        if (onPetTravelCardBookNotify) {
+            networkEvents.off('petTravelCardBookChanged', onPetTravelCardBookNotify);
+            networkEvents.off('petTravelCardGiftReceived', onPetTravelCardBookNotify);
+            networkEvents.off('petTravelCardRequestReceived', onPetTravelCardBookNotify);
+        }
+        onPetTravelCardBookNotify = () => {
+            try { require('../services/pet-travel').invalidateCardBookCache(); } catch { }
+            wakePetTravelFromPush();
+        };
+        networkEvents.on('petTravelCardBookChanged', onPetTravelCardBookNotify);
+        networkEvents.on('petTravelCardGiftReceived', onPetTravelCardBookNotify);
+        networkEvents.on('petTravelCardRequestReceived', onPetTravelCardBookNotify);
+
         if (onRareShopNotify) networkEvents.off('rareShopNotify', onRareShopNotify);
         onRareShopNotify = () => {
             if (!loginReady) return;
@@ -2000,6 +2014,16 @@ async function stopBot() {
         networkEvents.off('dogSkillGiftPending', onDogSkillGiftPending);
         onDogSkillGiftPending = null;
     }
+    if (onPetTravelRedDot) {
+        networkEvents.off('petTravelRedDot', onPetTravelRedDot);
+        onPetTravelRedDot = null;
+    }
+    if (onPetTravelCardBookNotify) {
+        networkEvents.off('petTravelCardBookChanged', onPetTravelCardBookNotify);
+        networkEvents.off('petTravelCardGiftReceived', onPetTravelCardBookNotify);
+        networkEvents.off('petTravelCardRequestReceived', onPetTravelCardBookNotify);
+        onPetTravelCardBookNotify = null;
+    }
     if (onRareShopNotify) {
         networkEvents.off('rareShopNotify', onRareShopNotify);
         onRareShopNotify = null;
@@ -2124,7 +2148,7 @@ const BAG_PANEL_ENTRY_METHODS = new Set([
 // 标记与限定格式的固定业务码（PET_DIARY_/WISH_SIGN_/HAPPY_SHARE_/SEASON_WISH_
 // 前缀，2026-09-24 扩展季节活动手动操作），不序列化整个 Error、堆栈、
 // cause 或任意附加属性，也不扩大到其他业务错误。
-const PET_DIARY_ERROR_CODE_RE = /^(?:(?:PET_DIARY|WISH_SIGN|HAPPY_SHARE|SEASON_WISH|PET_TRAVEL|TRAVEL_BATTLE_PASS)_[A-Z0-9_]{1,48}|DIAMOND_CONFIRM_REQUIRED)$/;
+const PET_DIARY_ERROR_CODE_RE = /^(?:(?:PET_DIARY|WISH_SIGN|HAPPY_SHARE|SEASON_WISH|PET_TRAVEL|TRAVEL_BATTLE_PASS|CARDBOOK)_[A-Z0-9_]{1,48}|DIAMOND_CONFIRM_REQUIRED)$/;
 
 function collectPetDiaryErrorMeta(err) {
     if (!err || err.business !== true) return null;
@@ -2315,6 +2339,36 @@ async function handleApiCall(msg) {
                 break;
             case 'petTravelSendInvite':
                 result = await require('../services/pet-travel').manualSendInvite(args[0]);
+                break;
+            case 'getPetTravelCardBook':
+                result = await require('../services/pet-travel').getCardBookPanelView(args[0] === true);
+                break;
+            case 'petTravelUnlockCard':
+                result = await require('../services/pet-travel').manualUnlockCard(args[0]);
+                break;
+            case 'petTravelClaimCardProgress':
+                result = await require('../services/pet-travel').manualClaimProgressReward(args[0]);
+                break;
+            case 'petTravelClearNewCards':
+                result = await require('../services/pet-travel').manualClearNewCards(args[0]);
+                break;
+            case 'getPetTravelCardFriendCounts':
+                result = await require('../services/pet-travel').getCardFriendCountsView(args[0]);
+                break;
+            case 'petTravelGiftCard':
+                result = await require('../services/pet-travel').manualGiftCard(args[0], args[1]);
+                break;
+            case 'petTravelRequestCard':
+                result = await require('../services/pet-travel').manualRequestCard(args[0], args[1]);
+                break;
+            case 'petTravelClaimCardGift':
+                result = await require('../services/pet-travel').manualClaimCardGift(args[0]);
+                break;
+            case 'petTravelAgreeCardRequest':
+                result = await require('../services/pet-travel').manualAgreeCardRequest(args[0]);
+                break;
+            case 'petTravelRejectCardRequest':
+                result = await require('../services/pet-travel').manualRejectCardRequest(args[0]);
                 break;
             case 'getFriends':
                 result = await getFriendsList(args[0] === true);

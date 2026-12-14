@@ -65,6 +65,7 @@ const networkEvents = new EventEmitter();
 let ws = null;
 let clientSeq = 1;
 let serverSeq = 0;
+let sendChain = Promise.resolve();
 const pendingCallbacks = new Map();
 // 风控探针观察：未知推送只记首次类型，不解析、不响应、不重试；上限避免恶意类型刷日志/内存。
 const unknownNotifyTypes = new Set();
@@ -269,37 +270,51 @@ function businessPauseError(serviceName, methodName) {
     return error;
 }
 
-async function sendMsg(serviceName, methodName, bodyBytes, callback) {
+function sendMsg(serviceName, methodName, bodyBytes, callback) {
     if (!ws || ws.readyState !== WebSocket.OPEN) {
         log('系统', '[WS] 连接未打开');
-        return false;
+        return Promise.resolve(false);
     }
     const pausedBeforeEncoding = businessPauseError(serviceName, methodName);
     if (pausedBeforeEncoding) {
         if (callback) callback(pausedBeforeEncoding);
-        return false;
+        return Promise.resolve(false);
     }
+    const targetWs = ws;
     const seq = clientSeq;
     clientSeq += 1;
-    const encoded = await encodeMsg(serviceName, methodName, bodyBytes, seq);
-    // Encoding awaits encryption; a pause may begin while this request is queued.
-    const pausedBeforeSend = businessPauseError(serviceName, methodName);
-    if (pausedBeforeSend) {
-        if (callback) callback(pausedBeforeSend);
-        return false;
-    }
-    if (callback) pendingCallbacks.set(seq, callback);
-    // ws.send(encoded);
-    try {
-        ws.send(encoded);
-    } catch (err) {
-        if (callback) {
-            pendingCallbacks.delete(seq);
-            callback(err);
+
+    // 串行化加密与发送，确保并发混合「非空加密体/空体」RPC 时 client_seq 严格递增发送，避免网关因乱序断流
+    const runSend = async () => {
+        if (!targetWs || ws !== targetWs || targetWs.readyState !== WebSocket.OPEN) {
+            return false;
         }
-        return false;
-    }
-    return true;
+        const encoded = await encodeMsg(serviceName, methodName, bodyBytes, seq);
+        if (!targetWs || ws !== targetWs || targetWs.readyState !== WebSocket.OPEN) {
+            return false;
+        }
+        // Encoding awaits encryption; a pause may begin while this request is queued.
+        const pausedBeforeSend = businessPauseError(serviceName, methodName);
+        if (pausedBeforeSend) {
+            if (callback) callback(pausedBeforeSend);
+            return false;
+        }
+        if (callback) pendingCallbacks.set(seq, callback);
+        try {
+            targetWs.send(encoded);
+        } catch (err) {
+            if (callback) {
+                pendingCallbacks.delete(seq);
+                callback(err);
+            }
+            return false;
+        }
+        return true;
+    };
+
+    const task = sendChain.then(runSend, runSend);
+    sendChain = task.then(() => {}, () => {});
+    return task;
 }
 
 // ============ 游戏场景 ============
@@ -584,6 +599,38 @@ function handleNotify(msg) {
                 if (notify && notify.red_dot) {
                     networkEvents.emit('petTravelRedDot', notify.red_dot);
                 }
+            } catch { }
+            return;
+        }
+
+        if (type.includes('CardBookChangedNotify')) {
+            try {
+                const notify = types.CardBookCardBookChangedNotify.decode(eventBody);
+                networkEvents.emit('petTravelCardBookChanged', notify);
+            } catch { }
+            return;
+        }
+
+        if (type.includes('CardBookRedDotNotify')) {
+            try {
+                const notify = types.CardBookCardBookRedDotNotify.decode(eventBody);
+                networkEvents.emit('petTravelCardBookRedDot', notify);
+            } catch { }
+            return;
+        }
+
+        if (type.includes('CardGiftReceivedNotify')) {
+            try {
+                const notify = types.CardBookCardGiftReceivedNotify.decode(eventBody);
+                networkEvents.emit('petTravelCardGiftReceived', notify);
+            } catch { }
+            return;
+        }
+
+        if (type.includes('CardRequestReceivedNotify')) {
+            try {
+                const notify = types.CardBookCardRequestReceivedNotify.decode(eventBody);
+                networkEvents.emit('petTravelCardRequestReceived', notify);
             } catch { }
             return;
         }
@@ -1026,6 +1073,7 @@ const RECONNECT_BASE_DELAY_MS = 2000;
 const RECONNECT_MAX_DELAY_MS = 30000;
 
 function closeCurrentWs({ terminate = false } = {}) {
+    sendChain = Promise.resolve();
     const current = ws;
     if (!current) return;
     ws = null;
@@ -1146,6 +1194,7 @@ function connect(code, onLoginSuccess) {
 }
 
 function cleanup(reason = '网络清理') {
+    sendChain = Promise.resolve();
     stopSecurityRuntime(reason);
     rejectAllPendingRequests(`请求已中断: ${reason}`);
     networkScheduler.clearAll();
@@ -1165,6 +1214,7 @@ function stopNetwork(reason = '停止网络') {
     networkStopped = true;
     savedLoginCallback = null;
     reconnectAttempts = 0;
+    sendChain = Promise.resolve();
     stopSecurityRuntime(reason);
     rejectAllPendingRequests(`请求已中断: ${reason}`);
     networkScheduler.clearAll();

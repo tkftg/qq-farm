@@ -128,6 +128,71 @@ function registerAdminPetTravelRoutes({
     const gids = Array.isArray(req.body && req.body.gids) ? req.body.gids : [];
     res.json({ ok: true, data: await provider.petTravelSendInvite(accountId, gids) });
   }));
+
+  // ─── 旅行纪念（明信片图册）───
+  app.get('/api/pet-travel/card-book', withAccount(async (accountId, req, res) => {
+    const force = String((req.query && req.query.force) || '') === '1';
+    res.json({ ok: true, data: await provider.getPetTravelCardBook(accountId, force) });
+  }));
+
+  app.post('/api/pet-travel/card-book/unlock', withAccount(async (accountId, req, res) => {
+    const cardId = Number((req.body && req.body.cardId) || 0) || 0;
+    res.json({ ok: true, data: await provider.petTravelUnlockCard(accountId, cardId) });
+  }));
+
+  app.post('/api/pet-travel/card-book/claim-progress', withAccount(async (accountId, req, res) => {
+    const rewardId = Number((req.body && req.body.rewardId) || 0) || 0;
+    res.json({ ok: true, data: await provider.petTravelClaimCardProgress(accountId, rewardId) });
+  }));
+
+  app.post('/api/pet-travel/card-book/clear-new', withAccount(async (accountId, req, res) => {
+    const cardIds = Array.isArray(req.body && req.body.cardIds) ? req.body.cardIds : [];
+    res.json({ ok: true, data: await provider.petTravelClearNewCards(accountId, cardIds) });
+  }));
+
+  app.get('/api/pet-travel/card-book/friend-counts', withAccount(async (accountId, req, res) => {
+    const cardId = Number((req.query && req.query.cardId) || 0) || 0;
+    res.json({ ok: true, data: await provider.getPetTravelCardFriendCounts(accountId, cardId) });
+  }));
+
+  app.post('/api/pet-travel/card-book/gift', withAccount(async (accountId, req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    res.json({
+      ok: true,
+      data: await provider.petTravelGiftCard(
+        accountId,
+        Number(body.cardId) || 0,
+        Number(body.receiverGid) || 0,
+      ),
+    });
+  }));
+
+  app.post('/api/pet-travel/card-book/request', withAccount(async (accountId, req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    res.json({
+      ok: true,
+      data: await provider.petTravelRequestCard(
+        accountId,
+        Number(body.cardId) || 0,
+        Number(body.targetGid) || 0,
+      ),
+    });
+  }));
+
+  app.post('/api/pet-travel/card-book/claim-gift', withAccount(async (accountId, req, res) => {
+    const messageId = String((req.body && req.body.messageId) || '').trim();
+    res.json({ ok: true, data: await provider.petTravelClaimCardGift(accountId, messageId) });
+  }));
+
+  app.post('/api/pet-travel/card-book/agree-request', withAccount(async (accountId, req, res) => {
+    const messageId = String((req.body && req.body.messageId) || '').trim();
+    res.json({ ok: true, data: await provider.petTravelAgreeCardRequest(accountId, messageId) });
+  }));
+
+  app.post('/api/pet-travel/card-book/reject-request', withAccount(async (accountId, req, res) => {
+    const messageId = String((req.body && req.body.messageId) || '').trim();
+    res.json({ ok: true, data: await provider.petTravelRejectCardRequest(accountId, messageId) });
+  }));
 }
 
 module.exports = { registerAdminPetTravelRoutes };

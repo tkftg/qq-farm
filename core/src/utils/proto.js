@@ -61,6 +61,7 @@ async function performLoad() {
         getResourcePath('proto', 'ranchpb.proto'),
         getResourcePath('proto', 'homesteadpb.proto'),
         getResourcePath('proto', 'travelpb.proto'),
+        getResourcePath('proto', 'cardbookpb.proto'),
         getResourcePath('proto', 'closefriendpb.proto'),
         getResourcePath('proto', 'iaapb.proto'),
     ], { keepCase: true });
@@ -325,6 +326,14 @@ async function performLoad() {
             for (const def of travelPkg.nestedArray) {
                 if (!def.name || !(def instanceof protobuf.Type)) continue;
                 resolved[`Travel${def.name}`] = def;
+            }
+        }
+        // 旅行纪念卡册（gamepb.cardbookpb）使用 `CardBook<Name>` 前缀
+        const cardBookPkg = newRoot.lookup('gamepb.cardbookpb');
+        if (cardBookPkg) {
+            for (const def of cardBookPkg.nestedArray) {
+                if (!def.name || !(def instanceof protobuf.Type)) continue;
+                resolved[`CardBook${def.name}`] = def;
             }
         }
         // 密友系统（gamepb.closefriendpb）使用 `CloseFriend<Name>` 前缀，避免 InteractRecord 与 interactpb 重名冲突

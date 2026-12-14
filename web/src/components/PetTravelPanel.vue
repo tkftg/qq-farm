@@ -4,6 +4,7 @@ import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
+import PetTravelCardBookTab from '@/components/pet/PetTravelCardBookTab.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountStore } from '@/stores/account'
 import { usePetTravelStore } from '@/stores/pet-travel'
@@ -26,6 +27,7 @@ const {
   diaries,
   diariesHasMore,
   invites,
+  cardBook,
   loading,
   mapLoading,
   diariesLoading,
@@ -34,7 +36,7 @@ const {
   error,
 } = storeToRefs(travelStore)
 
-const subTab = ref<'main' | 'invites' | 'shop' | 'map' | 'diaries'>('main')
+const subTab = ref<'main' | 'invites' | 'cardBook' | 'shop' | 'map' | 'diaries'>('main')
 const nowSec = ref(Math.floor(Date.now() / 1000))
 const selectedDogId = ref<number>(0)
 const selectedFoodId = ref<number>(0)
@@ -100,6 +102,7 @@ const availableDogs = computed(() => (view.value?.dogs || []).filter(d => d.canD
 const goldGoods = computed(() => (view.value?.goods || []).filter(g => g.currencyType === 'gold'))
 const diamondOrOtherGoods = computed(() => (view.value?.goods || []).filter(g => g.currencyType !== 'gold'))
 const acceptableInviteCount = computed(() => (invites.value?.received || []).filter(i => i.canAccept).length)
+const cardBookRedDotCount = computed(() => cardBook.value?.stats?.redDotCount || 0)
 const acceptWhitelistSet = computed(() => new Set(settings.value.petTravelAcceptInviteGids || []))
 const sendWhitelistSet = computed(() => new Set(settings.value.petTravelSendInviteGids || []))
 const filteredInviteFriends = computed(() => {
@@ -352,13 +355,16 @@ function handleClickBuy(goods: PetTravelGoods) {
   void executeBuy(goods, num, false)
 }
 
-async function switchSubTab(next: 'main' | 'invites' | 'shop' | 'map' | 'diaries') {
+async function switchSubTab(next: 'main' | 'invites' | 'cardBook' | 'shop' | 'map' | 'diaries') {
   subTab.value = next
   if (next === 'invites') {
     await Promise.all([
       travelStore.fetchInvites(String(currentAccountId.value)),
       settingStore.fetchSettings(String(currentAccountId.value)),
     ])
+  }
+  else if (next === 'cardBook' && !cardBook.value) {
+    await travelStore.fetchCardBook(false, String(currentAccountId.value))
   }
   else if (next === 'map' && cities.value.length === 0) {
     await travelStore.fetchMap(String(currentAccountId.value))
@@ -433,6 +439,7 @@ onMounted(() => {
           v-for="tab in [
             { key: 'main', label: '出行概览' },
             { key: 'invites', label: '结伴邀请', badge: acceptableInviteCount },
+            { key: 'cardBook', label: '旅行纪念', badge: cardBookRedDotCount },
             { key: 'shop', label: '旅行商店' },
             { key: 'map', label: '地图解锁' },
             { key: 'diaries', label: '旅行游记' },
@@ -447,6 +454,7 @@ onMounted(() => {
         >
           <span v-if="tab.key === 'main'" class="i-carbon-compass" aria-hidden="true" />
           <span v-else-if="tab.key === 'invites'" class="i-carbon-user-multiple" aria-hidden="true" />
+          <span v-else-if="tab.key === 'cardBook'" class="i-carbon-catalog" aria-hidden="true" />
           <span v-else-if="tab.key === 'shop'" class="i-carbon-store" aria-hidden="true" />
           <span v-else-if="tab.key === 'map'" class="i-carbon-map" aria-hidden="true" />
           <span v-else class="i-carbon-book" aria-hidden="true" />
@@ -892,7 +900,10 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- 子标签 3：旅行商店 -->
+        <!-- 子标签 3：旅行纪念（明信片图册） -->
+        <PetTravelCardBookTab v-else-if="subTab === 'cardBook'" :connected="connected" />
+
+        <!-- 子标签 4：旅行商店 -->
         <div v-else-if="subTab === 'shop'" class="module-card space-y-5">
           <div>
             <h4 class="mb-2 flex items-center gap-2 text-sm text-gray-900 font-semibold dark:text-gray-100">

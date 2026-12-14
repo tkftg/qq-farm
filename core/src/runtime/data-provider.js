@@ -183,6 +183,16 @@ function createDataProvider(deps) {
         petTravelWithdrawDog: (ref) => callWorkerApi(resolveAccountId(ref), 'petTravelWithdrawDog'),
         getPetTravelInvites: (ref) => callWorkerApi(resolveAccountId(ref), 'getPetTravelInvites'),
         petTravelSendInvite: (ref, gids) => callWorkerApi(resolveAccountId(ref), 'petTravelSendInvite', gids),
+        getPetTravelCardBook: (ref, forceRefresh = false) => callWorkerApi(resolveAccountId(ref), 'getPetTravelCardBook', forceRefresh),
+        petTravelUnlockCard: (ref, cardId) => callWorkerApi(resolveAccountId(ref), 'petTravelUnlockCard', cardId),
+        petTravelClaimCardProgress: (ref, rewardId) => callWorkerApi(resolveAccountId(ref), 'petTravelClaimCardProgress', rewardId),
+        petTravelClearNewCards: (ref, cardIds) => callWorkerApi(resolveAccountId(ref), 'petTravelClearNewCards', cardIds),
+        getPetTravelCardFriendCounts: (ref, cardId) => callWorkerApi(resolveAccountId(ref), 'getPetTravelCardFriendCounts', cardId),
+        petTravelGiftCard: (ref, cardId, receiverGid) => callWorkerApi(resolveAccountId(ref), 'petTravelGiftCard', cardId, receiverGid),
+        petTravelRequestCard: (ref, cardId, targetGid) => callWorkerApi(resolveAccountId(ref), 'petTravelRequestCard', cardId, targetGid),
+        petTravelClaimCardGift: (ref, messageId) => callWorkerApi(resolveAccountId(ref), 'petTravelClaimCardGift', messageId),
+        petTravelAgreeCardRequest: (ref, messageId) => callWorkerApi(resolveAccountId(ref), 'petTravelAgreeCardRequest', messageId),
+        petTravelRejectCardRequest: (ref, messageId) => callWorkerApi(resolveAccountId(ref), 'petTravelRejectCardRequest', messageId),
 
         // ========== Friend API ==========
         getFriends: (ref, force = false) => callWorkerApi(resolveAccountId(ref), 'getFriends', force,

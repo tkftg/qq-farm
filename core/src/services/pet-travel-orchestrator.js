@@ -27,6 +27,7 @@ const { recordEvent } = require('./daily-events');
 const dogSkillGifts = require('./dog-skill-gifts');
 const api = require('./pet-travel-api');
 const analyzer = require('./pet-travel-analyzer');
+const cardbook = require('./pet-travel-cardbook');
 
 const UNLOCK_COOLDOWN_MS = 30 * 60_000;
 const AUTO_INVITE_RETRY_MS = 10 * 60_000;
@@ -375,6 +376,15 @@ async function checkPetTravel(options = {}) {
                 } catch (err) {
                     logWarn('宠物旅行', `自动发送结伴邀请失败: ${err.message || err}`);
                 }
+            }
+        }
+
+        // 6. 旅行纪念（明信片图册）零消耗自动领奖（进度奖励 + 收件箱好友赠卡）
+        if (force || auto.pet_travel_auto_settle !== false) {
+            try {
+                await cardbook.runCardBookAutoClaims({ actions, accountId });
+            } catch (err) {
+                logWarn('旅行纪念', `自动领奖检查失败: ${err.message || err}`);
             }
         }
 

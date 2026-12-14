@@ -4,6 +4,8 @@
 const api = require('./pet-travel-api');
 const analyzer = require('./pet-travel-analyzer');
 const orchestrator = require('./pet-travel-orchestrator');
+const cardbookApi = require('./pet-travel-cardbook-api');
+const cardbook = require('./pet-travel-cardbook');
 
 module.exports = {
     // 编排与手动操作
@@ -22,6 +24,24 @@ module.exports = {
     manualWithdrawDog: orchestrator.manualWithdrawDog,
     getNextPetTravelReadyInMs: orchestrator.getNextPetTravelReadyInMs,
     resetPetTravelStateForTests: orchestrator.resetPetTravelStateForTests,
+
+    // 旅行纪念（明信片图册）
+    getCardBookPanelView: cardbook.getCardBookPanelView,
+    manualUnlockCard: cardbook.manualUnlockCard,
+    manualClaimProgressReward: cardbook.manualClaimProgressReward,
+    manualClearNewCards: cardbook.manualClearNewCards,
+    getCardFriendCountsView: cardbook.getCardFriendCountsView,
+    manualGiftCard: cardbook.manualGiftCard,
+    manualRequestCard: cardbook.manualRequestCard,
+    manualClaimCardGift: cardbook.manualClaimCardGift,
+    manualAgreeCardRequest: cardbook.manualAgreeCardRequest,
+    manualRejectCardRequest: cardbook.manualRejectCardRequest,
+    runCardBookAutoClaims: cardbook.runCardBookAutoClaims,
+    buildCardBookView: cardbook.buildCardBookView,
+    invalidateCardBookCache: cardbookApi.invalidateCardBookCache,
+    getCardBook: cardbookApi.getCardBook,
+    getCardBookForPanel: cardbookApi.getCardBookForPanel,
+    getCardBookRedDot: cardbookApi.getCardBookRedDot,
 
     // 分析与策略
     GOLD_ITEM_ID: analyzer.GOLD_ITEM_ID,

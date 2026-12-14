@@ -182,16 +182,130 @@ export interface PetTravelDiary {
   rewards: PetTravelRewardItem[]
 }
 
+export interface PetTravelCardItem {
+  cardId: number
+  bookId: number
+  type: number
+  typeName: string
+  name: string
+  desc: string
+  starLevel: number
+  unlockFragmentCost: number
+  canExchange: boolean
+  count: number
+  owned: boolean
+  isNew: boolean
+  giftableCount: number
+  canGift: boolean
+  canRequest: boolean
+  canUnlockByFragment: boolean
+  firstAcquiredAt: number
+  firstAcquiredSource: number
+  firstAcquiredSourceName: string
+  firstAcquiredDogId: number
+  firstAcquiredDogName: string
+  firstGiftSenderName: string
+}
+
+export interface PetTravelCardProgressReward {
+  id: number
+  bookId: number
+  requiredUniqueCardCount: number
+  rewards: { id: number, count: number, name: string }[]
+  reached: boolean
+  claimed: boolean
+  claimable: boolean
+}
+
+export interface PetTravelCardBookItem {
+  bookId: number
+  name: string
+  totalCount: number
+  collectedCount: number
+  completionRate: number
+  newCardCount: number
+  cards: PetTravelCardItem[]
+  progressRewards: PetTravelCardProgressReward[]
+}
+
+export interface PetTravelCardInboxItem {
+  messageId: string
+  type: number
+  typeName: string
+  fromGid: number
+  senderName: string
+  cardId: number
+  cardName: string
+  cardType: number
+  cardTypeName: string
+  starLevel: number
+  createdAt: number
+  dogId: number
+  canAgree: boolean
+  selfGiftableCount: number
+}
+
+export interface PetTravelCardBookView {
+  fragmentItemId: number
+  fragmentItemName: string
+  fragmentCount: number
+  rule: {
+    dailyGiftLimit: number
+    dailyRequestLimit: number
+  }
+  quota: {
+    dailyGiftRemaining: number
+    dailyRequestRemaining: number
+    dailyGiftLimit: number
+    dailyRequestLimit: number
+  }
+  books: PetTravelCardBookItem[]
+  inbox: PetTravelCardInboxItem[]
+  inboxError?: string
+  quotaError?: string
+  stats: {
+    totalCards: number
+    collectedCards: number
+    claimableProgressCount: number
+    inboxGiftCount: number
+    inboxRequestCount: number
+    newCardCount: number
+    redDotCount: number
+  }
+}
+
+export interface PetTravelCardFriendCount {
+  gid: number
+  name: string
+  avatar: string
+  level: number
+  cardCount: number
+  cardCountValid: boolean
+  unlocked: boolean
+  canGiftTo: boolean
+  canRequestFrom: boolean
+}
+
+export interface PetTravelCardFriendCountsData {
+  cardId: number
+  cardName: string
+  selfCardCount: number
+  friends: PetTravelCardFriendCount[]
+}
+
 export const usePetTravelStore = defineStore('pet-travel', () => {
   const view = ref<PetTravelView | null>(null)
   const cities = ref<PetTravelCity[]>([])
   const diaries = ref<PetTravelDiary[]>([])
   const diariesHasMore = ref(false)
   const invites = ref<PetTravelInvitesData | null>(null)
+  const cardBook = ref<PetTravelCardBookView | null>(null)
   const loading = ref(false)
   const mapLoading = ref(false)
   const diariesLoading = ref(false)
   const invitesLoading = ref(false)
+  const cardBookLoading = ref(false)
+  const cardFriendCountsLoading = ref(false)
   const operating = ref(false)
   const error = ref('')
   const updatedAt = ref(0)
@@ -463,12 +577,178 @@ export const usePetTravelStore = defineStore('pet-travel', () => {
     }
   }
 
+  async function fetchCardBook(force = false, accountId?: string) {
+    const headers = accountHeaders(accountId)
+    if (!headers['x-account-id'])
+      return null
+    cardBookLoading.value = true
+    try {
+      const { data } = await api.get(`/api/pet-travel/card-book${force ? '?force=1' : ''}`, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '获取旅行纪念图册失败')
+      cardBook.value = data.data || null
+      return cardBook.value
+    }
+    catch (err: any) {
+      error.value = err?.response?.data?.error || err?.message || '获取旅行纪念图册失败'
+      return null
+    }
+    finally {
+      cardBookLoading.value = false
+    }
+  }
+
+  async function unlockCard(cardId: number, accountId?: string) {
+    const headers = accountHeaders(accountId)
+    operating.value = true
+    try {
+      const { data } = await api.post('/api/pet-travel/card-book/unlock', { cardId }, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '解锁明信片失败')
+      if (data.data?.view)
+        cardBook.value = data.data.view
+      return data.data
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
+  async function claimCardProgress(rewardId: number, accountId?: string) {
+    const headers = accountHeaders(accountId)
+    operating.value = true
+    try {
+      const { data } = await api.post('/api/pet-travel/card-book/claim-progress', { rewardId }, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '领取图册进度奖励失败')
+      if (data.data?.view)
+        cardBook.value = data.data.view
+      return data.data
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
+  async function clearNewCards(cardIds: number[] = [], accountId?: string) {
+    const headers = accountHeaders(accountId)
+    operating.value = true
+    try {
+      const { data } = await api.post('/api/pet-travel/card-book/clear-new', { cardIds }, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '清除新卡标记失败')
+      if (data.data?.view)
+        cardBook.value = data.data.view
+      return data.data
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
+  async function fetchCardFriendCounts(cardId: number, accountId?: string): Promise<PetTravelCardFriendCountsData | null> {
+    const headers = accountHeaders(accountId)
+    if (!headers['x-account-id'])
+      return null
+    cardFriendCountsLoading.value = true
+    try {
+      const { data } = await api.get(`/api/pet-travel/card-book/friend-counts?cardId=${cardId}`, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '读取好友图册统计失败')
+      return data.data || null
+    }
+    finally {
+      cardFriendCountsLoading.value = false
+    }
+  }
+
+  async function giftCard(cardId: number, receiverGid: number, accountId?: string) {
+    const headers = accountHeaders(accountId)
+    operating.value = true
+    try {
+      const { data } = await api.post('/api/pet-travel/card-book/gift', { cardId, receiverGid }, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '赠送明信片失败')
+      if (data.data?.view)
+        cardBook.value = data.data.view
+      return data.data
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
+  async function requestCard(cardId: number, targetGid: number, accountId?: string) {
+    const headers = accountHeaders(accountId)
+    operating.value = true
+    try {
+      const { data } = await api.post('/api/pet-travel/card-book/request', { cardId, targetGid }, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '索要明信片失败')
+      if (data.data?.view)
+        cardBook.value = data.data.view
+      return data.data
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
+  async function claimCardGift(messageId: string, accountId?: string) {
+    const headers = accountHeaders(accountId)
+    operating.value = true
+    try {
+      const { data } = await api.post('/api/pet-travel/card-book/claim-gift', { messageId }, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '领取赠卡失败')
+      if (data.data?.view)
+        cardBook.value = data.data.view
+      return data.data
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
+  async function agreeCardRequest(messageId: string, accountId?: string) {
+    const headers = accountHeaders(accountId)
+    operating.value = true
+    try {
+      const { data } = await api.post('/api/pet-travel/card-book/agree-request', { messageId }, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '同意索卡失败')
+      if (data.data?.view)
+        cardBook.value = data.data.view
+      return data.data
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
+  async function rejectCardRequest(messageId: string, accountId?: string) {
+    const headers = accountHeaders(accountId)
+    operating.value = true
+    try {
+      const { data } = await api.post('/api/pet-travel/card-book/reject-request', { messageId }, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '拒绝索卡失败')
+      if (data.data?.view)
+        cardBook.value = data.data.view
+      return data.data
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
   function reset() {
     view.value = null
     cities.value = []
     diaries.value = []
     diariesHasMore.value = false
     invites.value = null
+    cardBook.value = null
     error.value = ''
     updatedAt.value = 0
   }
@@ -479,10 +759,13 @@ export const usePetTravelStore = defineStore('pet-travel', () => {
     diaries,
     diariesHasMore,
     invites,
+    cardBook,
     loading,
     mapLoading,
     diariesLoading,
     invitesLoading,
+    cardBookLoading,
+    cardFriendCountsLoading,
     operating,
     error,
     updatedAt,
@@ -499,6 +782,16 @@ export const usePetTravelStore = defineStore('pet-travel', () => {
     deployDog,
     withdrawDog,
     buyGoods,
+    fetchCardBook,
+    unlockCard,
+    claimCardProgress,
+    clearNewCards,
+    fetchCardFriendCounts,
+    giftCard,
+    requestCard,
+    claimCardGift,
+    agreeCardRequest,
+    rejectCardRequest,
     reset,
   }
 })
