@@ -384,3 +384,79 @@ test('注册全部旅行纪念 HTTP 路由并校验鉴权与转发', async () =>
     assert.equal(ok2.out.statusCode, 200);
     assert.deepEqual(forwarded[1], ['gift', 'acc-1', 1700001, 888]);
 });
+
+test('getCardFriendCountsView 即使服务端省略 unlocked(false) 仍允许赠送并按 card_count_valid/数量判定索要', async t => {
+    const netPath = require.resolve('../src/utils/network');
+    const friendPath = require.resolve('../src/services/friend');
+    const apiPath = require.resolve('../src/services/pet-travel-cardbook-api');
+    const svcPath = require.resolve('../src/services/pet-travel-cardbook');
+    const oldNet = require.cache[netPath];
+    const oldFriend = require.cache[friendPath];
+    const oldApi = require.cache[apiPath];
+    const oldSvc = require.cache[svcPath];
+
+    t.after(() => {
+        if (oldNet) require.cache[netPath] = oldNet;
+        else delete require.cache[netPath];
+        if (oldFriend) require.cache[friendPath] = oldFriend;
+        else delete require.cache[friendPath];
+        if (oldApi) require.cache[apiPath] = oldApi;
+        else delete require.cache[apiPath];
+        if (oldSvc) require.cache[svcPath] = oldSvc;
+        else delete require.cache[svcPath];
+    });
+
+    const net = require('../src/utils/network');
+    require.cache[netPath] = {
+        id: netPath,
+        filename: netPath,
+        loaded: true,
+        exports: {
+            ...net,
+            sendMsgAsync: async (_service, method) => {
+                assert.equal(method, 'GetFriendCardCounts');
+                return {
+                    body: types.CardBookGetFriendCardCountsReply.encode({
+                        self_card_count: 2,
+                        friend_counts: [
+                            { gid: 101, card_count: 0, card_count_valid: true, unlocked: false },
+                            { gid: 102, card_count: 2, card_count_valid: true, unlocked: false },
+                            { gid: 103, card_count: 0, card_count_valid: false, unlocked: false },
+                        ],
+                    }).finish(),
+                };
+            },
+        },
+    };
+    const realFriend = require('../src/services/friend');
+    require.cache[friendPath] = {
+        id: friendPath,
+        filename: friendPath,
+        loaded: true,
+        exports: {
+            ...realFriend,
+            getFriendsList: async () => [
+                { gid: 101, name: '缺卡好友', level: 50 },
+                { gid: 102, name: '余卡好友', level: 60 },
+                { gid: 103, name: '保密好友', level: 70 },
+            ],
+        },
+    };
+    delete require.cache[apiPath];
+    delete require.cache[svcPath];
+
+    const isolatedCardbook = require('../src/services/pet-travel-cardbook');
+    const view = await isolatedCardbook.getCardFriendCountsView(1700001);
+    assert.equal(view.selfCardCount, 2);
+    assert.equal(view.friends.length, 3);
+
+    const byGid = new Map(view.friends.map(f => [f.gid, f]));
+    assert.equal(byGid.get(101).canGiftTo, true);
+    assert.equal(byGid.get(101).canRequestFrom, false);
+
+    assert.equal(byGid.get(102).canGiftTo, true);
+    assert.equal(byGid.get(102).canRequestFrom, true);
+
+    assert.equal(byGid.get(103).canGiftTo, true);
+    assert.equal(byGid.get(103).canRequestFrom, false);
+});

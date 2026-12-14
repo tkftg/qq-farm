@@ -66,11 +66,12 @@ const METHOD_LIMITS = new Map([
     ['gamepb.travelpb.TravelService.GetTravelInfo', 12],
     ['gamepb.travelpb.TravelService.ListSentInvites', 12],
     ['gamepb.travelpb.TravelService.ListReceivedInvites', 12],
-    // 旅行纪念（明信片图册）读取限额
+    // 旅行纪念（明信片图册与文创藏品）读取限额
     ['gamepb.cardbookpb.CardBookService.GetCardBook', 12],
     ['gamepb.cardbookpb.CardBookService.GetCardInbox', 12],
     ['gamepb.cardbookpb.CardBookService.GetDailyQuota', 12],
     ['gamepb.cardbookpb.CardBookService.GetFriendCardCounts', 12],
+    ['gamepb.collectionpb.CollectionService.GetCollections', 12],
     // 密友列表与稀有商店读取限额
     ['gamepb.closefriendpb.CloseFriendService.GetCloseFriends', 12],
     ['gamepb.shoppb.ShopService.RefreshShopInfo', 12],

@@ -441,8 +441,9 @@ async function getCardFriendCountsView(cardId) {
                 cardCount,
                 cardCountValid,
                 unlocked,
-                canGiftTo: unlocked && (!cardCountValid || cardCount === 0),
-                canRequestFrom: unlocked && cardCountValid && cardCount > 1,
+                // 官方 TravelDataHelper.getCardFriends: 赠送不对 unlocked 或持有数设限，索要仅要求 valid && count > 1
+                canGiftTo: true,
+                canRequestFrom: cardCountValid && cardCount > 1,
             };
         })
         .filter(Boolean);

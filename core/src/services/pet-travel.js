@@ -6,6 +6,7 @@ const analyzer = require('./pet-travel-analyzer');
 const orchestrator = require('./pet-travel-orchestrator');
 const cardbookApi = require('./pet-travel-cardbook-api');
 const cardbook = require('./pet-travel-cardbook');
+const relics = require('./pet-travel-relics');
 
 module.exports = {
     // 编排与手动操作
@@ -42,6 +43,17 @@ module.exports = {
     getCardBook: cardbookApi.getCardBook,
     getCardBookForPanel: cardbookApi.getCardBookForPanel,
     getCardBookRedDot: cardbookApi.getCardBookRedDot,
+
+    // 旅行纪念（文创藏品）
+    invalidateRelicsCache: relics.invalidateRelicsCache,
+    getCollections: relics.getCollections,
+    getCollectionsForPanel: relics.getCollectionsForPanel,
+    buildRelicsView: relics.buildRelicsView,
+    getRelicsPanelView: relics.getRelicsPanelView,
+    manualUpgradeRelic: relics.manualUpgradeRelic,
+    manualSwitchRelicDisplay: relics.manualSwitchRelicDisplay,
+    manualClearRelicNew: relics.manualClearRelicNew,
+    manualClaimRelicScoreReward: relics.manualClaimRelicScoreReward,
 
     // 分析与策略
     GOLD_ITEM_ID: analyzer.GOLD_ITEM_ID,

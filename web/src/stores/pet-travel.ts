@@ -293,6 +293,71 @@ export interface PetTravelCardFriendCountsData {
   friends: PetTravelCardFriendCount[]
 }
 
+export interface PetTravelRelicItem {
+  collectionId: number
+  seriesId: number
+  name: string
+  desc: string
+  rarity: number
+  rarityName: string
+  starLevel: number
+  maxStarLevel: number
+  ownCount: number
+  isNew: boolean
+  firstObtainedTime: number
+  activated: boolean
+  isMaxStar: boolean
+  currentScore: number
+  nextStarLevel: number
+  nextStarScore: number
+  nextNeedCount: number
+  nextGoldCost: number
+  canActivate: boolean
+  canUpgrade: boolean
+  goldEnough: boolean
+  hasRedDot: boolean
+  isDisplayed: boolean
+}
+
+export interface PetTravelRelicSeries {
+  seriesId: number
+  bookId: number
+  name: string
+  desc: string
+  cityId: number
+  cityName: string
+  rarity: number
+  rarityName: string
+  totalCount: number
+  activatedCount: number
+  score: number
+  items: PetTravelRelicItem[]
+}
+
+export interface PetTravelRelicsData {
+  category: number
+  maxStarLevel: number
+  relicScore: number
+  globalCurrentScore: number
+  globalClaimedRewardScore: number
+  canClaimScoreReward: boolean
+  nextScoreRewardTarget: number
+  displayedItemId: number
+  displayedItemName: string
+  displayedPedestalId: number
+  userGold: number
+  series: PetTravelRelicSeries[]
+  stats: {
+    totalCount: number
+    activatedCount: number
+    totalOwnedCopies: number
+    newCount: number
+    activatableCount: number
+    upgradableCount: number
+    redDotCount: number
+  }
+}
+
 export const usePetTravelStore = defineStore('pet-travel', () => {
   const view = ref<PetTravelView | null>(null)
   const cities = ref<PetTravelCity[]>([])
@@ -300,11 +365,13 @@ export const usePetTravelStore = defineStore('pet-travel', () => {
   const diariesHasMore = ref(false)
   const invites = ref<PetTravelInvitesData | null>(null)
   const cardBook = ref<PetTravelCardBookView | null>(null)
+  const relics = ref<PetTravelRelicsData | null>(null)
   const loading = ref(false)
   const mapLoading = ref(false)
   const diariesLoading = ref(false)
   const invitesLoading = ref(false)
   const cardBookLoading = ref(false)
+  const relicsLoading = ref(false)
   const cardFriendCountsLoading = ref(false)
   const operating = ref(false)
   const error = ref('')
@@ -742,6 +809,91 @@ export const usePetTravelStore = defineStore('pet-travel', () => {
     }
   }
 
+  async function fetchRelics(force = false, accountId?: string) {
+    const headers = accountHeaders(accountId)
+    if (!headers['x-account-id'])
+      return null
+    relicsLoading.value = true
+    try {
+      const { data } = await api.get(`/api/pet-travel/relics${force ? '?force=1' : ''}`, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '读取文创藏品失败')
+      relics.value = data.data || null
+      return relics.value
+    }
+    catch (err: any) {
+      error.value = err?.response?.data?.error || err?.message || '读取文创藏品失败'
+      return null
+    }
+    finally {
+      relicsLoading.value = false
+    }
+  }
+
+  async function upgradeRelic(collectionId: number, accountId?: string) {
+    const headers = accountHeaders(accountId)
+    operating.value = true
+    try {
+      const { data } = await api.post('/api/pet-travel/relics/upgrade', { collectionId }, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '文创藏品激活/升星失败')
+      if (data.data?.view)
+        relics.value = data.data.view
+      return data.data
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
+  async function switchRelicDisplay(collectionId: number, accountId?: string) {
+    const headers = accountHeaders(accountId)
+    operating.value = true
+    try {
+      const { data } = await api.post('/api/pet-travel/relics/display', { collectionId }, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '切换藏品展示失败')
+      if (data.data?.view)
+        relics.value = data.data.view
+      return data.data
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
+  async function clearRelicNew(collectionId = 0, accountId?: string) {
+    const headers = accountHeaders(accountId)
+    operating.value = true
+    try {
+      const { data } = await api.post('/api/pet-travel/relics/clear-new', { collectionId }, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '清除新藏品标记失败')
+      if (data.data?.view)
+        relics.value = data.data.view
+      return data.data
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
+  async function claimRelicScoreReward(accountId?: string) {
+    const headers = accountHeaders(accountId)
+    operating.value = true
+    try {
+      const { data } = await api.post('/api/pet-travel/relics/claim-score-reward', {}, { headers })
+      if (!data?.ok)
+        throw new Error(data?.error || '领取评分奖励失败')
+      if (data.data?.view)
+        relics.value = data.data.view
+      return data.data
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
   function reset() {
     view.value = null
     cities.value = []
@@ -749,6 +901,7 @@ export const usePetTravelStore = defineStore('pet-travel', () => {
     diariesHasMore.value = false
     invites.value = null
     cardBook.value = null
+    relics.value = null
     error.value = ''
     updatedAt.value = 0
   }
@@ -760,11 +913,13 @@ export const usePetTravelStore = defineStore('pet-travel', () => {
     diariesHasMore,
     invites,
     cardBook,
+    relics,
     loading,
     mapLoading,
     diariesLoading,
     invitesLoading,
     cardBookLoading,
+    relicsLoading,
     cardFriendCountsLoading,
     operating,
     error,
@@ -792,6 +947,11 @@ export const usePetTravelStore = defineStore('pet-travel', () => {
     claimCardGift,
     agreeCardRequest,
     rejectCardRequest,
+    fetchRelics,
+    upgradeRelic,
+    switchRelicDisplay,
+    clearRelicNew,
+    claimRelicScoreReward,
     reset,
   }
 })

@@ -193,6 +193,31 @@ function registerAdminPetTravelRoutes({
     const messageId = String((req.body && req.body.messageId) || '').trim();
     res.json({ ok: true, data: await provider.petTravelRejectCardRequest(accountId, messageId) });
   }));
+
+  // ─── 旅行纪念（文创藏品）───
+  app.get('/api/pet-travel/relics', withAccount(async (accountId, req, res) => {
+    const force = String((req.query && req.query.force) || '') === '1';
+    res.json({ ok: true, data: await provider.getPetTravelRelics(accountId, force) });
+  }));
+
+  app.post('/api/pet-travel/relics/upgrade', withAccount(async (accountId, req, res) => {
+    const collectionId = Number((req.body && req.body.collectionId) || 0) || 0;
+    res.json({ ok: true, data: await provider.petTravelUpgradeRelic(accountId, collectionId) });
+  }));
+
+  app.post('/api/pet-travel/relics/display', withAccount(async (accountId, req, res) => {
+    const collectionId = Number((req.body && req.body.collectionId) || 0) || 0;
+    res.json({ ok: true, data: await provider.petTravelSwitchRelicDisplay(accountId, collectionId) });
+  }));
+
+  app.post('/api/pet-travel/relics/clear-new', withAccount(async (accountId, req, res) => {
+    const collectionId = Number((req.body && req.body.collectionId) || 0) || 0;
+    res.json({ ok: true, data: await provider.petTravelClearRelicNew(accountId, collectionId) });
+  }));
+
+  app.post('/api/pet-travel/relics/claim-score-reward', withAccount(async (accountId, _req, res) => {
+    res.json({ ok: true, data: await provider.petTravelClaimRelicScoreReward(accountId) });
+  }));
 }
 
 module.exports = { registerAdminPetTravelRoutes };

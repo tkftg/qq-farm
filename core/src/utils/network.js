@@ -635,6 +635,16 @@ function handleNotify(msg) {
             return;
         }
 
+        if (type.includes('DisplayChangeNotify')) {
+            try {
+                if (types.CollectionDisplayChangeNotify) {
+                    const notify = types.CollectionDisplayChangeNotify.decode(eventBody);
+                    networkEvents.emit('collectionDisplayChanged', notify);
+                }
+            } catch { }
+            return;
+        }
+
         // 物品变化通知 (经验/金币等)
         if (type.includes('ItemNotify')) {
             try {

@@ -298,6 +298,7 @@ const PET_TRAVEL_PUSH_LEAD_MS = 1200;
 let onPetTravelSummary = null;
 let onPetTravelRedDot = null;
 let onPetTravelCardBookNotify = null;
+let onCollectionDisplayNotify = null;
 let onRareShopNotify = null;
 let onCloseFriendNotify = null;
 let harvestSellRunning = false;
@@ -1858,6 +1859,14 @@ async function startBot(config) {
         networkEvents.on('petTravelCardGiftReceived', onPetTravelCardBookNotify);
         networkEvents.on('petTravelCardRequestReceived', onPetTravelCardBookNotify);
 
+        if (onCollectionDisplayNotify) {
+            networkEvents.off('collectionDisplayChanged', onCollectionDisplayNotify);
+        }
+        onCollectionDisplayNotify = () => {
+            try { require('../services/pet-travel').invalidateRelicsCache(); } catch { }
+        };
+        networkEvents.on('collectionDisplayChanged', onCollectionDisplayNotify);
+
         if (onRareShopNotify) networkEvents.off('rareShopNotify', onRareShopNotify);
         onRareShopNotify = () => {
             if (!loginReady) return;
@@ -2024,6 +2033,10 @@ async function stopBot() {
         networkEvents.off('petTravelCardRequestReceived', onPetTravelCardBookNotify);
         onPetTravelCardBookNotify = null;
     }
+    if (onCollectionDisplayNotify) {
+        networkEvents.off('collectionDisplayChanged', onCollectionDisplayNotify);
+        onCollectionDisplayNotify = null;
+    }
     if (onRareShopNotify) {
         networkEvents.off('rareShopNotify', onRareShopNotify);
         onRareShopNotify = null;
@@ -2148,7 +2161,7 @@ const BAG_PANEL_ENTRY_METHODS = new Set([
 // 标记与限定格式的固定业务码（PET_DIARY_/WISH_SIGN_/HAPPY_SHARE_/SEASON_WISH_
 // 前缀，2026-09-24 扩展季节活动手动操作），不序列化整个 Error、堆栈、
 // cause 或任意附加属性，也不扩大到其他业务错误。
-const PET_DIARY_ERROR_CODE_RE = /^(?:(?:PET_DIARY|WISH_SIGN|HAPPY_SHARE|SEASON_WISH|PET_TRAVEL|TRAVEL_BATTLE_PASS|CARDBOOK)_[A-Z0-9_]{1,48}|DIAMOND_CONFIRM_REQUIRED)$/;
+const PET_DIARY_ERROR_CODE_RE = /^(?:(?:PET_DIARY|WISH_SIGN|HAPPY_SHARE|SEASON_WISH|PET_TRAVEL|TRAVEL_BATTLE_PASS|CARDBOOK|RELIC)_[A-Z0-9_]{1,48}|DIAMOND_CONFIRM_REQUIRED)$/;
 
 function collectPetDiaryErrorMeta(err) {
     if (!err || err.business !== true) return null;
@@ -2369,6 +2382,21 @@ async function handleApiCall(msg) {
                 break;
             case 'petTravelRejectCardRequest':
                 result = await require('../services/pet-travel').manualRejectCardRequest(args[0]);
+                break;
+            case 'getPetTravelRelics':
+                result = await require('../services/pet-travel').getRelicsPanelView(args[0] === true);
+                break;
+            case 'petTravelUpgradeRelic':
+                result = await require('../services/pet-travel').manualUpgradeRelic(args[0]);
+                break;
+            case 'petTravelSwitchRelicDisplay':
+                result = await require('../services/pet-travel').manualSwitchRelicDisplay(args[0]);
+                break;
+            case 'petTravelClearRelicNew':
+                result = await require('../services/pet-travel').manualClearRelicNew(args[0]);
+                break;
+            case 'petTravelClaimRelicScoreReward':
+                result = await require('../services/pet-travel').manualClaimRelicScoreReward();
                 break;
             case 'getFriends':
                 result = await getFriendsList(args[0] === true);

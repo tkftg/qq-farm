@@ -193,6 +193,11 @@ function createDataProvider(deps) {
         petTravelClaimCardGift: (ref, messageId) => callWorkerApi(resolveAccountId(ref), 'petTravelClaimCardGift', messageId),
         petTravelAgreeCardRequest: (ref, messageId) => callWorkerApi(resolveAccountId(ref), 'petTravelAgreeCardRequest', messageId),
         petTravelRejectCardRequest: (ref, messageId) => callWorkerApi(resolveAccountId(ref), 'petTravelRejectCardRequest', messageId),
+        getPetTravelRelics: (ref, forceRefresh = false) => callWorkerApi(resolveAccountId(ref), 'getPetTravelRelics', forceRefresh),
+        petTravelUpgradeRelic: (ref, collectionId) => callWorkerApi(resolveAccountId(ref), 'petTravelUpgradeRelic', collectionId),
+        petTravelSwitchRelicDisplay: (ref, collectionId) => callWorkerApi(resolveAccountId(ref), 'petTravelSwitchRelicDisplay', collectionId),
+        petTravelClearRelicNew: (ref, collectionId = 0) => callWorkerApi(resolveAccountId(ref), 'petTravelClearRelicNew', collectionId),
+        petTravelClaimRelicScoreReward: (ref) => callWorkerApi(resolveAccountId(ref), 'petTravelClaimRelicScoreReward'),
 
         // ========== Friend API ==========
         getFriends: (ref, force = false) => callWorkerApi(resolveAccountId(ref), 'getFriends', force,

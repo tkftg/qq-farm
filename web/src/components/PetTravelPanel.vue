@@ -28,6 +28,7 @@ const {
   diariesHasMore,
   invites,
   cardBook,
+  relics,
   loading,
   mapLoading,
   diariesLoading,
@@ -102,7 +103,7 @@ const availableDogs = computed(() => (view.value?.dogs || []).filter(d => d.canD
 const goldGoods = computed(() => (view.value?.goods || []).filter(g => g.currencyType === 'gold'))
 const diamondOrOtherGoods = computed(() => (view.value?.goods || []).filter(g => g.currencyType !== 'gold'))
 const acceptableInviteCount = computed(() => (invites.value?.received || []).filter(i => i.canAccept).length)
-const cardBookRedDotCount = computed(() => cardBook.value?.stats?.redDotCount || 0)
+const cardBookRedDotCount = computed(() => (cardBook.value?.stats?.redDotCount || 0) + (relics.value?.stats?.redDotCount || 0))
 const acceptWhitelistSet = computed(() => new Set(settings.value.petTravelAcceptInviteGids || []))
 const sendWhitelistSet = computed(() => new Set(settings.value.petTravelSendInviteGids || []))
 const filteredInviteFriends = computed(() => {
