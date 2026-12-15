@@ -23,6 +23,7 @@ export interface Land {
 
 export const useFarmStore = defineStore('farm', () => {
   const lands = ref<Land[]>([])
+  const farmSocialEvents = ref<any[]>([])
   const seeds = ref<any[]>([])
   const summary = ref<any>({})
   const loading = ref(false)
@@ -32,6 +33,7 @@ export const useFarmStore = defineStore('farm', () => {
 
   function clearFarmData() {
     lands.value = []
+    farmSocialEvents.value = []
     seeds.value = []
     summary.value = {}
     dogSkillGiftPendingCount.value = 0
@@ -58,6 +60,7 @@ export const useFarmStore = defineStore('farm', () => {
       if (data && data.ok) {
         lands.value = data.data.lands || []
         summary.value = data.data.summary || {}
+        farmSocialEvents.value = data.data.farmSocialEvents || []
       }
     }
     finally {
@@ -163,8 +166,19 @@ export const useFarmStore = defineStore('farm', () => {
     return data
   }
 
+  async function clearFarmSocialEvent(accountId: string, itemId: number) {
+    if (!accountId || !itemId)
+      return { ok: false, error: '参数无效' }
+    const { data } = await api.post('/api/close-friends/clear-farm-social', { itemId }, {
+      headers: { 'x-account-id': accountId },
+    })
+    await fetchLands(accountId)
+    return data
+  }
+
   return {
     lands,
+    farmSocialEvents,
     summary,
     seeds,
     loading,
@@ -180,5 +194,6 @@ export const useFarmStore = defineStore('farm', () => {
     fertilizeLand,
     removePlant,
     removeAllPlants,
+    clearFarmSocialEvent,
   }
 })

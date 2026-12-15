@@ -868,13 +868,24 @@ function handleNotify(msg) {
             return;
         }
 
-        // 红点 / 列表变更 / 每日计数类推送：纯 UI 状态提示，业务数据由定时轮询兜底。
+        // 道具每日使用次数变化推送
+        if (type.includes('ItemUseDailyNotify')) {
+            try {
+                if (types.ItemUseDailyNotify) {
+                    const notify = types.ItemUseDailyNotify.decode(eventBody);
+                    networkEvents.emit('itemUseDailyNotify', notify);
+                }
+            } catch { }
+            return;
+        }
+
+        // 红点 / 列表变更 / 农场社交事件等状态提示推送：业务数据由定时轮询或进入时读取兜底。
         // 按后缀匹配而不是逐条列举，新增同类推送不应反复刷成“未知推送风险”。
         if (
             type.includes('RedDotNotify')
             || type.includes('ListChangedNTF')
             || type.includes('ActiviesChangeNotify')
-            || type.includes('ItemUseDailyNotify')
+            || type.includes('FarmSocialEventsNotify')
             || type.endsWith('.NeedNotify')
         ) return;
 

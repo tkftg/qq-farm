@@ -40,12 +40,22 @@
   {
     "id": 5001,
     "name": "天气采集瓶",
-    "evidence": "雨落成诗 2026070301 field 102 兑换商店解码（activity.js WEATHER_BOTTLE_ITEM_ID，物品5001 金豆豆200）；活动 2026-09-08 结束后留存背包"
+    "type": 23,
+    "icon_res": "gui/texture/icon/icon_weatherBottle_1/spriteFrame",
+    "rarity": 4,
+    "rarity_color": "D1A21E",
+    "desc": "雨落成诗活动道具，在有雷雨天的好友农场使用，可获得雷雨召唤瓶。",
+    "evidence": "雨落成诗 2026070301 field 102 兑换商店解码（activity.js WEATHER_BOTTLE_ITEM_ID，物品5001 金豆豆200）；活动 2026-09-08 结束后留存背包；微信客户端 v92 mainscene/config/ItemInfo 补全"
   },
   {
     "id": 5002,
     "name": "雷雨召唤瓶",
-    "evidence": "雨落成诗 2026070303 field 105 抽奖奖池解码（activity.js WEATHER_DRAW_REWARD_ITEM_ID）"
+    "type": 23,
+    "icon_res": "gui/texture/icon/icon_weatherBottle_2/spriteFrame",
+    "rarity": 4,
+    "rarity_color": "D1A21E",
+    "desc": "雨落成诗活动道具，在自己农场使用，可召唤一场持续2小时的雷雨。",
+    "evidence": "雨落成诗 2026070303 field 105 抽奖奖池解码（activity.js WEATHER_DRAW_REWARD_ITEM_ID）；微信客户端 v92 mainscene/config/ItemInfo 补全"
   },
   {
     "id": 5005,
@@ -54,18 +64,19 @@
     "icon_res": "gui/texture/icon/icon_weatherBottle_5/spriteFrame",
     "rarity": 3,
     "rarity_color": "B09DED",
-    "desc": "雨落成诗活动道具，在好友农场放出一只捣乱的小青蛙，可得30经验。",
-    "evidence": "客户端配置快照交叉核对；见 docs/HANDOFF.md 种子识别证据纠错"
+    "desc": "雨落成诗活动道具，在好友农场放出一只捣乱的小青蛙，可得30经验和10点亲密度。",
+    "evidence": "客户端配置快照交叉核对；微信客户端 v92 mainscene/config/ItemInfo 同步亲密度说明"
   },
   {
     "id": 6001,
-    "name": "烟花桶",
+    "name": "烟花·玉兔望月",
     "type": 23,
-    "icon_res": "gui/texture/icon/icon_weather_goldenWood/spriteFrame",
+    "icon_res": "gui/texture/icon/icon_use_firework_1/spriteFrame",
     "rarity": 2,
     "rarity_color": "A8C1F4",
-    "desc": "使用后在农场放置烟花筒，或在好友农场放置烟花筒，仅限烟花筒存在的农场主才可以燃放，放置可获得30经验",
-    "evidence": "秋祈良愿(2026092400)开放首日 Bag 出现 6001 与 client-config-evidence ItemInfo 快照(type 23、放置烟花道具)及活动说明烟花互动道具三方交叉核对；见 docs/HANDOFF.md 2026-09-24 巡检"
+    "desc": "使用后可在自己农场或好友农场放置玉兔望月烟花桶，放置烟花桶可获得30点经验和10点亲密度，烟花桶仅农场主可点燃。",
+    "effectDesc": "放置烟花道具",
+    "evidence": "秋祈良愿(2026092400)开放首日 Bag 出现 6001 与微信客户端 v92 mainscene/config/ItemInfo 静态表同步"
   },
   {
     "id": 20516,
@@ -280,17 +291,17 @@
     "id": 5006,
     "name": "乌云使坏瓶",
     "type": 23,
-    "desc": "雨落成诗活动道具，在好友作物上放出一朵乌云，可得30经验。",
+    "desc": "雨落成诗活动道具，在好友作物上放出一朵乌云，可得30经验和2点亲密度。",
     "icon_res": "gui/texture/icon/icon_weatherBottle_6/spriteFrame",
-    "evidence": "Bag 实际出现 5006（bag_unclassified_item 复盘）+ client-config-evidence ItemInfo 快照（type 23、icon_weatherBottle_6、desc 逐字）交叉核对；与已登记 5005 青蛙使坏瓶同族同模式；见 docs/HANDOFF.md 2026-09-26 巡检"
+    "evidence": "Bag 实际出现 5006（bag_unclassified_item 复盘）+ 微信客户端 v92 mainscene/config/ItemInfo 快照同步亲密度说明"
   },
   {
     "id": 301101,
     "name": "黄金虫",
     "type": 23,
-    "desc": "在好友农场放置可获得30经验，仅限好友本人清除，可获得相同奖励。",
+    "desc": "在好友农场放置可获得30经验和2点亲密度，仅限好友本人清除，可获得相同奖励。",
     "icon_res": "gui/texture/icon/icon_bug_golden/spriteFrame",
-    "evidence": "神秘商人自动购买实际到账 301101 x10（2026-09-30 13:54，bag_unclassified_item 复盘）+ client-config-evidence ItemInfo 快照命中（type 23、icon_bug_golden、desc 逐字）；interaction_type=additemuseItem，同 5005/5006 使坏族；见 docs/HANDOFF.md 2026-09-30 巡检"
+    "evidence": "神秘商人自动购买实际到账 301101 x10（2026-09-30 13:54，bag_unclassified_item 复盘）+ 微信客户端 v92 mainscene/config/ItemInfo 快照同步亲密度说明"
   },
   {
     "id": 20435,
@@ -2179,6 +2190,38 @@
     "rarity_color": "A8C1F4",
     "desc": "粉心托底，甜意满满的藏品展台；",
     "effectDesc": "花漾甜心，软萌展台",
+    "evidence": "微信客户端 v92 mainscene/config/ItemInfo 静态表提取"
+  },
+  {
+    "id": 6002,
+    "name": "烟花·花好月圆",
+    "type": 23,
+    "icon_res": "gui/texture/icon/icon_use_firework_2/spriteFrame",
+    "rarity": 2,
+    "rarity_color": "A8C1F4",
+    "desc": "使用后可在自己农场或好友农场放置花好月圆烟花桶，放置烟花桶可获得30点经验和10点亲密度，烟花桶仅农场主可点燃。",
+    "effectDesc": "放置烟花道具",
+    "evidence": "微信客户端 v92 mainscene/config/ItemInfo 静态表提取"
+  },
+  {
+    "id": 301102,
+    "name": "足球",
+    "type": 23,
+    "icon_res": "gui/texture/icon/icon_football/spriteFrame",
+    "rarity": 3,
+    "rarity_color": "B09DED",
+    "desc": "在好友农场放置可获得30经验和2点亲密度，仅限好友本人清除，可获得金豆奖励，通过足球狂欢季活动获取。",
+    "effectDesc": "放置足球道具",
+    "evidence": "微信客户端 v92 mainscene/config/ItemInfo 静态表提取"
+  },
+  {
+    "id": 301103,
+    "name": "鹊羽灵露",
+    "type": 23,
+    "icon_res": "gui/texture/icon/icon_qixi_water/spriteFrame",
+    "rarity": 3,
+    "rarity_color": "B09DED",
+    "desc": "鹊桥寄情活动期间，可在自己或好友农场使用，使用时立即获得1根鹊羽，农场主人收获作物时可获得一定数量的鹊羽，2品及品以下作物不可使用。",
     "evidence": "微信客户端 v92 mainscene/config/ItemInfo 静态表提取"
   }
 ]

@@ -7,12 +7,14 @@ import LandCard from '@/components/LandCard.vue'
 import { useAccountStore } from '@/stores/account'
 import { useFarmStore } from '@/stores/farm'
 import { useStatusStore } from '@/stores/status'
+import { useToastStore } from '@/stores/toast'
 import { getLandTexture } from '@/utils/land-texture'
 
 const farmStore = useFarmStore()
 const accountStore = useAccountStore()
 const statusStore = useStatusStore()
-const { lands, summary, loading, dogSkillGiftPendingCount, dogSkillGiftLoading, dogSkillGiftError } = storeToRefs(farmStore)
+const toast = useToastStore()
+const { lands, farmSocialEvents, summary, loading, dogSkillGiftPendingCount, dogSkillGiftLoading, dogSkillGiftError } = storeToRefs(farmStore)
 const { currentAccountId, currentAccount } = storeToRefs(accountStore)
 const { status, loading: statusLoading, realtimeConnected, currentStatusReady } = storeToRefs(statusStore)
 
@@ -181,6 +183,30 @@ async function refresh() {
     finally {
       farmLoaded.value = true
     }
+  }
+}
+
+const clearingSocialItemId = ref<number>(0)
+
+async function handleClearFarmSocialEvent(ev: any) {
+  if (!currentAccountId.value || !ev?.itemId || clearingSocialItemId.value)
+    return
+  clearingSocialItemId.value = Number(ev.itemId)
+  try {
+    const res = await farmStore.clearFarmSocialEvent(currentAccountId.value, Number(ev.itemId))
+    if (res?.ok) {
+      const rewards = Array.isArray(res.data?.rewards) ? res.data.rewards : []
+      const rewardText = rewards.length > 0
+        ? `，获得：${rewards.map((r: any) => `${r.name}×${r.count}`).join('、')}`
+        : ''
+      toast.success(`已处理「${ev.itemName}」${rewardText}`)
+    }
+    else {
+      toast.error(res?.error || '处理农场互动道具失败')
+    }
+  }
+  finally {
+    clearingSocialItemId.value = 0
   }
 }
 
@@ -406,6 +432,28 @@ onUnmounted(() => {
     </div>
     <div v-else-if="dogSkillGiftError" class="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
       {{ dogSkillGiftError }}
+    </div>
+
+    <div
+      v-if="farmSocialEvents.length > 0"
+      class="flex flex-wrap items-center gap-2 border-b border-pink-200 bg-pink-50 px-4 py-2.5 text-xs text-pink-900 dark:border-pink-800 dark:bg-pink-950/30 dark:text-pink-100"
+    >
+      <span class="font-semibold">农场互动道具：</span>
+      <div
+        v-for="ev in farmSocialEvents"
+        :key="`${ev.itemId}_${ev.ownerId}`"
+        class="flex items-center gap-2 rounded-lg bg-white/90 px-2.5 py-1 shadow-sm dark:bg-gray-800"
+      >
+        <span class="font-medium">{{ ev.itemName }}</span>
+        <button
+          type="button"
+          class="rounded bg-pink-600 px-2 py-0.5 text-[11px] text-white transition hover:bg-pink-700 disabled:opacity-50"
+          :disabled="clearingSocialItemId === ev.itemId"
+          @click="handleClearFarmSocialEvent(ev)"
+        >
+          {{ clearingSocialItemId === ev.itemId ? '处理中...' : (ev.clearActionLabel || '清理') }}
+        </button>
+      </div>
     </div>
 
     <div class="farm-workspace">

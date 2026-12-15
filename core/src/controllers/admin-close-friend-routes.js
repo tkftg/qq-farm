@@ -204,6 +204,76 @@ function registerAdminCloseFriendRoutes({
       sendProviderError(res, error);
     }
   });
+
+  app.get('/api/close-friends/intimacy-items', async (req, res) => {
+    const accountId = requireOnlineAccount(req, res, { ...ctx, actionLabel: '获取亲密道具' });
+    if (!accountId) return;
+
+    const freshBag = req.query?.fresh === '1' || req.query?.fresh === 'true';
+    try {
+      const data = await provider.getIntimacyItems(accountId, freshBag);
+      res.json({ ok: true, data });
+    } catch (error) {
+      sendProviderError(res, error);
+    }
+  });
+
+  app.get('/api/close-friends/weekly-limit', async (req, res) => {
+    const accountId = requireOnlineAccount(req, res, { ...ctx, actionLabel: '查询亲密度周上限' });
+    if (!accountId) return;
+
+    const gid = Number(req.query?.gid) || 0;
+    const itemId = Number(req.query?.itemId) || 0;
+    if (gid <= 0) return res.status(400).json({ ok: false, error: '缺少有效好友 GID' });
+
+    try {
+      const data = await provider.checkIntimacyWeeklyLimit(accountId, gid, itemId);
+      res.json({ ok: true, data });
+    } catch (error) {
+      sendProviderError(res, error);
+    }
+  });
+
+  app.post('/api/close-friends/use-intimacy-item', async (req, res) => {
+    const accountId = requireOnlineAccount(req, res, { ...ctx, actionLabel: '使用亲密道具' });
+    if (!accountId) return;
+
+    const gid = Number(req.body?.gid) || 0;
+    const itemId = Number(req.body?.itemId) || 0;
+    const count = Math.max(1, Number(req.body?.count) || 1);
+    const landIds = Array.isArray(req.body?.landIds) ? req.body.landIds : null;
+    const ignoreWeeklyLimit = req.body?.ignoreWeeklyLimit === true;
+    if (gid <= 0) return res.status(400).json({ ok: false, error: '缺少有效目标 GID' });
+    if (itemId <= 0) return res.status(400).json({ ok: false, error: '缺少有效道具 ID' });
+
+    try {
+      const data = await provider.useIntimacyItem(accountId, {
+        gid,
+        itemId,
+        count,
+        landIds,
+        ignoreWeeklyLimit,
+      });
+      res.json({ ok: true, data });
+    } catch (error) {
+      sendProviderError(res, error);
+    }
+  });
+
+  app.post('/api/close-friends/clear-farm-social', async (req, res) => {
+    const accountId = requireOnlineAccount(req, res, { ...ctx, actionLabel: '清理农场互动道具' });
+    if (!accountId) return;
+
+    const itemId = Number(req.body?.itemId) || 0;
+    if (itemId <= 0) return res.status(400).json({ ok: false, error: '缺少有效道具 ID' });
+
+    try {
+      const data = await provider.clearOwnFarmSocialEvent(accountId, itemId);
+      res.json({ ok: true, data });
+    } catch (error) {
+      sendProviderError(res, error);
+    }
+  });
 }
 
 module.exports = { registerAdminCloseFriendRoutes };

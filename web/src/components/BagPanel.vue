@@ -2,6 +2,7 @@
 import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import { useAccountStore } from '@/stores/account'
 import { useBagStore } from '@/stores/bag'
@@ -13,6 +14,7 @@ const accountStore = useAccountStore()
 const bagStore = useBagStore()
 const statusStore = useStatusStore()
 const toastStore = useToastStore()
+const router = useRouter()
 
 const { currentAccountId, currentAccount } = storeToRefs(accountStore)
 const { items, loading: bagLoading, originalItems } = storeToRefs(bagStore)
@@ -39,7 +41,7 @@ function getItemCategory(item: any): CategoryValue {
     return 'fruit'
   if (itemType === 5)
     return 'seed'
-  if (itemType === 11)
+  if (itemType === 11 || itemType === 23)
     return 'tool'
   return 'other'
 }
@@ -97,7 +99,19 @@ function canBatchSell(item: any) {
 }
 
 function canUse(item: any) {
+  if (item?.intimacyItem)
+    return false
   return Boolean(item?.usable) || Number(item?.itemType || 0) === 11
+}
+
+function handleSendIntimacyClick(item: any) {
+  router.push({
+    name: 'friends',
+    query: {
+      tab: 'closeFriends',
+      itemId: String(item.id),
+    },
+  })
 }
 
 function handleSellClick(item: any) {
@@ -473,6 +487,14 @@ useIntervalFn(loadBag, 60000)
                 售
               </button>
               <button
+                v-if="item.intimacyItem"
+                class="rounded bg-pink-500 px-1.5 py-0.5 text-[10px] text-white opacity-85 transition dark:bg-pink-600 hover:opacity-100"
+                title="前往密友与亲密道具台向好友使用"
+                @click.stop="handleSendIntimacyClick(item)"
+              >
+                赠友
+              </button>
+              <button
                 v-if="canUse(item)"
                 class="rounded bg-green-500 px-1.5 py-0.5 text-[10px] text-white opacity-70 transition dark:bg-green-600 hover:opacity-100"
                 title="使用全部"
@@ -509,8 +531,15 @@ useIntervalFn(loadBag, 60000)
             </div>
           </div>
 
-          <div class="mb-1 w-full flex items-center justify-center gap-1 px-2 text-center text-sm font-bold" :title="item.name">
+          <div class="mb-1 w-full flex items-center justify-center gap-1 px-2 text-center text-sm font-bold" :title="item.desc || item.name">
             <span class="truncate">{{ item.name || `物品${item.id}` }}</span>
+            <span
+              v-if="item.intimacyItem"
+              class="shrink-0 border border-pink-300 rounded bg-pink-50 px-1 py-0.5 text-[10px] text-pink-700 font-semibold leading-none dark:border-pink-700 dark:bg-pink-900/30 dark:text-pink-300"
+              :title="item.desc || `亲密度+${item.intimacyItem.intimacyGain}`"
+            >
+              亲密+{{ item.intimacyItem.intimacyGain }}
+            </span>
             <span
               v-if="getItemCategory(item) === 'seed' && Number(item.plantSize) === 2"
               class="shrink-0 border border-emerald-300 rounded bg-emerald-50 px-1 py-0.5 text-[10px] text-emerald-700 font-semibold leading-none dark:border-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"

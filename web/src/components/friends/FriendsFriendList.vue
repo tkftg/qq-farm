@@ -14,6 +14,7 @@ const props = defineProps<{
   knownFriendGidSet: Set<number>
   expandedFriends: Set<string>
   friendLands: Record<string, any[]>
+  friendFarmSocialEvents?: Record<string, any[]>
   friendLandsLoading: Record<string, boolean>
   isQqAccount: boolean
   canShowFriendAvatar: (friend: any) => boolean
@@ -33,6 +34,7 @@ const emit = defineEmits<{
   (e: 'toggleAutoBad', friend: any, event: Event): void
   (e: 'removeKnownFriendGid', friend: any, event: Event): void
   (e: 'friendAvatarError', friend: any): void
+  (e: 'sendIntimacyItem', friend: any, event: Event): void
 }>()
 
 const currentPage = defineModel<number>('currentPage', { required: true })
@@ -96,6 +98,12 @@ function formatActiveAgo(atMs: number) {
             >
               {{ friend.intimacyRelation.relationName || '密友' }} Lv.{{ friend.intimacyRelation.level }} · 亲密 {{ friend.intimacyRelation.intimacy }}
             </span>
+            <span
+              v-else-if="friend.intimacyRelation && friend.intimacyRelation.intimacy > 0"
+              class="rounded bg-pink-50 px-1.5 py-0.5 text-xs text-pink-600 dark:bg-pink-900/20 dark:text-pink-300"
+            >
+              亲密 {{ friend.intimacyRelation.intimacy }}
+            </span>
           </div>
           <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-400">
             <span
@@ -158,6 +166,13 @@ function formatActiveAgo(atMs: number) {
           捣乱
         </button>
         <button
+          class="rounded bg-pink-100 px-3 py-2 text-sm text-pink-700 transition dark:bg-pink-900/30 hover:bg-pink-200 dark:text-pink-300 dark:hover:bg-pink-900/50"
+          title="使用烟花、小兔子、发疯大葱等亲密互动道具"
+          @click="emit('sendIntimacyItem', friend, $event)"
+        >
+          亲密道具
+        </button>
+        <button
           class="rounded px-3 py-2 text-sm transition"
           :class="watchlistGidSet.has(Number(friend.gid))
             ? 'bg-yellow-100 text-yellow-700 hover:bg-yellow-200 dark:bg-yellow-900/30 dark:text-yellow-400 dark:hover:bg-yellow-900/50'
@@ -205,14 +220,29 @@ function formatActiveAgo(atMs: number) {
       <div v-else-if="!friendLands[friend.gid] || friendLands[friend.gid]?.length === 0" class="py-4 text-center text-gray-500">
         当前没有返回土地数据，可稍后重试或先确认该好友农场是否可访问。
       </div>
-      <div v-else class="grid grid-cols-2 gap-2 lg:grid-cols-8 md:grid-cols-5 sm:grid-cols-4">
-        <LandCard
-          v-for="land in friendLands[friend.gid]"
-          :key="land.id"
-          :land="land"
-          :show-actions="false"
-        />
-      </div>
+      <template v-else>
+        <div
+          v-if="(friendFarmSocialEvents?.[friend.gid] || []).length > 0"
+          class="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-pink-50 px-3 py-2 text-xs text-pink-700 dark:bg-pink-900/20 dark:text-pink-300"
+        >
+          <span class="font-medium">场上互动道具：</span>
+          <span
+            v-for="ev in friendFarmSocialEvents?.[friend.gid]"
+            :key="`${ev.itemId}_${ev.ownerId}`"
+            class="rounded bg-white/80 px-2 py-0.5 font-medium dark:bg-gray-800"
+          >
+            {{ ev.itemName }}
+          </span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 lg:grid-cols-8 md:grid-cols-5 sm:grid-cols-4">
+          <LandCard
+            v-for="land in friendLands[friend.gid]"
+            :key="land.id"
+            :land="land"
+            :show-actions="false"
+          />
+        </div>
+      </template>
     </div>
   </div>
 

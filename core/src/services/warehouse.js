@@ -24,6 +24,7 @@ const { isAutomationOn } = require('../models/store');
 const { sendMsgAsync, networkEvents, getUserState } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { toLong, toNum, log, logWarn, sleep } = require('../utils/utils');
+const { getIntimacyItemMeta } = require('../config/intimacy-items');
 const { updateStatusGold } = require('./status');
 const { auditBagSeedCoverage } = require('./seed-catalog-audit');
 
@@ -180,8 +181,9 @@ async function sellItems(items) {
 
 /**
  * 使用背包物品。官方请求要求携带物品 UID；未显式传入时从背包查找。
+ * 支持传入 target: { hostGid, landIds, useConfigId } 以向好友/自家农场投放互动道具。
  */
-async function useItem(itemId, count = 1, uid = 0) {
+async function useItem(itemId, count = 1, uid = 0, target = null) {
   let itemUid = toNum(uid);
   if (itemUid <= 0) {
     const bag = await getBag();
@@ -191,14 +193,23 @@ async function useItem(itemId, count = 1, uid = 0) {
     itemUid = toNum(bagItem && bagItem.uid);
   }
 
+  const reqPayload = {
+    item: {
+      id: toLong(itemId),
+      count: toLong(count),
+      uid: toLong(itemUid),
+    },
+  };
+  if (target && (toNum(target.hostGid) > 0 || (Array.isArray(target.landIds) && target.landIds.length > 0))) {
+    reqPayload.target = {
+      host_gid: toLong(target.hostGid || 0),
+      land_ids: Array.isArray(target.landIds) ? target.landIds.map(id => toLong(id)) : [],
+      use_config_id: toLong(target.useConfigId || 0),
+    };
+  }
+
   const request = types.UseRequest.encode(
-    types.UseRequest.create({
-      item: {
-        id: toLong(itemId),
-        count: toLong(count),
-        uid: toLong(itemUid),
-      },
-    })
+    types.UseRequest.create(reqPayload)
   ).finish();
   const { body } = await sendMsgAsync('gamepb.itempb.ItemService', 'Use', request);
   invalidatePanelBagCache();
@@ -519,6 +530,7 @@ async function getBagDetail() {
       effectivePriceId === 200 ? '点券' : '金';
 
     if (!merged.has(id)) {
+      const intimacyMeta = getIntimacyItemMeta(id);
       merged.set(id, {
         id,
         count: 0,
@@ -531,7 +543,16 @@ async function getBagDetail() {
         price: effectivePrice,
         priceUnit,
         sellable: Boolean(directSell || getPlantByFruitId(id)),
-        usable: Number(info && info.can_use) === 1 || interactionType === 'use',
+        usable: !intimacyMeta && (Number(info && info.can_use) === 1 || interactionType === 'use'),
+        desc: info && info.desc ? String(info.desc) : '',
+        intimacyItem: intimacyMeta ? {
+          intimacyGain: intimacyMeta.intimacyGain,
+          expGain: intimacyMeta.expGain,
+          scope: intimacyMeta.scope,
+          canSelfUse: intimacyMeta.canSelfUse,
+          limitTip: intimacyMeta.limitTip,
+          clearActionLabel: intimacyMeta.clearActionLabel,
+        } : null,
         level: info ? Number(info.level) || 0 : 0,
         plantSize: seedPlant ? Math.max(1, Number(seedPlant.size || 1)) : category === 'seed' ? 0 : 1,
         interactionType,

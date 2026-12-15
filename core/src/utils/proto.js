@@ -115,6 +115,10 @@ async function performLoad() {
     resolved.CheckCanOperateReply = newRoot.lookupType('gamepb.plantpb.CheckCanOperateReply');
     resolved.CheckCanHelpRequest = newRoot.lookupType('gamepb.plantpb.CheckCanHelpRequest');
     resolved.CheckCanHelpReply = newRoot.lookupType('gamepb.plantpb.CheckCanHelpReply');
+    resolved.FarmSocialEventInfo = newRoot.lookupType('gamepb.plantpb.FarmSocialEventInfo');
+    resolved.CropSocialEventInfo = newRoot.lookupType('gamepb.plantpb.CropSocialEventInfo');
+    resolved.LandOpDrop = newRoot.lookupType('gamepb.plantpb.LandOpDrop');
+    resolved.FarmReward = newRoot.lookupType('gamepb.plantpb.FarmReward');
     resolved.FertilizeRequest = newRoot.lookupType('gamepb.plantpb.FertilizeRequest');
     resolved.FertilizeReply = newRoot.lookupType('gamepb.plantpb.FertilizeReply');
 
@@ -126,7 +130,10 @@ async function performLoad() {
     resolved.CannelNewRequest = newRoot.lookupType('gamepb.itempb.CannelNewRequest');
     resolved.CannelNewReply = newRoot.lookupType('gamepb.itempb.CannelNewReply');
     resolved.UseRequest = newRoot.lookupType('gamepb.itempb.UseRequest');
+    resolved.UseTarget = newRoot.lookupType('gamepb.itempb.UseTarget');
     resolved.UseReply = newRoot.lookupType('gamepb.itempb.UseReply');
+    resolved.ItemUseDailyCount = newRoot.lookupType('gamepb.itempb.ItemUseDailyCount');
+    resolved.ItemUseDailyNotify = newRoot.lookupType('gamepb.itempb.ItemUseDailyNotify');
     resolved.BatchUseRequest = newRoot.lookupType('gamepb.itempb.BatchUseRequest');
     resolved.BatchUseReply = newRoot.lookupType('gamepb.itempb.BatchUseReply');
     resolved.PlantRequest = newRoot.lookupType('gamepb.plantpb.PlantRequest');

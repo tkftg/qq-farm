@@ -38,6 +38,7 @@ message EnterReply {
     bytes nudge_info = 4;                           // 催熟信息(抓包: length-delimited)
     // 好友此刻是否在自己农场里（外部参考仓库逆向 field 6；真·实时在场信号）
     bool at_home = 6;
+    repeated gamepb.plantpb.FarmSocialEventInfo farm_social_events = 14;
 }
 
 // ============ 离开好友农场 ============

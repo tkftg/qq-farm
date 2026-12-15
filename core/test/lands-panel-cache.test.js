@@ -112,7 +112,7 @@ test('面板操作失效后重新读取，内部 getLandsDetail 仍新鲜', asyn
 
     // removeAllPlants 等内部决策路径不走缓存
     const fresh = await fixture.service.getLandsDetail();
-    assert.deepEqual(fresh, { lands: [], summary: {} });
+    assert.deepEqual(fresh, { lands: [], summary: {}, farmSocialEvents: [] });
     assert.equal(upstreamCalls, 3);
   } finally {
     fixture.restore();

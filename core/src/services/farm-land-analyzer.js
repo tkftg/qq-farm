@@ -2,6 +2,7 @@ const { PlantPhase, PHASE_NAMES } = require('../config/config');
 const { getPlantName, getKnownPlantName, getItemById, getPlantExp, getPlantByIdOrSeedId, getPlantGrowTime, getPlantGrowPhases, getSeedImageBySeedId, isSeedItem, getMutantDisplayPlantId, getMutantPlantImageByPhase, getMutantEffectsByIds } = require('../config/gameConfig');
 const { toNum, toTimeSec, getServerTimeSec, logWarn } = require('../utils/utils');
 const { getAllLands } = require('./farm-api');
+const { normalizeFarmSocialEvents } = require('../config/intimacy-items');
 
 const GOLDEN_BUG_ITEM_ID = 301101;
 const GOLDEN_BUG_SOCIAL_TYPE = 2;
@@ -609,9 +610,13 @@ async function getLandsDetail() {
       });
     }
 
-    return { lands: details, summary: summarizeLandDetails(details) };
+    return {
+      lands: details,
+      summary: summarizeLandDetails(details),
+      farmSocialEvents: normalizeFarmSocialEvents(landsReply.farm_social_events, serverTime),
+    };
   } catch {
-    return { lands: [], summary: {} };
+    return { lands: [], summary: {}, farmSocialEvents: [] };
   }
 }
 

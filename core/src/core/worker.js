@@ -301,6 +301,7 @@ let onPetTravelCardBookNotify = null;
 let onCollectionDisplayNotify = null;
 let onRareShopNotify = null;
 let onCloseFriendNotify = null;
+let onItemUseDailyNotify = null;
 let harvestSellRunning = false;
 let onWsError = null;
 let onDisconnectHandler = null;
@@ -1893,6 +1894,15 @@ async function startBot(config) {
         };
         networkEvents.on('closeFriendNotify', onCloseFriendNotify);
 
+        if (onItemUseDailyNotify) networkEvents.off('itemUseDailyNotify', onItemUseDailyNotify);
+        onItemUseDailyNotify = (notify) => {
+            if (!loginReady) return;
+            try {
+                require('../services/close-friend').updateItemUseDaily(notify);
+            } catch { }
+        };
+        networkEvents.on('itemUseDailyNotify', onItemUseDailyNotify);
+
         // 获取背包点券数
         try {
             const bag = await getBag();
@@ -2044,6 +2054,10 @@ async function stopBot() {
     if (onCloseFriendNotify) {
         networkEvents.off('closeFriendNotify', onCloseFriendNotify);
         onCloseFriendNotify = null;
+    }
+    if (onItemUseDailyNotify) {
+        networkEvents.off('itemUseDailyNotify', onItemUseDailyNotify);
+        onItemUseDailyNotify = null;
     }
 
     stopFarmCheckLoop();
@@ -2643,6 +2657,31 @@ async function handleApiCall(msg) {
             case 'helpHarvestCloseFriend': {
                 const { helpHarvestFriend } = require('../services/close-friend');
                 result = await helpHarvestFriend(args[0], args[1] || {});
+                break;
+            }
+            case 'getIntimacyItems': {
+                const { getIntimacyItemsStatus } = require('../services/close-friend');
+                result = await getIntimacyItemsStatus({ freshBag: args[0] === true });
+                break;
+            }
+            case 'checkIntimacyWeeklyLimit': {
+                const { checkIntimacyWeeklyLimit } = require('../services/close-friend');
+                result = await checkIntimacyWeeklyLimit(args[0], args[1] || 0);
+                break;
+            }
+            case 'useIntimacyItem': {
+                const { useIntimacyItemForFriend } = require('../services/close-friend');
+                const payload = args[0] || {};
+                result = await useIntimacyItemForFriend(payload.gid, payload.itemId, {
+                    count: payload.count,
+                    landIds: payload.landIds,
+                    ignoreWeeklyLimit: payload.ignoreWeeklyLimit === true,
+                });
+                break;
+            }
+            case 'clearOwnFarmSocialEvent': {
+                const { clearOwnFarmSocialEvent } = require('../services/close-friend');
+                result = await clearOwnFarmSocialEvent(args[0]);
                 break;
             }
             case 'getActivityDiscoveryList': {

@@ -41,6 +41,10 @@ const {
   isOccupiedSlaveLand,
   getQixiDewStatus,
 } = require('./farm-land-analyzer');
+const {
+  normalizeFarmSocialEvents,
+  normalizeCropSocialEvents,
+} = require('../config/intimacy-items');
 const { inspectFriendLands, getFriendRipeSnapshot } = require('./fertilizer-watch');
 
 const RELATION_NAMES = {
@@ -434,7 +438,11 @@ async function fetchFriendsListOnce(forceRefresh) {
         gold: toNum(friend.gold),
         dogId: cachedDog ? cachedDog.dogId : 0,
         dogName: cachedDog ? cachedDog.dogName : '',
-        intimacyRelation: friend.intimacy_relation && toNum(friend.intimacy_relation.relation_type) > 0
+        intimacyRelation: friend.intimacy_relation && (
+          toNum(friend.intimacy_relation.relation_type) > 0
+          || toNum(friend.intimacy_relation.intimacy) > 0
+          || toNum(friend.intimacy_relation.level) > 0
+        )
           ? {
               relationType: toNum(friend.intimacy_relation.relation_type),
               relationName: RELATION_NAMES[toNum(friend.intimacy_relation.relation_type)] || '',
@@ -702,6 +710,7 @@ async function getFriendLandsDetail(gid) {
       // Mutant effects
       const mutantEffects = getMutantEffectsByIds(mutantConfigIds);
       const qixiDew = getQixiDewStatus(targetPlant);
+      const cropSocialEvents = normalizeCropSocialEvents(targetPlant.crop_social_events);
 
       detailLands.push({
         id: landId,
@@ -732,12 +741,15 @@ async function getFriendLandsDetail(gid) {
         plantSize,
         mutantEffects,
         qixiDew,
+        cropSocialEvents,
       });
     }
 
     const ripe = getFriendRipeSnapshot(gid);
+    const farmSocialEvents = normalizeFarmSocialEvents(enterReply.farm_social_events, serverTimeSec);
     return {
       lands: detailLands,
+      farmSocialEvents,
       summary: {
         ...analysis,
         ripeAt: Number(ripe?.dueAt) || 0,
@@ -746,7 +758,7 @@ async function getFriendLandsDetail(gid) {
       },
     };
   } catch {
-    return { lands: [], summary: {} };
+    return { lands: [], farmSocialEvents: [], summary: {} };
   }
 }
 

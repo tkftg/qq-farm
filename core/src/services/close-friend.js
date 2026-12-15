@@ -10,10 +10,17 @@
 const { PlantPhase } = require('../config/config');
 const {
     getItemById,
+    getItemImageById,
     getPlantBySeedId,
     getSeedPrice,
     isSeedItem,
 } = require('../config/gameConfig');
+const {
+    FRIEND_LAND_MUTEX_ITEM_IDS,
+    INTIMACY_ITEMS,
+    getInteractTypeLabel,
+    getIntimacyItemMeta,
+} = require('../config/intimacy-items');
 const {
     getAutomation,
     getCloseFriendHelpPlantSeedId,
@@ -22,9 +29,21 @@ const {
 const { sendMsgAsync, getUserState } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { toLong, toNum, log, logWarn, sleep } = require('../utils/utils');
-const { buildLandMap, isOccupiedSlaveLand, getCurrentPhase } = require('./farm-land-analyzer');
+const { clearFarmSocialEvents, getAllLands } = require('./farm-api');
+const {
+    buildLandMap,
+    isOccupiedSlaveLand,
+    getCurrentPhase,
+    invalidatePanelLandsCache,
+} = require('./farm-land-analyzer');
 const { enterFriendFarm, leaveFriendFarm } = require('./friend-api');
-const { getBag, getBagItems } = require('./warehouse');
+const {
+    getBag,
+    getBagForPanel,
+    getBagItems,
+    invalidatePanelBagCache,
+    useItem,
+} = require('./warehouse');
 
 const CLOSE_FRIEND_SERVICE = 'gamepb.closefriendpb.CloseFriendService';
 const PLANT_SERVICE = 'gamepb.plantpb.PlantService';
@@ -47,6 +66,31 @@ let overviewCacheAt = 0;
 let overviewInFlight = null;
 const friendHelpCooldownMap = new Map();
 let autoRunning = false;
+let itemUseDailyState = { visitorDaily: {}, hostDaily: {}, updatedAt: 0 };
+
+function normalizeDailyCountMap(rawMap = {}) {
+    const out = {};
+    for (const [k, v] of Object.entries(rawMap || {})) {
+        const key = toNum(k);
+        if (key <= 0 || !v) continue;
+        out[key] = {
+            current: toNum(v.current),
+            max: toNum(v.max),
+        };
+    }
+    return out;
+}
+
+function updateItemUseDaily(notify) {
+    if (!notify || typeof notify !== 'object') return itemUseDailyState;
+    itemUseDailyState = {
+        visitorDaily: normalizeDailyCountMap(notify.visitor_daily),
+        hostDaily: normalizeDailyCountMap(notify.host_daily),
+        updatedAt: Date.now(),
+    };
+    invalidateCloseFriendCache();
+    return itemUseDailyState;
+}
 
 function getRelationName(relationType) {
     return RELATION_META[toNum(relationType)]?.name || '';
@@ -163,6 +207,7 @@ function normalizeInteractionsReply(reply) {
             relationLevel: toNum(rel.level),
             time: normalizeTimestampSec(rec?.time),
             interactType: toNum(rec?.interact_type),
+            interactTypeLabel: getInteractTypeLabel(rec?.interact_type),
             count: toNum(rec?.count),
             helpPlantCoinValue: toNum(rec?.help_plant_coin_value),
         };
@@ -224,6 +269,90 @@ function invalidateCloseFriendCache() {
     overviewInFlight = null;
 }
 
+async function checkIntimacyWeeklyLimit(gid, itemId = 0) {
+    const targetGid = toNum(gid);
+    if (targetGid <= 0) throw new Error('无效的好友 GID');
+    const req = types.CloseFriendCheckIntimacyWeeklyLimitRequest.encode(
+        types.CloseFriendCheckIntimacyWeeklyLimitRequest.create({
+            gid: toLong(targetGid),
+            item_id: toLong(toNum(itemId)),
+        })
+    ).finish();
+    const { body } = await sendMsgAsync(CLOSE_FRIEND_SERVICE, 'CheckIntimacyWeeklyLimit', req);
+    const reply = types.CloseFriendCheckIntimacyWeeklyLimitReply.decode(body);
+    return {
+        gid: toNum(reply?.gid) || targetGid,
+        weekIntimacyRemain: toNum(reply?.week_intimacy_remain),
+        weekIntimacyStartTs: normalizeTimestampSec(reply?.week_intimacy_start_ts),
+        intimacyNextResetTs: normalizeTimestampSec(reply?.intimacy_next_reset_ts),
+        intimacyLimitTipDismissedTs: normalizeTimestampSec(reply?.intimacy_limit_tip_dismissed_ts),
+        canAddIntimacy: reply?.can_add_intimacy !== false,
+    };
+}
+
+async function getIntimacyItemsStatus({ freshBag = false } = {}) {
+    const bag = !freshBag && typeof getBagForPanel === 'function'
+        ? await getBagForPanel()
+        : await getBag();
+    const rawItems = getBagItems(bag);
+    const byId = new Map();
+
+    for (const raw of rawItems || []) {
+        const id = toNum(raw?.id);
+        const count = Math.max(0, toNum(raw?.count));
+        if (id <= 0 || count <= 0 || !getIntimacyItemMeta(id)) continue;
+        if (!byId.has(id)) {
+            byId.set(id, { totalCount: 0, stacks: [] });
+        }
+        const bucket = byId.get(id);
+        bucket.totalCount += count;
+        bucket.stacks.push({ uid: toNum(raw?.uid), count });
+    }
+
+    const items = INTIMACY_ITEMS.map((meta) => {
+        const bagEntry = byId.get(meta.id);
+        const info = getItemById(meta.id);
+        const visitorDaily = itemUseDailyState.visitorDaily[meta.visitorDailyKey];
+        const hostDaily = itemUseDailyState.hostDaily[meta.hostDailyKey];
+        return {
+            id: meta.id,
+            name: info?.name || meta.name,
+            desc: info?.desc || meta.desc,
+            image: getItemImageById(meta.id) || '',
+            intimacyGain: meta.intimacyGain,
+            expGain: meta.expGain,
+            scope: meta.scope,
+            canSelfUse: meta.canSelfUse,
+            limitTip: meta.limitTip,
+            clearActionLabel: meta.clearActionLabel,
+            count: bagEntry ? bagEntry.totalCount : 0,
+            stacks: bagEntry ? bagEntry.stacks : [],
+            dailyUsed: visitorDaily ? visitorDaily.current : 0,
+            dailyLimit: visitorDaily && visitorDaily.max > 0 ? visitorDaily.max : meta.visitorDailyLimit,
+            hostDailyUsed: hostDaily ? hostDaily.current : 0,
+            hostDailyLimit: hostDaily && hostDaily.max > 0 ? hostDaily.max : meta.hostDailyLimit,
+        };
+    });
+
+    items.sort((a, b) => {
+        const hasA = a.count > 0 ? 1 : 0;
+        const hasB = b.count > 0 ? 1 : 0;
+        if (hasA !== hasB) return hasB - hasA;
+        if (a.intimacyGain !== b.intimacyGain) return b.intimacyGain - a.intimacyGain;
+        return a.id - b.id;
+    });
+
+    const ownedKinds = items.filter(it => it.count > 0).length;
+    const ownedTotalCount = items.reduce((sum, it) => sum + it.count, 0);
+
+    return {
+        items,
+        ownedKinds,
+        ownedTotalCount,
+        dailyUpdatedAt: itemUseDailyState.updatedAt,
+    };
+}
+
 async function getCloseFriendOverview({ force = false } = {}) {
     const now = Date.now();
     if (!force && overviewCache && now - overviewCacheAt < PANEL_CACHE_MS) {
@@ -232,11 +361,12 @@ async function getCloseFriendOverview({ force = false } = {}) {
     if (!force && overviewInFlight) return overviewInFlight;
 
     const pending = (async () => {
-        const [friendsRes, candidatesRes, appliesRes, interactionsRes] = await Promise.allSettled([
+        const [friendsRes, candidatesRes, appliesRes, interactionsRes, itemsRes] = await Promise.allSettled([
             getCloseFriends([]),
             getCloseFriendCandidates(),
             getCloseFriendApplications(),
             getCloseFriendInteractions(1),
+            getIntimacyItemsStatus({ freshBag: force }),
         ]);
 
         const listData = friendsRes.status === 'fulfilled'
@@ -247,6 +377,9 @@ async function getCloseFriendOverview({ force = false } = {}) {
         const interactionData = interactionsRes.status === 'fulfilled'
             ? interactionsRes.value
             : { rewardRecords: [], records: [], hasUnreadInteraction: false, hasReward: false };
+        const itemsData = itemsRes.status === 'fulfilled'
+            ? itemsRes.value
+            : { items: [], ownedKinds: 0, ownedTotalCount: 0, dailyUpdatedAt: 0 };
 
         const relationCounts = { 1: 0, 2: 0, 3: 0, 4: 0 };
         for (const cf of listData.closeFriends) {
@@ -263,6 +396,12 @@ async function getCloseFriendOverview({ force = false } = {}) {
             applications,
             rewardRecords: interactionData.rewardRecords,
             interactions: interactionData.records,
+            intimacyItems: itemsData.items,
+            intimacyItemSummary: {
+                ownedKinds: itemsData.ownedKinds,
+                ownedTotalCount: itemsData.ownedTotalCount,
+                dailyUpdatedAt: itemsData.dailyUpdatedAt,
+            },
             relationCounts,
             relationLimits: getRelationLimitsMap(),
             intimacyThreshold: INTIMACY_THRESHOLD,
@@ -750,10 +889,237 @@ async function checkAndRunCloseFriendAutomation() {
     }
 }
 
+function hasActiveFarmSocialEvent(events = [], itemId, nowSec = Math.floor(Date.now() / 1000)) {
+    const targetId = toNum(itemId);
+    for (const ev of Array.isArray(events) ? events : []) {
+        if (toNum(ev?.item_id) !== targetId) continue;
+        const expireAt = normalizeTimestampSec(ev?.expire_at);
+        if (expireAt === 0 || expireAt > nowSec) return true;
+    }
+    return false;
+}
+
+function collectFriendLandTargetsForIntimacy(lands = [], onlyLandIds = null) {
+    const filterSet = Array.isArray(onlyLandIds) && onlyLandIds.length > 0
+        ? new Set(onlyLandIds.map(toNum).filter(n => n > 0))
+        : null;
+    const landMap = buildLandMap(lands);
+    const targets = [];
+
+    for (const land of lands) {
+        const landId = toNum(land?.id);
+        if (landId <= 0 || !land?.unlocked) continue;
+        if (isOccupiedSlaveLand(land, landMap)) continue;
+        if (filterSet && !filterSet.has(landId)) continue;
+
+        const plant = land?.plant;
+        if (!plant || !Array.isArray(plant.phases) || plant.phases.length === 0) continue;
+
+        const phaseInfo = getCurrentPhase(plant.phases, false, '', toNum(plant.id));
+        if (!phaseInfo) continue;
+        if (phaseInfo.phase === PlantPhase.MATURE || phaseInfo.phase === PlantPhase.DEAD) continue;
+
+        const cropEvents = Array.isArray(plant.crop_social_events) ? plant.crop_social_events : [];
+        const legacyItems = Array.isArray(plant.social_items) ? plant.social_items : [];
+        const hasMutexItem = cropEvents.some(ev => FRIEND_LAND_MUTEX_ITEM_IDS.has(toNum(ev?.item_id)))
+            || legacyItems.some(it => FRIEND_LAND_MUTEX_ITEM_IDS.has(toNum(it?.item_id)));
+        if (hasMutexItem) continue;
+
+        targets.push(landId);
+    }
+
+    return targets;
+}
+
+function buildStackUidQueue(bagItems = [], itemId) {
+    const targetId = toNum(itemId);
+    const queue = [];
+    let totalCount = 0;
+    for (const raw of bagItems || []) {
+        if (toNum(raw?.id) !== targetId) continue;
+        const cnt = Math.max(0, toNum(raw?.count));
+        if (cnt <= 0) continue;
+        totalCount += cnt;
+        queue.push({ uid: toNum(raw?.uid), remaining: cnt });
+    }
+    return { totalCount, queue };
+}
+
+function popNextUid(queue) {
+    for (const stack of queue) {
+        if (stack.remaining > 0) {
+            stack.remaining -= 1;
+            return stack.uid;
+        }
+    }
+    return 0;
+}
+
+async function useIntimacyItemForFriend(hostGid, itemId, { count = 1, landIds = null, ignoreWeeklyLimit = false } = {}) {
+    const meta = getIntimacyItemMeta(itemId);
+    if (!meta) throw new Error(`不支持的亲密互动道具: ${itemId}`);
+
+    const targetGid = toNum(hostGid);
+    if (targetGid <= 0) throw new Error('无效的目标好友 GID');
+
+    const userState = getUserState();
+    const selfGid = toNum(userState?.gid);
+    const isSelfTarget = selfGid > 0 && targetGid === selfGid;
+    if (isSelfTarget && !meta.canSelfUse) {
+        throw new Error(`「${meta.name}」仅可在好友农场使用`);
+    }
+
+    const bag = await getBag();
+    const { totalCount, queue } = buildStackUidQueue(getBagItems(bag), meta.id);
+    if (totalCount <= 0) {
+        return { ok: false, reason: 'insufficient_item', message: `背包中没有「${meta.name}」` };
+    }
+
+    let weeklyLimit = null;
+    if (!isSelfTarget) {
+        weeklyLimit = await checkIntimacyWeeklyLimit(targetGid, meta.id);
+        if ((!weeklyLimit.canAddIntimacy || weeklyLimit.weekIntimacyRemain <= 0) && !ignoreWeeklyLimit) {
+            return {
+                ok: false,
+                reason: 'weekly_limit_reached',
+                weeklyLimit,
+                message: '本周与该好友亲密度已达上限，继续使用将不再增加亲密度',
+            };
+        }
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    let usedCount = 0;
+    const usedLandIds = [];
+    let partialError = '';
+
+    if (isSelfTarget) {
+        const allLands = await getAllLands();
+        if (hasActiveFarmSocialEvent(allLands?.farm_social_events, meta.id, nowSec)) {
+            return { ok: false, reason: 'already_exists', message: meta.limitTip || '自己农场已存在该道具' };
+        }
+        const uid = popNextUid(queue);
+        await useItem(meta.id, 1, uid, { hostGid: selfGid, landIds: [], useConfigId: 0 });
+        usedCount = 1;
+        if (typeof invalidatePanelLandsCache === 'function') invalidatePanelLandsCache();
+    } else {
+        const enterReply = await enterFriendFarm(targetGid);
+        try {
+            if (meta.scope === 'friend_farm') {
+                if (hasActiveFarmSocialEvent(enterReply?.farm_social_events, meta.id, nowSec)) {
+                    return { ok: false, reason: 'already_exists', message: meta.limitTip || '好友农场已存在该道具' };
+                }
+                const uid = popNextUid(queue);
+                await useItem(meta.id, 1, uid, { hostGid: targetGid, landIds: [], useConfigId: 0 });
+                usedCount = 1;
+            } else {
+                const candidates = collectFriendLandTargetsForIntimacy(enterReply?.lands || [], landIds);
+                if (candidates.length === 0) {
+                    return { ok: false, reason: 'no_available_land', message: '好友农场当前没有可放置该道具的生长中作物' };
+                }
+                const planned = Math.min(Math.max(1, toNum(count) || 1), totalCount, candidates.length, 24);
+                const selectedLands = candidates.slice(0, planned);
+                for (let idx = 0; idx < selectedLands.length; idx += 1) {
+                    const landId = selectedLands[idx];
+                    const uid = popNextUid(queue);
+                    try {
+                        await useItem(meta.id, 1, uid, { hostGid: targetGid, landIds: [landId], useConfigId: 0 });
+                        usedCount += 1;
+                        usedLandIds.push(landId);
+                        if (idx + 1 < selectedLands.length) await sleep(350);
+                    } catch (err) {
+                        partialError = err?.message || '投放失败';
+                        break;
+                    }
+                }
+                if (usedCount === 0 && partialError) {
+                    throw new Error(partialError);
+                }
+            }
+        } finally {
+            await leaveFriendFarm(targetGid).catch(() => {});
+        }
+    }
+
+    invalidateCloseFriendCache();
+    if (typeof invalidatePanelBagCache === 'function') invalidatePanelBagCache();
+
+    if (!isSelfTarget) {
+        weeklyLimit = await checkIntimacyWeeklyLimit(targetGid, meta.id).catch(() => weeklyLimit);
+    }
+
+    const estimatedIntimacyGain = isSelfTarget
+        ? 0
+        : (weeklyLimit && !weeklyLimit.canAddIntimacy ? 0 : usedCount * meta.intimacyGain);
+    const estimatedExpGain = usedCount * meta.expGain;
+
+    log('好友', `${isSelfTarget ? '在自己农场' : `对 GID:${targetGid}`} 使用「${meta.name}」×${usedCount}${estimatedIntimacyGain > 0 ? `（预计亲密 +${estimatedIntimacyGain}）` : ''}`, {
+        module: 'friend',
+        event: '使用亲密道具',
+        result: partialError ? 'partial' : 'success',
+        friendGid: targetGid,
+        itemId: meta.id,
+        usedCount,
+        landIds: usedLandIds,
+        estimatedIntimacyGain,
+        estimatedExpGain,
+    });
+
+    return {
+        ok: true,
+        gid: targetGid,
+        itemId: meta.id,
+        itemName: meta.name,
+        usedCount,
+        estimatedIntimacyGain,
+        estimatedExpGain,
+        landIds: usedLandIds,
+        weeklyLimit,
+        partialError,
+    };
+}
+
+async function clearOwnFarmSocialEvent(itemId) {
+    const targetItemId = toNum(itemId);
+    if (targetItemId <= 0) throw new Error('无效的社交道具 ID');
+    const reply = await clearFarmSocialEvents([targetItemId]);
+    if (typeof invalidatePanelLandsCache === 'function') invalidatePanelLandsCache();
+    if (typeof invalidatePanelBagCache === 'function') invalidatePanelBagCache();
+
+    const rewards = [];
+    for (const fr of reply?.farm_rewards || []) {
+        for (const item of fr?.rewards || []) {
+            const id = toNum(item?.id);
+            const count = toNum(item?.count);
+            if (id <= 0 || count <= 0) continue;
+            rewards.push({
+                id,
+                count,
+                name: getItemById(id)?.name || `物品#${id}`,
+            });
+        }
+    }
+
+    const meta = getIntimacyItemMeta(targetItemId);
+    log('农场', `已处理自家农场「${meta?.name || `道具#${targetItemId}`}」${rewards.length ? `，获得：${rewards.map(r => `${r.name}×${r.count}`).join('、')}` : ''}`, {
+        module: 'farm',
+        event: '清理农场社交道具',
+        itemId: targetItemId,
+        rewards,
+    });
+
+    return {
+        ok: true,
+        itemId: targetItemId,
+        rewards,
+    };
+}
+
 function cleanupCloseFriend() {
     invalidateCloseFriendCache();
     friendHelpCooldownMap.clear();
     autoRunning = false;
+    itemUseDailyState = { visitorDaily: {}, hostDaily: {}, updatedAt: 0 };
 }
 
 module.exports = {
@@ -768,6 +1134,11 @@ module.exports = {
     getCloseFriendInteractions,
     getCloseFriendOverview,
     invalidateCloseFriendCache,
+    updateItemUseDaily,
+    checkIntimacyWeeklyLimit,
+    getIntimacyItemsStatus,
+    useIntimacyItemForFriend,
+    clearOwnFarmSocialEvent,
     applyCloseFriend,
     acceptCloseFriend,
     rejectCloseFriend,

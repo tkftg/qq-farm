@@ -93,6 +93,52 @@ export interface CloseFriendRewardRecord {
   recordTime: number
 }
 
+export interface IntimacyItemStatus {
+  id: number
+  name: string
+  desc: string
+  image: string
+  intimacyGain: number
+  expGain: number
+  scope: 'friend_farm' | 'friend_land'
+  canSelfUse: boolean
+  limitTip: string
+  clearActionLabel: string
+  count: number
+  stacks: Array<{ uid: number, count: number }>
+  dailyUsed: number
+  dailyLimit: number
+  hostDailyUsed: number
+  hostDailyLimit: number
+}
+
+export interface IntimacyItemSummary {
+  ownedKinds: number
+  ownedTotalCount: number
+  dailyUpdatedAt: number
+}
+
+export interface IntimacyWeeklyLimit {
+  gid: number
+  weekIntimacyRemain: number
+  weekIntimacyStartTs: number
+  intimacyNextResetTs: number
+  intimacyLimitTipDismissedTs: number
+  canAddIntimacy: boolean
+}
+
+export interface FarmSocialEventItem {
+  itemId: number
+  itemName: string
+  ownerId: number
+  putTime: number
+  expireAt: number
+  phase: number
+  stateAt: number
+  stateUntil: number
+  clearActionLabel: string
+}
+
 export interface CloseFriendInteractionRecord {
   gid: number
   nickname: string
@@ -103,6 +149,7 @@ export interface CloseFriendInteractionRecord {
   relationLevel: number
   time: number
   interactType: number
+  interactTypeLabel?: string
   count: number
   helpPlantCoinValue: number
 }
@@ -115,6 +162,8 @@ export interface CloseFriendOverview {
   applications: CloseFriendApplicationItem[]
   rewardRecords: CloseFriendRewardRecord[]
   interactions: CloseFriendInteractionRecord[]
+  intimacyItems?: IntimacyItemStatus[]
+  intimacyItemSummary?: IntimacyItemSummary
   relationCounts: Record<string, number>
   relationLimits: Record<string, number>
   intimacyThreshold: number
@@ -147,6 +196,7 @@ export const useFriendStore = defineStore('friend', () => {
   let friendsReqSeq = 0
   const dogInfoLoading = ref(false)
   const friendLands = ref<Record<string, any[]>>({})
+  const friendFarmSocialEvents = ref<Record<string, FarmSocialEventItem[]>>({})
   const friendLandsLoading = ref<Record<string, boolean>>({})
   const blacklist = ref<BlacklistItem[]>([])
   const watchlist = ref<WatchlistItem[]>([])
@@ -189,6 +239,7 @@ export const useFriendStore = defineStore('friend', () => {
     friends.value = []
     onlineEvidence.value = {}
     friendLands.value = {}
+    friendFarmSocialEvents.value = {}
     friendLandsLoading.value = {}
     blacklist.value = []
     watchlist.value = []
@@ -641,6 +692,7 @@ export const useFriendStore = defineStore('friend', () => {
         const lands = res.data.data.lands || []
         const summary = res.data.data.summary || null
         friendLands.value[friendId] = lands
+        friendFarmSocialEvents.value[friendId] = res.data.data.farmSocialEvents || []
         syncFriendPlantSummary(friendId, lands, summary)
       }
     }
@@ -857,6 +909,44 @@ export const useFriendStore = defineStore('friend', () => {
   const helpHarvestCloseFriend = (accountId: string, gid: number) =>
     postCloseFriend(accountId, 'help-harvest', { gid })
 
+  async function fetchIntimacyItems(accountId: string, fresh = false) {
+    if (!accountId)
+      return { ok: false, error: '未选择账号' }
+    try {
+      const res = await api.get('/api/close-friends/intimacy-items', {
+        headers: { 'x-account-id': accountId },
+        params: fresh ? { fresh: '1' } : {},
+      })
+      return res.data || { ok: false, error: '获取亲密道具失败' }
+    }
+    catch (err: any) {
+      return { ok: false, error: err?.response?.data?.error || err?.message || '获取亲密道具失败' }
+    }
+  }
+
+  async function checkIntimacyWeeklyLimit(accountId: string, gid: number, itemId = 0) {
+    if (!accountId || !gid)
+      return { ok: false, error: '参数无效' }
+    try {
+      const res = await api.get('/api/close-friends/weekly-limit', {
+        headers: { 'x-account-id': accountId },
+        params: { gid, itemId },
+      })
+      return res.data || { ok: false, error: '查询亲密度上限失败' }
+    }
+    catch (err: any) {
+      return { ok: false, error: err?.response?.data?.error || err?.message || '查询亲密度上限失败' }
+    }
+  }
+
+  const useIntimacyItem = (
+    accountId: string,
+    payload: { gid: number, itemId: number, count?: number, landIds?: number[], ignoreWeeklyLimit?: boolean },
+  ) => postCloseFriend(accountId, 'use-intimacy-item', payload)
+
+  const clearOwnFarmSocialEvent = (accountId: string, itemId: number) =>
+    postCloseFriend(accountId, 'clear-farm-social', { itemId })
+
   return {
     closeFriendOverview,
     closeFriendLoading,
@@ -871,6 +961,10 @@ export const useFriendStore = defineStore('friend', () => {
     claimCloseFriendReward,
     helpPlantCloseFriend,
     helpHarvestCloseFriend,
+    fetchIntimacyItems,
+    checkIntimacyWeeklyLimit,
+    useIntimacyItem,
+    clearOwnFarmSocialEvent,
     friends,
     loading,
     onlineEvidence,
@@ -878,6 +972,7 @@ export const useFriendStore = defineStore('friend', () => {
     expireOnlineEvidence,
     dogInfoLoading,
     friendLands,
+    friendFarmSocialEvents,
     friendLandsLoading,
     blacklist,
     watchlist,

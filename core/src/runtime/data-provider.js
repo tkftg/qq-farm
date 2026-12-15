@@ -247,6 +247,10 @@ function createDataProvider(deps) {
         claimCloseFriendReward: (ref, input) => callWorkerApi(resolveAccountId(ref), 'claimCloseFriendReward', input || {}),
         helpPlantCloseFriend: (ref, gid, options) => callWorkerApi(resolveAccountId(ref), 'helpPlantCloseFriend', gid, options || {}),
         helpHarvestCloseFriend: (ref, gid, options) => callWorkerApi(resolveAccountId(ref), 'helpHarvestCloseFriend', gid, options || {}),
+        getIntimacyItems: (ref, freshBag = false) => callWorkerApi(resolveAccountId(ref), 'getIntimacyItems', freshBag),
+        checkIntimacyWeeklyLimit: (ref, gid, itemId = 0) => callWorkerApi(resolveAccountId(ref), 'checkIntimacyWeeklyLimit', gid, itemId),
+        useIntimacyItem: (ref, payload) => callWorkerApi(resolveAccountId(ref), 'useIntimacyItem', payload || {}),
+        clearOwnFarmSocialEvent: (ref, itemId) => callWorkerApi(resolveAccountId(ref), 'clearOwnFarmSocialEvent', itemId),
 
         // ========== Activity ==========
         getActivityDiscoveryList: (ref) => callWorkerApi(resolveAccountId(ref), 'getActivityDiscoveryList'),

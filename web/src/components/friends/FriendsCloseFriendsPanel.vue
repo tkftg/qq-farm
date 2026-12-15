@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import type { CloseFriendItem, CloseFriendOverview } from '@/stores/friend'
-import { computed, ref } from 'vue'
+import type { CloseFriendItem, CloseFriendOverview, IntimacyItemStatus, IntimacyWeeklyLimit } from '@/stores/friend'
+import { storeToRefs } from 'pinia'
+import { computed, ref, watch } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import BaseSwitch from '@/components/ui/BaseSwitch.vue'
+import { useAccountStore } from '@/stores/account'
 import { useFriendStore } from '@/stores/friend'
+import { useStatusStore } from '@/stores/status'
 import { useToastStore } from '@/stores/toast'
 
 const props = defineProps<{
@@ -12,14 +15,21 @@ const props = defineProps<{
   loading: boolean
   error: string
   running: boolean
+  preselectFriendGid?: number
+  preselectItemId?: number
 }>()
 
 const emit = defineEmits<{
   refresh: []
 }>()
 
+const accountStore = useAccountStore()
 const friendStore = useFriendStore()
+const statusStore = useStatusStore()
 const toast = useToastStore()
+const { currentAccount } = storeToRefs(accountStore)
+const { friends: allFriendsList } = storeToRefs(friendStore)
+const { status } = storeToRefs(statusStore)
 
 const RELATION_OPTIONS = [
   { value: 1, label: '恋人' },
@@ -35,15 +45,238 @@ const remarkDraft = ref('')
 const busyKey = ref('')
 
 const confirmVisible = ref(false)
+const confirmTitle = ref('解除密友关系')
 const confirmMessage = ref('')
 const confirmBusy = ref(false)
 const pendingConfirm = ref<null | (() => Promise<void>)>(null)
+
+// 亲密道具使用台状态
+const workbenchRef = ref<HTMLElement | null>(null)
+const showAllIntimacyItems = ref(false)
+const selectedItemId = ref<number>(0)
+const selectedTargetGid = ref<number>(0)
+const targetSearch = ref('')
+const itemUseCount = ref<number>(1)
+const useSelfFarm = ref(false)
+const weeklyLimitInfo = ref<IntimacyWeeklyLimit | null>(null)
+const weeklyLimitLoading = ref(false)
+const sendingItem = ref(false)
 
 const closeFriends = computed(() => props.overview?.closeFriends || [])
 const candidates = computed(() => props.overview?.candidates || [])
 const applications = computed(() => props.overview?.applications || [])
 const interactions = computed(() => props.overview?.interactions || [])
 const claimableCount = computed(() => props.overview?.claimableRewardCount || 0)
+const intimacyItems = computed<IntimacyItemStatus[]>(() => props.overview?.intimacyItems || [])
+const intimacySummary = computed(() => props.overview?.intimacyItemSummary || { ownedKinds: 0, ownedTotalCount: 0, dailyUpdatedAt: 0 })
+const selfGid = computed(() => Number(status.value?.status?.gid || currentAccount.value?.gid || 0))
+
+const visibleIntimacyItems = computed(() => {
+  if (showAllIntimacyItems.value)
+    return intimacyItems.value
+  const owned = intimacyItems.value.filter(it => it.count > 0)
+  return owned.length > 0 ? owned : intimacyItems.value
+})
+
+const selectedIntimacyItem = computed(() =>
+  intimacyItems.value.find(it => it.id === selectedItemId.value)
+  || visibleIntimacyItems.value[0]
+  || null,
+)
+
+interface TargetFriendOption {
+  gid: number
+  name: string
+  intimacy: number
+  tag: string
+}
+
+const targetFriendOptions = computed<TargetFriendOption[]>(() => {
+  const map = new Map<number, TargetFriendOption>()
+  for (const cf of closeFriends.value) {
+    if (!cf.gid || cf.gid === selfGid.value)
+      continue
+    map.set(cf.gid, {
+      gid: cf.gid,
+      name: cf.remark || cf.name || `GID:${cf.gid}`,
+      intimacy: cf.intimacy,
+      tag: `${cf.relationName || '密友'} Lv.${cf.level}`,
+    })
+  }
+  for (const cand of candidates.value) {
+    if (!cand.gid || cand.gid === selfGid.value)
+      continue
+    if (!map.has(cand.gid)) {
+      map.set(cand.gid, {
+        gid: cand.gid,
+        name: cand.name || `GID:${cand.gid}`,
+        intimacy: cand.intimacy,
+        tag: '候选',
+      })
+    }
+  }
+  for (const fr of allFriendsList.value || []) {
+    const gid = Number(fr?.gid || 0)
+    if (!gid || gid === selfGid.value)
+      continue
+    const intimacy = Number(fr?.intimacyRelation?.intimacy || 0)
+    if (!map.has(gid)) {
+      map.set(gid, {
+        gid,
+        name: fr?.name || `GID:${gid}`,
+        intimacy,
+        tag: fr?.intimacyRelation?.relationName || (intimacy > 0 ? '好友' : ''),
+      })
+    }
+  }
+  const kw = targetSearch.value.trim().toLowerCase()
+  const list = Array.from(map.values())
+  const filtered = kw
+    ? list.filter(it => it.name.toLowerCase().includes(kw) || String(it.gid).includes(kw))
+    : list
+  return filtered.sort((a, b) => (b.intimacy - a.intimacy) || a.name.localeCompare(b.name, 'zh-CN'))
+})
+
+const selectedTargetFriend = computed(() =>
+  targetFriendOptions.value.find(it => it.gid === selectedTargetGid.value)
+  || null,
+)
+
+const maxLandUseCount = computed(() => {
+  const item = selectedIntimacyItem.value
+  if (!item || item.scope !== 'friend_land')
+    return 1
+  return Math.max(1, Math.min(24, item.count || 1))
+})
+
+watch(visibleIntimacyItems, (list) => {
+  if (!list.length)
+    return
+  if (!list.some(it => it.id === selectedItemId.value)) {
+    const owned = list.find(it => it.count > 0)
+    selectedItemId.value = (owned || list[0])!.id
+  }
+}, { immediate: true })
+
+watch(targetFriendOptions, (list) => {
+  if (!list.length)
+    return
+  if (selectedTargetGid.value <= 0 || !list.some(it => it.gid === selectedTargetGid.value)) {
+    selectedTargetGid.value = list[0]!.gid
+  }
+}, { immediate: true })
+
+watch(selectedIntimacyItem, (item) => {
+  if (!item?.canSelfUse)
+    useSelfFarm.value = false
+  if (item?.scope !== 'friend_land')
+    itemUseCount.value = 1
+  else if (itemUseCount.value > maxLandUseCount.value)
+    itemUseCount.value = maxLandUseCount.value
+})
+
+watch(() => props.preselectItemId, (val) => {
+  const id = Number(val || 0)
+  if (id > 0) {
+    selectedItemId.value = id
+    showAllIntimacyItems.value = true
+  }
+}, { immediate: true })
+
+watch(() => props.preselectFriendGid, (val) => {
+  const gid = Number(val || 0)
+  if (gid > 0) {
+    useSelfFarm.value = false
+    selectedTargetGid.value = gid
+  }
+}, { immediate: true })
+
+async function refreshWeeklyLimit() {
+  if (!props.accountId || !props.running || useSelfFarm.value || selectedTargetGid.value <= 0) {
+    weeklyLimitInfo.value = null
+    return
+  }
+  weeklyLimitLoading.value = true
+  try {
+    const res = await friendStore.checkIntimacyWeeklyLimit(
+      props.accountId,
+      selectedTargetGid.value,
+      selectedIntimacyItem.value?.id || 0,
+    )
+    if (res?.ok)
+      weeklyLimitInfo.value = res.data || null
+    else
+      weeklyLimitInfo.value = null
+  }
+  finally {
+    weeklyLimitLoading.value = false
+  }
+}
+
+watch([() => props.accountId, () => props.running, selectedTargetGid, selectedItemId, useSelfFarm], () => {
+  refreshWeeklyLimit()
+})
+
+function quickSelectFriendForItem(gid: number) {
+  useSelfFarm.value = false
+  selectedTargetGid.value = gid
+  workbenchRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+async function submitUseIntimacyItem(ignoreWeeklyLimit = false) {
+  const item = selectedIntimacyItem.value
+  if (!props.accountId || !item || sendingItem.value)
+    return
+  if (item.count <= 0) {
+    toast.warning(`背包中没有「${item.name}」`)
+    return
+  }
+  const targetGid = useSelfFarm.value ? selfGid.value : selectedTargetGid.value
+  if (targetGid <= 0) {
+    toast.warning(useSelfFarm.value ? '未获取到当前账号 GID，请稍后重试' : '请先选择目标好友')
+    return
+  }
+
+  sendingItem.value = true
+  try {
+    const count = item.scope === 'friend_land' ? Math.max(1, Math.min(maxLandUseCount.value, Number(itemUseCount.value) || 1)) : 1
+    const res = await friendStore.useIntimacyItem(props.accountId, {
+      gid: targetGid,
+      itemId: item.id,
+      count,
+      ignoreWeeklyLimit,
+    })
+    if (!res?.ok) {
+      toast.error(res?.error || '使用亲密道具失败')
+      return
+    }
+    const payload = res.data || {}
+    if (!payload.ok) {
+      if (payload.reason === 'weekly_limit_reached') {
+        confirmTitle.value = '本周亲密度已达上限'
+        confirmMessage.value = `${payload.message || '本周与该好友亲密度已达上限，继续使用将不再提升亲密度。'}是否继续放置「${item.name}」？`
+        pendingConfirm.value = async () => {
+          await submitUseIntimacyItem(true)
+        }
+        confirmVisible.value = true
+        return
+      }
+      toast.warning(payload.message || '当前无法使用该道具')
+      return
+    }
+    const gainText = Number(payload.estimatedIntimacyGain || 0) > 0
+      ? `，亲密 +${payload.estimatedIntimacyGain} / 经验 +${payload.estimatedExpGain}`
+      : `，经验 +${payload.estimatedExpGain || 0}`
+    toast.success(`已使用「${payload.itemName || item.name}」×${payload.usedCount || 1}${gainText}${payload.partialError ? `（部分失败：${payload.partialError}）` : ''}`)
+    if (payload.weeklyLimit)
+      weeklyLimitInfo.value = payload.weeklyLimit
+    await friendStore.fetchCloseFriendOverview(props.accountId, true)
+    emit('refresh')
+  }
+  finally {
+    sendingItem.value = false
+  }
+}
 
 function getRelationCount(type: number) {
   return props.overview?.relationCounts?.[String(type)] || 0
@@ -135,6 +368,7 @@ async function handleTogglePrivilege(cf: CloseFriendItem, field: 'plant' | 'harv
 }
 
 function confirmDissolve(cf: CloseFriendItem) {
+  confirmTitle.value = '解除密友关系'
   confirmMessage.value = `确定要与「${cf.name}」（${cf.relationName || '密友'} Lv.${cf.level}）解除密友关系吗？`
   pendingConfirm.value = async () => {
     await runAction(
@@ -234,6 +468,131 @@ async function handleHelpHarvest(cf: CloseFriendItem) {
 
       <div v-if="error" class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-300">
         {{ error }}
+      </div>
+
+      <!-- 亲密道具使用台 -->
+      <div ref="workbenchRef" class="rounded-xl bg-white p-4 shadow space-y-3 dark:bg-gray-800">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+              亲密互动道具
+            </h3>
+            <span class="rounded-full bg-pink-50 px-2 py-0.5 text-xs text-pink-700 font-medium dark:bg-pink-900/30 dark:text-pink-300">
+              背包持有 {{ intimacySummary.ownedKinds }} 种 · 共 {{ intimacySummary.ownedTotalCount }} 个
+            </span>
+          </div>
+          <button
+            type="button"
+            class="rounded bg-gray-100 px-2.5 py-1 text-xs text-gray-600 transition dark:bg-gray-700 hover:bg-gray-200 dark:text-gray-300"
+            @click="showAllIntimacyItems = !showAllIntimacyItems"
+          >
+            {{ showAllIntimacyItems ? '仅看已持有' : `显示全部 ${intimacyItems.length} 种` }}
+          </button>
+        </div>
+
+        <div class="grid gap-2 lg:grid-cols-4 sm:grid-cols-2">
+          <button
+            v-for="item in visibleIntimacyItems"
+            :key="item.id"
+            type="button"
+            class="flex flex-col justify-between border rounded-lg p-2.5 text-left transition"
+            :class="[
+              selectedIntimacyItem?.id === item.id
+                ? 'border-pink-500 bg-pink-50/70 ring-1 ring-pink-500 dark:border-pink-400 dark:bg-pink-900/20'
+                : 'border-gray-200 hover:border-pink-300 dark:border-gray-700 dark:hover:border-pink-700',
+              item.count <= 0 ? 'opacity-60' : '',
+            ]"
+            :title="item.desc"
+            @click="selectedItemId = item.id"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="truncate text-xs text-gray-900 font-semibold dark:text-gray-100">
+                  {{ item.name }}
+                </div>
+                <div class="mt-0.5 flex flex-wrap items-center gap-1 text-[11px]">
+                  <span class="rounded bg-pink-100 px-1.5 py-0.5 text-pink-700 font-medium dark:bg-pink-900/40 dark:text-pink-300">
+                    亲密+{{ item.intimacyGain }}
+                  </span>
+                  <span class="rounded bg-blue-50 px-1.5 py-0.5 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
+                    {{ item.scope === 'friend_land' ? '作物地块' : '农场场景' }}
+                  </span>
+                </div>
+              </div>
+              <span
+                class="shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold"
+                :class="item.count > 0 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : 'bg-gray-100 text-gray-400 dark:bg-gray-700'"
+              >
+                ×{{ item.count }}
+              </span>
+            </div>
+            <div class="mt-1.5 flex items-center justify-between text-[11px] text-gray-400">
+              <span>#{{ item.id }} · 经验+{{ item.expGain }}</span>
+              <span>今日 {{ item.dailyUsed }}/{{ item.dailyLimit }}</span>
+            </div>
+          </button>
+        </div>
+
+        <div v-if="selectedIntimacyItem" class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-3 dark:border-gray-700">
+          <div class="flex flex-wrap items-center gap-2">
+            <label v-if="selectedIntimacyItem.canSelfUse && selfGid > 0" class="flex cursor-pointer items-center gap-1.5 text-xs text-gray-700 dark:text-gray-300">
+              <input v-model="useSelfFarm" type="checkbox" class="rounded">
+              <span>放在自己农场</span>
+            </label>
+
+            <template v-if="!useSelfFarm">
+              <input
+                v-model="targetSearch"
+                type="text"
+                placeholder="筛选好友姓名/GID"
+                class="w-36 border border-gray-300 rounded bg-white px-2.5 py-1.5 text-xs dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+              >
+              <select
+                v-model.number="selectedTargetGid"
+                class="max-w-xs border border-gray-300 rounded bg-white px-2.5 py-1.5 text-xs dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+              >
+                <option v-if="targetFriendOptions.length === 0" :value="0">
+                  暂无可选好友
+                </option>
+                <option v-for="opt in targetFriendOptions" :key="opt.gid" :value="opt.gid">
+                  {{ opt.name }} ({{ opt.gid }}){{ opt.tag ? ` · ${opt.tag}` : '' }} · 亲密 {{ opt.intimacy }}
+                </option>
+              </select>
+              <span v-if="weeklyLimitLoading" class="text-xs text-gray-400">查询周上限...</span>
+              <span v-else-if="weeklyLimitInfo" class="text-xs text-gray-500 dark:text-gray-400">
+                本周剩余可加
+                <span :class="weeklyLimitInfo.weekIntimacyRemain > 0 && weeklyLimitInfo.canAddIntimacy ? 'text-pink-600 font-semibold dark:text-pink-400' : 'text-amber-600 font-semibold'">
+                  {{ weeklyLimitInfo.weekIntimacyRemain }}/500
+                </span>
+              </span>
+            </template>
+
+            <div v-if="selectedIntimacyItem.scope === 'friend_land' && !useSelfFarm" class="flex items-center gap-1 text-xs text-gray-600 dark:text-gray-300">
+              <span>数量</span>
+              <input
+                v-model.number="itemUseCount"
+                type="number"
+                min="1"
+                :max="maxLandUseCount"
+                class="w-16 border border-gray-300 rounded bg-white px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+              >
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span v-if="selectedTargetFriend && !useSelfFarm" class="text-xs text-gray-400">
+              目标：{{ selectedTargetFriend.name }}
+            </span>
+            <button
+              type="button"
+              class="rounded-lg bg-pink-600 px-3.5 py-1.5 text-xs text-white font-medium transition disabled:cursor-not-allowed hover:bg-pink-700 disabled:opacity-50"
+              :disabled="sendingItem || selectedIntimacyItem.count <= 0 || (!useSelfFarm && selectedTargetGid <= 0)"
+              @click="submitUseIntimacyItem(false)"
+            >
+              {{ sendingItem ? '使用中...' : (useSelfFarm ? `在自己农场使用「${selectedIntimacyItem.name}」` : `给好友使用「${selectedIntimacyItem.name}」`) }}
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- 待处理密友申请 -->
@@ -393,6 +752,13 @@ async function handleHelpHarvest(cf: CloseFriendItem) {
               <div class="flex items-center gap-2">
                 <button
                   type="button"
+                  class="rounded bg-pink-50 px-2.5 py-1 text-xs text-pink-600 transition dark:bg-pink-900/20 hover:bg-pink-100 dark:text-pink-300"
+                  @click="quickSelectFriendForItem(cf.gid)"
+                >
+                  送道具
+                </button>
+                <button
+                  type="button"
                   class="rounded bg-gray-100 px-2.5 py-1 text-xs text-gray-600 transition dark:bg-gray-700 hover:bg-gray-200 dark:text-gray-200"
                   @click="startEditRemark(cf)"
                 >
@@ -442,7 +808,7 @@ async function handleHelpHarvest(cf: CloseFriendItem) {
           密友候选人 ({{ candidates.length }})
         </h3>
         <div v-if="candidates.length === 0" class="py-4 text-center text-sm text-gray-400">
-          暂无可展示的密友候选人（互相偷菜、帮忙互动可提升亲密度）。
+          暂无可展示的密友候选人（使用烟花、小兔子、发疯大葱等互动道具可提升亲密度，亲密度 ≥ 100 可申请绑定密友；同好友每周上限 500 点，日常偷菜/帮忙不加亲密度）。
         </div>
         <div v-else class="grid gap-2.5 md:grid-cols-2">
           <div
@@ -478,6 +844,13 @@ async function handleHelpHarvest(cf: CloseFriendItem) {
               </select>
               <button
                 type="button"
+                class="rounded bg-pink-50 px-2 py-1 text-xs text-pink-600 transition dark:bg-pink-900/20 hover:bg-pink-100 dark:text-pink-300"
+                @click="quickSelectFriendForItem(cand.gid)"
+              >
+                送道具
+              </button>
+              <button
+                type="button"
                 class="rounded bg-pink-600 px-2.5 py-1 text-xs text-white transition disabled:cursor-not-allowed hover:bg-pink-700 disabled:opacity-50"
                 :disabled="!cand.canApply || !!busyKey"
                 @click="runAction(`apply_${cand.gid}`, () => friendStore.applyCloseFriend(accountId, cand.gid, getSelectedRelation(cand.gid)), '已发送密友申请')"
@@ -504,7 +877,7 @@ async function handleHelpHarvest(cf: CloseFriendItem) {
               <span class="font-medium">{{ rec.nickname || `GID:${rec.gid}` }}</span>
               <span v-if="rec.relationName" class="ml-1 rounded bg-pink-50 px-1.5 py-0.5 text-pink-600 dark:bg-pink-900/30 dark:text-pink-300">{{ rec.relationName }}</span>
               <span class="ml-2 text-gray-500 dark:text-gray-400">
-                互助类型 #{{ rec.interactType }} ×{{ rec.count }}
+                {{ rec.interactTypeLabel || `互助类型 #${rec.interactType}` }} ×{{ rec.count }}
                 <template v-if="rec.helpPlantCoinValue > 0">（帮种收益 {{ rec.helpPlantCoinValue }} 金币）</template>
               </span>
             </div>
@@ -517,7 +890,7 @@ async function handleHelpHarvest(cf: CloseFriendItem) {
     <ConfirmModal
       :show="confirmVisible"
       :loading="confirmBusy"
-      title="解除密友关系"
+      :title="confirmTitle"
       :message="confirmMessage"
       @confirm="executeConfirm"
       @close="!confirmBusy && (confirmVisible = false)"

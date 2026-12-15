@@ -175,6 +175,21 @@ async function buyGoods(goodsId, num, price) {
   return types.BuyGoodsReply.decode(body);
 }
 
+/** 清理自家农场级社交道具（点燃烟花 6001/6002、提前释放发疯大葱 6012、清理小兔子 6011 / 青蛙 5005） */
+async function clearFarmSocialEvents(itemIds = []) {
+  const userState = getUserState();
+  const ids = (Array.isArray(itemIds) ? itemIds : [itemIds])
+    .map(id => Number(id) || 0)
+    .filter(id => id > 0);
+  const payload = types.FarmingRequest.encode(types.FarmingRequest.create({
+    land_ids: [],
+    host_gid: toLong(userState.gid),
+    clear_farm_social_item_ids: ids.map(id => toLong(id)),
+  })).finish();
+  const { body } = await sendMsgAsync('gamepb.plantpb.PlantService', 'Farming', payload);
+  return types.FarmingReply.decode(body);
+}
+
 module.exports = {
   NORMAL_FERTILIZER_ID,
   ORGANIC_FERTILIZER_ID,
@@ -183,6 +198,7 @@ module.exports = {
   harvest,
   waterLand,
   farming,
+  clearFarmSocialEvents,
   weedOut,
   insecticide,
   fertilize,

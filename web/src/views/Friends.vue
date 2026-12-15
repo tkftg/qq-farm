@@ -28,6 +28,7 @@ const {
   loading,
   dogInfoLoading,
   friendLands,
+  friendFarmSocialEvents,
   friendLandsLoading,
   blacklist,
   watchlist,
@@ -61,6 +62,8 @@ const closeFriendBadgeCount = computed(() =>
 )
 
 const activeTab = ref<FriendTabKey>('friends')
+const preselectFriendGid = ref<number>(0)
+const preselectItemId = ref<number>(0)
 const showConfirm = ref(false)
 const confirmMessage = ref('')
 const confirmLoading = ref(false)
@@ -329,10 +332,36 @@ async function loadData() {
   }
 }
 
+function applyQueryFromLocation() {
+  if (typeof window === 'undefined' || !window?.location?.search)
+    return
+  const params = new URLSearchParams(window.location.search)
+  const tab = params.get('tab') || ''
+  if (tab === 'closeFriends' || tab === 'friends' || tab === 'blacklist' || tab === 'visitors') {
+    activeTab.value = tab as FriendTabKey
+  }
+  const gid = Number(params.get('gid') || 0)
+  if (gid > 0)
+    preselectFriendGid.value = gid
+  const itemId = Number(params.get('itemId') || 0)
+  if (itemId > 0)
+    preselectItemId.value = itemId
+}
+
+applyQueryFromLocation()
+
 watch(activeTab, (tab) => {
   if (tab === 'closeFriends' && currentAccountId.value && currentAccount.value?.running)
     friendStore.fetchCloseFriendOverview(currentAccountId.value)
 })
+
+function handleSendIntimacyItemFromList(friend: any, event: Event) {
+  event.stopPropagation()
+  const gid = Number(friend?.gid || 0)
+  if (gid > 0)
+    preselectFriendGid.value = gid
+  activeTab.value = 'closeFriends'
+}
 
 useIntervalFn(() => {
   // 10 秒过期的实时在线证据在这里撤销在线标记，回落到 30 秒快照兜底
@@ -1003,6 +1032,7 @@ async function handleDiscoverFriendGids() {
             :known-friend-gid-set="knownFriendGidSet"
             :expanded-friends="expandedFriends"
             :friend-lands="friendLands"
+            :friend-farm-social-events="friendFarmSocialEvents"
             :friend-lands-loading="friendLandsLoading"
             :is-qq-account="isQqAccount"
             :can-show-friend-avatar="canShowFriendAvatar"
@@ -1019,6 +1049,7 @@ async function handleDiscoverFriendGids() {
             @toggle-auto-bad="handleToggleAutoBad"
             @remove-known-friend-gid="handleRemoveKnownFriendGid"
             @friend-avatar-error="handleFriendAvatarError"
+            @send-intimacy-item="handleSendIntimacyItemFromList"
           />
         </template>
       </div>
@@ -1030,6 +1061,8 @@ async function handleDiscoverFriendGids() {
           :loading="closeFriendLoading"
           :error="closeFriendError"
           :running="!!currentAccount?.running"
+          :preselect-friend-gid="preselectFriendGid"
+          :preselect-item-id="preselectItemId"
         />
       </div>
 

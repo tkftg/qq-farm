@@ -3,6 +3,7 @@ syntax = "proto3";
 package gamepb.itempb;
 
 import "corepb.proto";
+import "plantpb.proto";
 
 // ============ 背包/仓库 ============
 
@@ -26,13 +27,36 @@ message SellReply {
 
 // ============ 使用物品 ============
 
+message UseTarget {
+    int64 host_gid = 1;
+    repeated int64 land_ids = 2;
+    int64 use_config_id = 3;
+}
+
 message UseRequest {
     corepb.Item item = 1;
+    UseTarget target = 2;
 }
 
 message UseReply {
     repeated corepb.Item used_items = 1;
     repeated corepb.Item items = 2;
+    repeated corepb.Item compensated_items = 3;
+    repeated gamepb.plantpb.LandInfo lands = 4;
+    repeated gamepb.plantpb.LandOpDrop land_op_drops = 5;
+    repeated gamepb.plantpb.FarmReward farm_rewards = 6;
+}
+
+// 道具每日使用次数推送
+message ItemUseDailyCount {
+    int64 current = 1;
+    int64 max = 2;
+    repeated int64 use_config_ids = 3;
+}
+
+message ItemUseDailyNotify {
+    map<int32, ItemUseDailyCount> visitor_daily = 1;
+    map<int32, ItemUseDailyCount> host_daily = 2;
 }
 
 // ============ 批量使用物品 ============
