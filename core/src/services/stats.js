@@ -312,7 +312,7 @@ function getStats(farmUser, userState, connected, limits) {
   const g = Number.isFinite(Number(gold)) ? Number(gold) : 0;
   const e = Number.isFinite(Number(exp)) ? Number(exp) : 0;
   const c = Number.isFinite(Number(coupon)) ? Number(coupon) : 0;
-  const d = Number.isFinite(Number(diamond)) ? Number(diamond) : 0;
+  const d = diamond != null && Number.isFinite(Number(diamond)) ? Number(diamond) : null;
   const gb = Number.isFinite(Number(goldBean)) ? Number(goldBean) : 0;
 
   // 如果已连接，更新内部追踪并重新计算会话增益

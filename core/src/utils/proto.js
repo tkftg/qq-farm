@@ -41,6 +41,7 @@ async function performLoad() {
         getResourcePath('proto', 'notifypb.proto'),
         getResourcePath('proto', 'taskpb.proto'),
         getResourcePath('proto', 'itempb.proto'),
+        getResourcePath('proto', 'paypb.proto'),
         getResourcePath('proto', 'emailpb.proto'),
         getResourcePath('proto', 'mallpb.proto'),
         getResourcePath('proto', 'redpacketpb.proto'),
@@ -125,6 +126,9 @@ async function performLoad() {
     // 背包/仓库
     resolved.BagRequest = newRoot.lookupType('gamepb.itempb.BagRequest');
     resolved.BagReply = newRoot.lookupType('gamepb.itempb.BagReply');
+    resolved.GetRechargeInfoRequest = newRoot.lookupType('gamepb.paypb.GetRechargeInfoRequest');
+    resolved.GetRechargeInfoReply = newRoot.lookupType('gamepb.paypb.GetRechargeInfoReply');
+    resolved.RechargeInfoNotify = newRoot.lookupType('gamepb.paypb.RechargeInfoNotify');
     resolved.SellRequest = newRoot.lookupType('gamepb.itempb.SellRequest');
     resolved.SellReply = newRoot.lookupType('gamepb.itempb.SellReply');
     resolved.CannelNewRequest = newRoot.lookupType('gamepb.itempb.CannelNewRequest');

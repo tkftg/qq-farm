@@ -7,6 +7,7 @@ import type {
 import { computed, nextTick, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSwitch from '@/components/ui/BaseSwitch.vue'
+import { useStatusStore } from '@/stores/status'
 
 const props = defineProps<{
   activity: TravelBattlePassActivityData | null
@@ -31,6 +32,12 @@ const pendingConfirm = ref<{ action: string, input: Record<string, unknown>, tex
 const busy = computed(() => Boolean(props.loading || props.operating || !props.activity))
 const fund = computed(() => props.activity?.fund || null)
 const inventory = computed(() => props.activity?.inventory || null)
+const statusStore = useStatusStore()
+const diamondBalance = computed(() => {
+  if (inventory.value?.diamondItemId === 1004 && statusStore.currentStatusReady)
+    return statusStore.status?.status?.diamond ?? inventory.value.diamondCount
+  return inventory.value?.diamondCount
+})
 
 watch(() => fund.value?.buyableLevelCount, (maxLevels) => {
   const max = Number(maxLevels) || 0
@@ -278,7 +285,7 @@ function handleToggleAuto(nextVal: boolean | undefined) {
             当前持有 {{ inventory?.diamondItemName || '钻石' }}
           </div>
           <div class="mt-1 text-xl text-gray-900 font-bold dark:text-white">
-            {{ inventory?.available ? inventory.diamondCount : '未知' }}
+            {{ diamondBalance ?? '未知' }}
           </div>
         </div>
       </div>

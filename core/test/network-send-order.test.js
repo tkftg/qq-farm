@@ -103,6 +103,21 @@ test.after(() => {
     fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
+test('余额推送独立于物品通知，1004 的变动不会重复计入官方余额', t => {
+    const { network, sockets } = createNetworkHarness(t, async buf => buf);
+    network.connect('mock', () => {});
+    const emit = (message_type, body) => sockets[0].emit('message', types.GateMessage.encode({
+        meta: { message_type: 3 },
+        body: types.EventMessage.encode({ message_type, body }).finish(),
+    }).finish());
+    emit('gamepb.paypb.RechargeInfoNotify', Buffer.from('0a0308e802', 'hex'));
+    emit('gamepb.itempb.ItemNotify', types.ItemNotify.encode({
+        items: [{ item: { id: 1004, count: 15 }, delta: 15 }],
+    }).finish());
+    assert.equal(network.getUserState().diamond, 360);
+    assert.equal(network.getUserState().bagDiamond, 15);
+});
+
 test('并发混合非空加密请求与空请求时 client_seq 严格按递增顺序发送', async t => {
     const harness = createNetworkHarness(t, async (buf) => {
         await new Promise(resolve => setTimeout(resolve, 25));

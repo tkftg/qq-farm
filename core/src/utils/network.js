@@ -8,6 +8,7 @@ const process = require('node:process');
 const WebSocket = require('ws');
 const { CONFIG } = require('../config/config');
 const { AceService } = require('../services/ace-service');
+const { createDiamondBalance } = require('../services/diamond-balance');
 const { createScheduler } = require('../services/scheduler');
 const { updateStatusFromLogin, updateStatusGold, updateStatusLevel } = require('../services/status');
 const { recordOperation, recordTongQiGift, getTongQiGiftCount } = require('../services/stats');
@@ -166,7 +167,8 @@ const userState = {
     gold: 0,
     exp: 0,
     coupon: 0, // 点券(ID:1002)
-    diamond: 0, // 钻石(ID:1004)
+    diamond: null, // 官方余额，null 表示尚未同步
+    bagDiamond: 0, // 保留稀有商店自动购买原有的背包校验口径
     goldBean: 0, // 金豆豆(ID:1005)
     openId: '',
     avatar: '',
@@ -208,7 +210,18 @@ function logLoginSummary(loginTimeMs) {
     log('系统', `登录摘要\n${lines.join('\n')}`);
 }
 
-// 登录后从背包获取钻石、金豆豆数量
+const diamondBalance = createDiamondBalance({
+    types,
+    sendMsgAsync,
+    state: userState,
+    onChange(source) {
+        log('系统', `钻石余额已同步（${source}）`);
+        networkEvents.emit('diamondChanged');
+    },
+    warn: message => logWarn('系统', `钻石余额同步失败：${message}`),
+});
+
+// 背包快照只用于原有物品逻辑，不覆盖官方余额。
 async function fetchGoldBeanFromBag() {
     try {
         const warehouse = getWarehouseModule();
@@ -218,7 +231,7 @@ async function fetchGoldBeanFromBag() {
             const id = toNum(item && item.id);
             const count = toNum(item && item.count);
             if (id === 1004) {
-                userState.diamond = count;
+                userState.bagDiamond = count;
             } else if (id === 1005 && count > 0) {
                 userState.goldBean = count;
             }
@@ -532,6 +545,11 @@ function handleNotify(msg) {
         const type = event.message_type || '';
         const eventBody = event.body;
 
+        if (type === 'gamepb.paypb.RechargeInfoNotify') {
+            diamondBalance.notify(eventBody);
+            return;
+        }
+
         // 被踢下线
         if (type.includes('Kickout')) {
             log('推送', `被踢下线! ${type}`);
@@ -689,9 +707,9 @@ function handleNotify(msg) {
                     } else if (id === 1004) {
                         // 钻石
                         if (count > 0) {
-                            userState.diamond = count;
+                            userState.bagDiamond = count;
                         } else if (delta !== 0) {
-                            userState.diamond = Math.max(0, Number(userState.diamond || 0) + delta);
+                            userState.bagDiamond = Math.max(0, userState.bagDiamond + delta);
                         }
                     } else if (id === 101351) {
                         // 同气连枝礼包 - 帮忙好友时有概率获得
@@ -1003,6 +1021,7 @@ async function sendLogin(onLoginSuccess, deviceProtocol) {
                     syncServerTime(loginTimeMs);
                 }
                 logLoginSummary(loginTimeMs);
+                void diamondBalance.login(userState.gid);
 
                 // 登录后主动获取背包中的金豆豆数量
                 fetchGoldBeanFromBag();
@@ -1189,6 +1208,7 @@ function connect(code, onLoginSuccess) {
     });
 
     socket.on('message', (data) => {
+        if (ws !== socket) return;
         handleMessage(Buffer.isBuffer(data) ? data : Buffer.from(data));
     });
 
@@ -1256,6 +1276,7 @@ module.exports = {
     connect, reconnect, cleanup, stopNetwork, getWs, isConnected,
     sendMsg, sendMsgAsync,
     getUserState,
+    refreshMallBalance: diamondBalance.refresh,
     loginGameScene,
     invalidateGameScene,
     getWsErrorState,

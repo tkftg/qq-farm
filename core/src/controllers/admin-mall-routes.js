@@ -114,9 +114,11 @@ function registerAdminMallRoutes({
         });
       }
 
-      const userTicket = status?.status?.coupon || 0;
-      const userDiamond = status?.status?.diamond || 0;
       const discounts = await provider.getMallGoods(accountId);
+      // 商城刷新会同步查询余额，使用 worker 本次上报的状态。
+      const current = provider.getStatus(accountId);
+      const userTicket = current?.status?.coupon || 0;
+      const userDiamond = current?.status?.diamond ?? null;
       const goods = [];
 
       for (const [sourceOrder, discount] of discounts.entries()) {
@@ -133,7 +135,7 @@ function registerAdminMallRoutes({
         if (endTime > 0 && nowSeconds > endTime) continue;
         const priceInfo = parseMallPriceInfo(discount.price);
         const currencyId = priceInfo.currencyId || (isFree ? 0 : 1002);
-        const currencyMeta = getCurrencyMeta(currencyId, status);
+        const currencyMeta = getCurrencyMeta(currencyId, current);
         const price = MALL_GOODS_PRICE_OVERRIDES[id] || priceInfo.price;
         let limitCount = 0;
         let boughtNum = 0;

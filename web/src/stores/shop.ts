@@ -145,7 +145,7 @@ export const useShopStore = defineStore('shop', () => {
   const userGold = ref(0)
   const userGoldBean = ref(0)
   const userTicket = ref(0)
-  const userDiamond = ref(0)
+  const userDiamond = ref<number | null>(null)
 
   let seedRequestId = 0
   let petRequestId = 0
@@ -177,7 +177,7 @@ export const useShopStore = defineStore('shop', () => {
     userGold.value = 0
     userGoldBean.value = 0
     userTicket.value = 0
-    userDiamond.value = 0
+    userDiamond.value = null
   }
 
   function isCurrentAccount(accountId: string) {
@@ -293,7 +293,7 @@ export const useShopStore = defineStore('shop', () => {
       if (data.ok) {
         mallGoods.value = data.data || []
         userTicket.value = data.userTicket || 0
-        userDiamond.value = data.userDiamond || 0
+        userDiamond.value = data.userDiamond ?? null
       }
       else {
         mallError.value = data.error || '获取道具商城失败'

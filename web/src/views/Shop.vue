@@ -82,6 +82,9 @@ const quantityModal = ref({
 const currentLevel = computed(() => status.value?.status?.level || 0)
 const currentGold = computed(() => status.value?.status?.gold || 0)
 const currentCoupon = computed(() => status.value?.status?.coupon || 0)
+const currentDiamond = computed(() => statusStore.currentStatusReady
+  ? status.value?.status?.diamond ?? userDiamond.value
+  : userDiamond.value)
 const isAnyLoading = computed(() => loading.value || rareLoading.value || petLoading.value || decorationLoading.value || mallLoading.value || mysteryLoading.value)
 const mysteryBalance = computed(() => {
   if (mysteryOffer.value?.currencyId === 1002)
@@ -106,14 +109,27 @@ const {
   currentLevel: () => currentLevel.value,
   currentGold: () => currentGold.value,
   currentCoupon: () => currentCoupon.value,
-  currentDiamond: () => userDiamond.value,
+  currentDiamond: () => currentDiamond.value ?? 0,
   userGoldBean: () => userGoldBean.value,
 })
 
 const sortedSeeds = computed(() => {
   return [...seeds.value].sort((a, b) => ascending.value ? a.seedLevel - b.seedLevel : b.seedLevel - a.seedLevel)
 })
-const visibleMallGoods = computed(() => mallGoods.value.filter(item => !item.endTime || nowSeconds.value <= item.endTime))
+const visibleMallGoods = computed(() => mallGoods.value
+  .filter(item => !item.endTime || nowSeconds.value <= item.endTime)
+  .map((item) => {
+    if (item.currencyId !== 1004 || item.isFree)
+      return item
+    // 钻石推送可能晚于商品列表，余额和商品可负担状态同步刷新。
+    const balance = currentDiamond.value
+    return {
+      ...item,
+      currencyBalance: balance ?? 0,
+      balanceKnown: balance != null,
+      canBuy: !item.isSoldOut && balance != null && balance >= item.price,
+    }
+  }))
 
 const activeError = computed(() => {
   if (tab.value === 'seed')
@@ -555,7 +571,7 @@ onUnmounted(() => {
       :level="currentLevel"
       :gold="currentGold"
       :coupon="currentCoupon"
-      :diamond="userDiamond"
+      :diamond="currentDiamond"
       :gold-bean="userGoldBean"
     />
 

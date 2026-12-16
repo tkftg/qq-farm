@@ -193,7 +193,7 @@ function invalidatePanelRareShopCache() {
 async function readBalances() {
     const userState = getUserState() || {};
     const gold = Math.max(0, toNum(userState.gold));
-    let diamond = Math.max(0, toNum(userState.diamond));
+    let diamond = Math.max(0, toNum(userState.bagDiamond));
     try {
         const bag = await getBag();
         const items = getBagItems(bag);
@@ -204,7 +204,7 @@ async function readBalances() {
             }
         }
     } catch {
-        // 背包查询失败时回退 userState.diamond
+        // 保持原有自动购买限制，仅使用背包数据，不因面板余额修正而扩大消费范围。
     }
     return { gold, diamond };
 }

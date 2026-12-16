@@ -382,7 +382,7 @@ async function readBagSnapshot(deps) {
   }
 }
 
-function summarizeSnapshot({ root, decoded, bag, timing }) {
+function summarizeSnapshot({ root, decoded, bag, timing, diamond }) {
   const fund = normalizeGrowthFundBody(decoded.body);
   const mainHead = decoded.mainNode?.head || decoded.head;
   const tips = parseTips(mainHead?.payload);
@@ -402,7 +402,9 @@ function summarizeSnapshot({ root, decoded, bag, timing }) {
       scoreBagCount: bag.counts.get(fund?.scoreItemId || SCORE_ITEM_ID) || 0,
       diamondItemId,
       diamondItemName: trimTo(diamondMeta?.name, 40) || '钻石',
-      diamondCount: bag.counts.get(diamondItemId) || 0,
+      diamondCount: diamondItemId === DEFAULT_DIAMOND_ITEM_ID
+        ? diamond ?? null
+        : (bag.available ? bag.counts.get(diamondItemId) || 0 : null),
     },
     rulesTitle: tips.title,
     rules: tips.lines,
@@ -424,7 +426,7 @@ async function getTravelBattlePassActivity(customDeps = {}) {
   assertConnectionStable(deps, initialWs);
   const bag = await readBagSnapshot(deps);
 
-  const snapshot = summarizeSnapshot({ root, decoded, bag, timing });
+  const snapshot = summarizeSnapshot({ root, decoded, bag, timing, diamond: deps.getUserState()?.diamond });
 
   log('活动', '川蜀纪行只读状态刷新', {
     module: 'activity',

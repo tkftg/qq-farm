@@ -125,7 +125,7 @@ function makeDeps({ bodyOverrides = {}, bagItems = [], endTimeOffsetSec = 86400,
   const deps = {
     getWs: () => ws,
     isConnected: () => true,
-    getUserState: () => ({ gid: 10001, name: '测试号' }),
+    getUserState: () => ({ gid: 10001, name: '测试号', diamond: 360 }),
     getBag: async () => ({ items: bagItems }),
     getBagItems: bag => bag.items || [],
     sendMsgAsync: async (service, method, reqBytes) => {
@@ -235,7 +235,7 @@ test('川蜀纪行快照解析、公式计算与异常边界处理', async () =>
   assert.equal(snap.fund.needInTier, 1000);
   assert.equal(snap.fund.claimableTierCount, 1);
   assert.equal(snap.fund.hasClaimable, true);
-  assert.equal(snap.inventory.diamondCount, 1000);
+  assert.equal(snap.inventory.diamondCount, 360);
   assert.equal(snap.fund.tiers[3].paidRewards[0].itemName, '熊有成竹');
 
   // 官方公式校验：升至 Lv.3 (target=2000, score=1500, diff=500, 10 exp/钻) -> 50 钻

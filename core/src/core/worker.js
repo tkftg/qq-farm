@@ -152,6 +152,7 @@ const {
     stopNetwork,
     getWs,
     getUserState,
+    refreshMallBalance,
     isConnected,
     networkEvents,
     pauseAceReports,
@@ -1729,6 +1730,7 @@ async function startBot(config) {
     networkEvents.on('ws_error', onWsError);
     networkEvents.on('reconnect_failed', onReconnectFailed);
     networkEvents.on('kickout', onKickout);
+    networkEvents.on('diamondChanged', syncStatus);
     networkEvents.on('friendLandsChanged', onFriendLandsChanged);
 
     if (onClientVersionUpdate) networkEvents.off('client_version_update', onClientVersionUpdate);
@@ -2002,6 +2004,7 @@ async function stopBot() {
     stopCloseFriendTimer();
 
     networkEvents.off('kickout', onKickout);
+    networkEvents.off('diamondChanged', syncStatus);
     networkEvents.off('reconnect_failed', onReconnectFailed);
     networkEvents.off('friendLandsChanged', onFriendLandsChanged);
     if (onClientVersionUpdate) {
@@ -2555,7 +2558,8 @@ async function handleApiCall(msg) {
             }
             case 'getMallGoods': {
                 const { getMallGoodsList } = require('../services/mall');
-                result = await getMallGoodsList(0);
+                const [goods] = await Promise.all([getMallGoodsList(0), refreshMallBalance()]);
+                result = goods;
                 break;
             }
             case 'buyMallGoods': {

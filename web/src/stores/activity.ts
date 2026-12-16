@@ -794,7 +794,7 @@ export interface TravelBattlePassActivityData {
     scoreBagCount: number
     diamondItemId: number
     diamondItemName: string
-    diamondCount: number
+    diamondCount: number | null
   }
   rulesTitle: string
   rules: string[]

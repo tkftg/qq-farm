@@ -1104,7 +1104,7 @@ watch(realtimeConnected, (v) => {
               钻石
             </div>
             <div class="text-2xl text-cyan-600 font-bold dark:text-cyan-400">
-              {{ formatCouponAmount(status?.status?.diamond || 0) }}
+              {{ status?.status?.diamond == null ? '—' : formatCouponAmount(status.status.diamond) }}
             </div>
           </div>
           <div class="min-w-0">
