@@ -50,6 +50,10 @@ const {
     getOwnMaturityGapCount
 } = require('../services/farm');
 const {
+    getOwnPlantedExpSummary,
+    resetOwnPlantedLands,
+} = require('../services/planted-exp-efficiency');
+const {
     checkPasture,
     checkFriendPastures,
     getNextPastureReadyInMs,
@@ -1684,6 +1688,7 @@ onMasterMessage(async (msg) => {
 async function startBot(config) {
     if (isRunning) return;
     isRunning = true;
+    resetOwnPlantedLands();
 
     const { code, platform } = config;
     CONFIG.platform = platform || 'qq';
@@ -1731,6 +1736,7 @@ async function startBot(config) {
     networkEvents.on('reconnect_failed', onReconnectFailed);
     networkEvents.on('kickout', onKickout);
     networkEvents.on('diamondChanged', syncStatus);
+    networkEvents.on('plantedExpChanged', syncStatus);
     networkEvents.on('friendLandsChanged', onFriendLandsChanged);
 
     if (onClientVersionUpdate) networkEvents.off('client_version_update', onClientVersionUpdate);
@@ -2005,8 +2011,10 @@ async function stopBot() {
 
     networkEvents.off('kickout', onKickout);
     networkEvents.off('diamondChanged', syncStatus);
+    networkEvents.off('plantedExpChanged', syncStatus);
     networkEvents.off('reconnect_failed', onReconnectFailed);
     networkEvents.off('friendLandsChanged', onFriendLandsChanged);
+    resetOwnPlantedLands();
     if (onClientVersionUpdate) {
         networkEvents.off('client_version_update', onClientVersionUpdate);
         onClientVersionUpdate = null;
@@ -2958,6 +2966,9 @@ function syncStatus() {
 
     const limits = require('../services/friend').getOperationLimits();
     const stats = require('../services/stats').getStats(statusData, userState, connected, limits);
+    const plantedExp = getOwnPlantedExpSummary();
+    stats.plantedExpPerHour = plantedExp.expPerHour;
+    stats.plantedCropCount = plantedExp.plantedCount;
 
     const now = Date.now();
     const farmRemainSec = Math.max(0, Math.ceil((Number(nextFarmRunAt || 0) - now) / 1000));

@@ -1,6 +1,11 @@
 const { sendMsgAsync, getUserState } = require('../utils/network');
 const { types, waitForProtoReady } = require('../utils/proto');
 const { toLong, sleep, log } = require('../utils/utils');
+const {
+  replaceOwnPlantedLands,
+  mergeOwnPlantedLands,
+  clearOwnPlantedLands,
+} = require('./planted-exp-efficiency');
 
 /** 普通化肥 ID */
 const NORMAL_FERTILIZER_ID = 1011;
@@ -36,6 +41,9 @@ async function getAllLands() {
   if (reply.operation_limits && onOperationLimitsUpdate) {
     onOperationLimitsUpdate(reply.operation_limits);
   }
+  if (Array.isArray(reply.lands)) {
+    replaceOwnPlantedLands(reply.lands);
+  }
   return reply;
 }
 
@@ -48,7 +56,11 @@ async function harvest(landIds) {
     is_all: true
   })).finish();
   const { body } = await sendMsgAsync('gamepb.plantpb.PlantService', 'Harvest', payload);
-  return types.HarvestReply.decode(body);
+  const reply = types.HarvestReply.decode(body);
+  if (Array.isArray(reply && reply.land) && reply.land.length > 0) {
+    mergeOwnPlantedLands(reply.land);
+  }
+  return reply;
 }
 
 /** 浇水 */
@@ -108,7 +120,12 @@ async function removePlant(landIds) {
     land_ids: landIds.map(id => toLong(id))
   })).finish();
   const { body } = await sendMsgAsync('gamepb.plantpb.PlantService', 'RemovePlant', payload);
-  return types.RemovePlantReply.decode(body);
+  const reply = types.RemovePlantReply.decode(body);
+  clearOwnPlantedLands(landIds);
+  if (Array.isArray(reply && reply.land) && reply.land.length > 0) {
+    mergeOwnPlantedLands(reply.land);
+  }
+  return reply;
 }
 
 /** 升级土地 */

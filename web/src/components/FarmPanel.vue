@@ -23,8 +23,6 @@ const farmLoaded = ref(false)
 const confirmVisible = ref(false)
 const selectedLandId = ref<number | null>(null)
 const farmCanvas = ref<HTMLCanvasElement | null>(null)
-const farmViewport = ref<HTMLElement | null>(null)
-const farmStageWidth = ref<number | null>(null)
 const FARM_CANVAS_WIDTH = 1200
 const FARM_CANVAS_HEIGHT = 650
 const SINGLE_LAND_WIDTH = 210
@@ -265,23 +263,6 @@ const displayLands = computed(() =>
   (Array.isArray(lands.value) ? lands.value : []).filter(land => !land?.occupiedByMaster),
 )
 
-const farmStageStyle = computed(() => farmStageWidth.value
-  ? { width: `${farmStageWidth.value}px` }
-  : undefined)
-
-function updateFarmStageSize() {
-  const viewport = farmViewport.value
-  if (!viewport || window.innerWidth < 640) {
-    farmStageWidth.value = null
-    return
-  }
-  const documentTop = viewport.getBoundingClientRect().top + window.scrollY
-  const availableHeight = Math.max(240, window.innerHeight - documentTop - 72)
-  const availableWidth = viewport.parentElement?.clientWidth || FARM_CANVAS_WIDTH
-  // 保持 1200×650 比例并限制在当前一屏内；外层 viewport 同步收窄，不再露出第二层背景。
-  farmStageWidth.value = Math.min(availableWidth, FARM_CANVAS_WIDTH, availableHeight * FARM_CANVAS_WIDTH / FARM_CANVAS_HEIGHT)
-}
-
 function loadCanvasImage(src: string) {
   const cached = imageCache.get(src)
   if (cached)
@@ -352,7 +333,6 @@ function getIsometricStyle(land: any) {
 
 watch(lands, () => {
   drawFarmCanvas()
-  nextTick(updateFarmStageSize)
 }, { deep: true, flush: 'post' })
 
 watch(selectedLandId, () => {
@@ -393,8 +373,6 @@ resumeRefresh()
 onMounted(() => {
   document.addEventListener('pointerdown', handleDocumentPointerDown)
   document.addEventListener('keydown', handleDocumentKeydown)
-  window.addEventListener('resize', updateFarmStageSize)
-  updateFarmStageSize()
   drawFarmCanvas()
 })
 onUnmounted(() => {
@@ -402,7 +380,6 @@ onUnmounted(() => {
   pauseRefresh()
   document.removeEventListener('pointerdown', handleDocumentPointerDown)
   document.removeEventListener('keydown', handleDocumentKeydown)
-  window.removeEventListener('resize', updateFarmStageSize)
 })
 </script>
 
@@ -514,7 +491,7 @@ onUnmounted(() => {
           </div>
 
           <div v-else>
-            <div ref="farmViewport" class="farm-land-viewport rounded-2xl" :style="farmStageStyle">
+            <div class="farm-land-viewport rounded-2xl">
               <div class="iso-farm-stage">
                 <canvas
                   ref="farmCanvas"
@@ -610,6 +587,8 @@ onUnmounted(() => {
 }
 .farm-land-viewport {
   container-type: inline-size;
+  width: 100%;
+  max-width: 1200px;
   overflow: hidden;
   margin-inline: auto;
   background: #a8d85d;

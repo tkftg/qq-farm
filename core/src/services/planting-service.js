@@ -18,6 +18,7 @@ const { getShopInfo, buyGoods, getSeedShopId } = require('./farm-api');
 const { buildLandMap, getDisplayLandContext } = require('./farm-land-analyzer');
 const { runFertilizerByConfig } = require('./farm-fertilizer');
 const { removePlant } = require('./farm-api');
+const { mergeOwnPlantedLands } = require('./planted-exp-efficiency');
 
 const FARM_COLUMNS = 4;
 const FARM_ROWS = 6;
@@ -578,8 +579,11 @@ async function plantSeeds(seedId, landIds, options = {}) {
       const { body } = await sendMsgAsync('gamepb.plantpb.PlantService', 'Plant', payload);
       const reply = types.PlantReply.decode(body);
       const replyLands = Array.isArray(reply && reply.land) ? reply.land : [];
-      // 回包里的 LandInfo 带成熟阶段 begin_time，调用方可据此立刻更新成熟日程。
-      if (replyLands.length) plantedReplyLands.push(...replyLands);
+      // 回包里的 LandInfo 带成熟阶段 begin_time，调用方可据此立刻更新成熟日程与在种效率。
+      if (replyLands.length) {
+        plantedReplyLands.push(...replyLands);
+        mergeOwnPlantedLands(replyLands);
+      }
       const landMap = buildLandMap(replyLands);
       const tempLand = landMap.get(landId) || { id: landId };
       const displayCtx = getDisplayLandContext(tempLand, landMap);

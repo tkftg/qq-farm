@@ -13,6 +13,7 @@ import { useBagStore } from '@/stores/bag'
 import { usePastureStore } from '@/stores/pasture'
 import { useStatusStore } from '@/stores/status'
 import { useToastStore } from '@/stores/toast'
+import { computeExpGap, formatExpRate, formatUpgradeEta } from '@/utils/exp-efficiency'
 import { formatCouponAmount, formatGoldAmount, formatGoldBeanAmount } from '@/utils/number-format'
 
 const statusStore = useStatusStore()
@@ -235,35 +236,19 @@ const displayName = computed(() => {
   return '未命名'
 })
 
-const expRate = computed(() => {
-  const gain = status.value?.sessionExpGained || 0
-  const uptime = status.value?.uptime || 0
-  if (!uptime)
-    return '0/小时'
-  const rate = gain / (uptime / 3600)
-  return `${Math.floor(rate)}/小时`
-})
+const plantedExpPerHour = computed(() => Number(status.value?.plantedExpPerHour) || 0)
+const plantedCropCount = computed(() => Math.max(0, Number(status.value?.plantedCropCount) || 0))
+const hasLevelProgress = computed(() => Number(status.value?.levelProgress?.needed || 0) > 0)
+const expGap = computed(() => computeExpGap(status.value?.levelProgress))
+const expGapText = computed(() => expGap.value.toLocaleString('en-US'))
 
-const timeToLevel = computed(() => {
-  const gain = status.value?.sessionExpGained || 0
-  const uptime = status.value?.uptime || 0
-  const current = status.value?.levelProgress?.current || 0
-  const needed = status.value?.levelProgress?.needed || 0
+const expRate = computed(() => formatExpRate(plantedExpPerHour.value))
 
-  if (!needed || !uptime || gain <= 0)
-    return ''
-
-  const ratePerHour = gain / (uptime / 3600)
-  if (ratePerHour <= 0)
-    return ''
-
-  const expNeeded = Math.max(0, needed - current)
-  const minsToLevel = expNeeded / (ratePerHour / 60)
-
-  if (minsToLevel < 60)
-    return `约 ${Math.ceil(minsToLevel)} 分钟后升级`
-  return `约 ${(minsToLevel / 60).toFixed(1)} 小时后升级`
-})
+const timeToLevel = computed(() => formatUpgradeEta(
+  expGap.value,
+  plantedExpPerHour.value,
+  hasLevelProgress.value,
+))
 
 const fertilizerNormal = computed(() => dashboardItems.value.find((item: any) => Number(item.id) === 1011))
 const fertilizerOrganic = computed(() => dashboardItems.value.find((item: any) => Number(item.id) === 1012))
@@ -1031,8 +1016,12 @@ watch(realtimeConnected, (v) => {
                   :style="{ width: `${getExpPercent(status?.levelProgress)}%` }"
                 />
               </div>
-              <div class="mt-2 flex justify-between text-xs text-gray-400">
+              <div class="mt-2 flex items-center justify-between gap-2 text-xs text-gray-400">
                 <span>效率: {{ expRate }}</span>
+                <span v-if="hasLevelProgress">经验缺口: {{ expGapText }}</span>
+              </div>
+              <div v-if="timeToLevel || plantedCropCount > 0" class="mt-1 flex items-center justify-between gap-2 text-xs text-gray-400">
+                <span>{{ plantedCropCount > 0 ? `已种 ${plantedCropCount} 株` : '' }}</span>
                 <span>{{ timeToLevel }}</span>
               </div>
             </div>

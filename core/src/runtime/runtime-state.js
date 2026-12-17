@@ -174,6 +174,8 @@ function createRuntimeState(deps) {
             uptime: 0,
             operations: ops,
             totalSteal,
+            plantedExpPerHour: 0,
+            plantedCropCount: 0,
             sessionExpGained: 0,
             sessionGoldGained: 0,
             sessionCouponGained: 0,
