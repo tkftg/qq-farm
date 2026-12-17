@@ -1,8 +1,10 @@
 const { getItemById, getItemImageById } = require("../config/gameConfig");
-const { parseMallPriceInfo, parseMallLimitInfo, parseMallItemIds } = require("../services/mall");
-  const { toNum } = require("../utils/utils");
+const { isIntimacyItem } = require("../config/intimacy-items");
+const { parseMallPriceInfo, parseMallLimitInfo, parseMallItemIds, MALL_SLOT_TYPES } = require("../services/mall");
+const { toNum } = require("../utils/utils");
 
 const FEATURED_MALL_GOODS_ORDER = [1002, 1003, 1006];
+const INTIMACY_MALL_GOODS_IDS = new Set([10006]); // 发疯大葱
 const MALL_GOODS_PRICE_OVERRIDES = {
   1002: 42,
   1003: 34,
@@ -40,14 +42,42 @@ function isActivityMallGoods(discount) {
   return discount?.is_activity === true || toNum(discount?.end_time) > 0;
 }
 
+function getDiscountItemIds(discount) {
+  return (Array.isArray(discount?.item_ids) ? discount.item_ids : [discount?.item_ids])
+    .flatMap(parseMallItemIds);
+}
+
+function isIntimacyMallGoods(discount) {
+  const id = toNum(discount?.goods_id) || 0;
+  if (INTIMACY_MALL_GOODS_IDS.has(id)) return true;
+  return getDiscountItemIds(discount).some(itemId => isIntimacyItem(itemId));
+}
+
+function isLimitedShopMallGoods(discount) {
+  return toNum(discount?.slot_type) === MALL_SLOT_TYPES.LIMITED_SHOP && discount?.enabled !== false;
+}
+
 function shouldExposeMallGoods(discount) {
   const id = toNum(discount?.goods_id) || 0;
-  return id > 0 && (FEATURED_MALL_GOODS_ORDER.includes(id) || isActivityMallGoods(discount));
+  return id > 0 && (
+    FEATURED_MALL_GOODS_ORDER.includes(id)
+    || isActivityMallGoods(discount)
+    || isIntimacyMallGoods(discount)
+    || isLimitedShopMallGoods(discount)
+  );
+}
+
+function getMallSortTier(item) {
+  if (item.isActivity) return 0;
+  if (item.isIntimacyItem || item.isLimitedShop) return 1;
+  return 2;
 }
 
 function compareMallGoods(left, right) {
-  if (left.isActivity !== right.isActivity) return left.isActivity ? -1 : 1;
-  if (left.isActivity) return left.sourceOrder - right.sourceOrder;
+  const leftTier = getMallSortTier(left);
+  const rightTier = getMallSortTier(right);
+  if (leftTier !== rightTier) return leftTier - rightTier;
+  if (leftTier < 2) return left.sourceOrder - right.sourceOrder;
   return FEATURED_MALL_GOODS_ORDER.indexOf(left.goodsId)
     - FEATURED_MALL_GOODS_ORDER.indexOf(right.goodsId);
 }
@@ -152,12 +182,15 @@ function registerAdminMallRoutes({
         }
 
         const isSoldOut = limitCount > 0 && boughtNum >= limitCount;
-        const itemIds = (Array.isArray(discount.item_ids) ? discount.item_ids : [discount.item_ids])
-          .flatMap(parseMallItemIds);
+        const itemIds = getDiscountItemIds(discount);
         const dynamicImages = itemIds.map(getItemImageById).filter(Boolean);
+        const slotType = toNum(discount.slot_type) || 0;
+        const isLimitedShop = slotType === MALL_SLOT_TYPES.LIMITED_SHOP;
+        const isIntimacy = isIntimacyMallGoods(discount);
         goods.push({
           id,
           goodsId: id,
+          slotType,
           name: meta.name || String(discount.name || `活动商品 #${id}`),
           type: toNum(discount.type) || 0,
           itemIds,
@@ -171,6 +204,8 @@ function registerAdminMallRoutes({
           limitType,
           isSoldOut,
           isActivity: discount.is_activity === true || endTime > 0,
+          isLimitedShop,
+          isIntimacyItem: isIntimacy,
           sourceOrder,
           endTime,
           discount: discount.discount || "",
@@ -219,6 +254,8 @@ function registerAdminMallRoutes({
 module.exports = {
   compareMallGoods,
   isActivityMallGoods,
+  isIntimacyMallGoods,
+  isLimitedShopMallGoods,
   registerAdminMallRoutes,
   shouldExposeMallGoods,
 };

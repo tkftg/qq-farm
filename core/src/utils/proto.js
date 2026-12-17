@@ -188,6 +188,8 @@ async function performLoad() {
     resolved.GetQQVipRewardsStatusReply = newRoot.lookupType('gamepb.qqvippb.GetQQVipRewardsStatusReply');
     resolved.ClaimQQVipRewardsRequest = newRoot.lookupType('gamepb.qqvippb.ClaimQQVipRewardsRequest');
     resolved.ClaimQQVipRewardsReply = newRoot.lookupType('gamepb.qqvippb.ClaimQQVipRewardsReply');
+    resolved.VipInfoUpdatedNTF = newRoot.lookupType('gamepb.qqvippb.VipInfoUpdatedNTF');
+    resolved.VipRewardsUpdatedNTF = newRoot.lookupType('gamepb.qqvippb.VipRewardsUpdatedNTF');
     resolved.CheckCanShareRequest = newRoot.lookupType('gamepb.sharepb.CheckCanShareRequest');
     resolved.CheckCanShareReply = newRoot.lookupType('gamepb.sharepb.CheckCanShareReply');
     resolved.ReportShareRequest = newRoot.lookupType('gamepb.sharepb.ReportShareRequest');

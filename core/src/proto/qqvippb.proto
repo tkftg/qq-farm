@@ -14,19 +14,49 @@ message RefreshVipInfoReply {}
 message GetQQVipRewardsStatusRequest {}
 
 message QQVipRewardConfig {
+    int32 reward_type = 1;           // 1: 每日礼包，其他: 一次性特权礼包
     repeated corepb.Item rewards = 2;
-    int32 vip_type = 5;     // 1: QQ会员，2: 超级会员
+    bool is_enable = 3;
+    int64 season_id = 4;
+    int64 id = 5;                    // 礼包配置 ID（对应 QQVipConfig.id：1~6）
+    int64 reward_multiplier = 6;
+    int64 act_start_time = 7;
+    int64 act_end_time = 8;
 }
 
 message GetQQVipRewardsStatusReply {
+    bool is_vip = 1;
+    bool can_claim_daily = 2;
+    bool has_claimed_daily = 3;
+    bool can_claim_special = 4;
     repeated QQVipRewardConfig reward_configs = 5;
+    bool show_guide_red_dot = 6;
+    int64 days_remaining = 7;
+    int64 days_remaining_reminder = 8;
+    bool shop_red_dot = 9;
 }
 
 // --- 领取QQ会员礼包 ---
 message ClaimQQVipRewardsRequest {
-    repeated int32 vip_types = 1;  // 1: QQ会员，2: 超级会员；每次只提交一个礼包类型
+    repeated int64 reward_ids = 1;  // 礼包配置 ID 列表
 }
 
 message ClaimQQVipRewardsReply {
+    repeated int64 skin_ids = 1;
+    repeated int64 frame_ids = 2;
     repeated corepb.Item items = 3;  // 奖励物品列表
+}
+
+// --- 服务端推送 ---
+message VipInfoUpdatedNTF {
+    bool is_vip = 1;
+    int32 vip_level = 2;
+}
+
+message VipRewardsUpdatedNTF {
+    bool is_vip = 1;
+    bool can_claim_daily = 2;
+    bool has_claimed_daily = 3;
+    bool can_claim_special = 4;
+    bool shop_red_dot = 5;
 }

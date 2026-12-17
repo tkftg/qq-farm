@@ -119,16 +119,29 @@ const sortedSeeds = computed(() => {
 const visibleMallGoods = computed(() => mallGoods.value
   .filter(item => !item.endTime || nowSeconds.value <= item.endTime)
   .map((item) => {
-    if (item.currencyId !== 1004 || item.isFree)
+    if (item.isFree)
       return item
-    // 钻石推送可能晚于商品列表，余额和商品可负担状态同步刷新。
-    const balance = currentDiamond.value
-    return {
-      ...item,
-      currencyBalance: balance ?? 0,
-      balanceKnown: balance != null,
-      canBuy: !item.isSoldOut && balance != null && balance >= item.price,
+    const cid = Number(item.currencyId)
+    if (cid === 1004) {
+      // 钻石推送可能晚于商品列表，余额和商品可负担状态同步刷新。
+      const balance = currentDiamond.value
+      return {
+        ...item,
+        currencyBalance: balance ?? 0,
+        balanceKnown: balance != null,
+        canBuy: !item.isSoldOut && balance != null && balance >= item.price,
+      }
     }
+    if (cid === 1005) {
+      const balance = userGoldBean.value
+      return {
+        ...item,
+        currencyBalance: balance ?? 0,
+        balanceKnown: balance != null,
+        canBuy: !item.isSoldOut && balance >= item.price,
+      }
+    }
+    return item
   }))
 
 const activeError = computed(() => {
@@ -522,13 +535,25 @@ function confirmBuyGoods(item: any, currencyLabel: string) {
   )
 }
 
+function getMallCurrencyBalance(item: any) {
+  const cid = Number(item?.currencyId)
+  if (cid === 1004)
+    return Number(currentDiamond.value ?? item?.currencyBalance ?? 0)
+  if (cid === 1005)
+    return Number(userGoldBean.value ?? item?.currencyBalance ?? 0)
+  if (cid === 1001)
+    return Number(currentGold.value ?? item?.currencyBalance ?? 0)
+  return Number(currentCoupon.value ?? item?.currencyBalance ?? 0)
+}
+
 function confirmBuyMallGoods(item: any) {
-  if (FERTILIZER_MALL_GOODS_IDS.has(Number(item.goodsId))) {
-    openQuantityModal(item, 'mall', '点券', currentCoupon.value)
+  const currencyName = item.currencyName || '点券'
+  const limitCount = Number(item.limitCount || 0)
+  if (FERTILIZER_MALL_GOODS_IDS.has(Number(item.goodsId)) || (!item.isFree && limitCount !== 1)) {
+    openQuantityModal(item, 'mall', currencyName, getMallCurrencyBalance(item))
     return
   }
 
-  const currencyName = item.currencyName || '点券'
   const priceText = item.isFree ? '免费' : `${formatCouponAmount(item.price || 0)} ${currencyName}`
   openConfirm(
     '确认购买',

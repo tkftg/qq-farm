@@ -897,6 +897,31 @@ function handleNotify(msg) {
             return;
         }
 
+        // QQ会员信息更新推送
+        if (type.includes('VipInfoUpdatedNTF')) {
+            try {
+                if (types.VipInfoUpdatedNTF) {
+                    const notify = types.VipInfoUpdatedNTF.decode(eventBody);
+                    networkEvents.emit('vipInfoUpdated', {
+                        isVip: Boolean(notify && notify.is_vip),
+                        vipLevel: toNum(notify && notify.vip_level),
+                    });
+                }
+            } catch { }
+            return;
+        }
+
+        // QQ会员礼包状态更新推送
+        if (type.includes('VipRewardsUpdatedNTF')) {
+            try {
+                if (types.VipRewardsUpdatedNTF) {
+                    const notify = types.VipRewardsUpdatedNTF.decode(eventBody);
+                    networkEvents.emit('vipRewardsUpdated', notify);
+                }
+            } catch { }
+            return;
+        }
+
         // 红点 / 列表变更 / 农场社交事件等状态提示推送：业务数据由定时轮询或进入时读取兜底。
         // 按后缀匹配而不是逐条列举，新增同类推送不应反复刷成“未知推送风险”。
         if (

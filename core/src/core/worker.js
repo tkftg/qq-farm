@@ -107,6 +107,7 @@ const {
     getSchedulerRegistrySnapshot
 } = require('../services/scheduler');
 const {
+    getDailyRoutineMeta,
     isDailyRoutineDone,
     markDailyRoutineDone,
 } = require('../services/daily-routine-state');
@@ -320,12 +321,26 @@ const workerScheduler = createScheduler('worker');
 /** 每日任务是否启用 */
 function isDailyRoutineEnabled() { return true; }
 
+function buildPersistedRoutineMeta(state) {
+    if (!state || typeof state !== 'object') return null;
+    const meta = {};
+    if (typeof state.result === 'string' && state.result) meta.result = state.result;
+    const lastAt = Number(state.lastClaimAt || state.lastCheckAt || state.lastAt || 0);
+    if (lastAt > 0) meta.lastAt = lastAt;
+    for (const flagKey of ['hasGift', 'canClaim', 'hasCard', 'hasClaimable']) {
+        if (typeof state[flagKey] === 'boolean') meta[flagKey] = state[flagKey];
+    }
+    return Object.keys(meta).length > 0 ? meta : null;
+}
+
 async function runDailyRoutineStep(key, runner, getState, force = false) {
     const accountId = process.env.FARM_ACCOUNT_ID || '';
     if (!force && isDailyRoutineDone(accountId, key)) return;
     await runner(force);
     const state = typeof getState === 'function' ? getState() : null;
-    if (state && state.doneToday) markDailyRoutineDone(accountId, key);
+    if (state && state.doneToday) {
+        markDailyRoutineDone(accountId, key, buildPersistedRoutineMeta(state));
+    }
 }
 
 /** 获取当天日期键 */
@@ -2849,11 +2864,28 @@ async function handleApiCall(msg) {
 async function getDailyGiftOverview() {
     const auto = getAutomation() || {};
     const accountId = process.env.FARM_ACCOUNT_ID || '';
-    const withPersistedDone = (key, serviceState) => ({
-        ...(serviceState || {}),
-        doneToday: !!(serviceState && serviceState.doneToday)
-            || isDailyRoutineDone(accountId, key),
-    });
+    const withPersistedDone = (key, serviceState) => {
+        const base = { ...(serviceState || {}) };
+        const persistedDone = isDailyRoutineDone(accountId, key);
+        const persistedMeta = getDailyRoutineMeta(accountId, key);
+        if (persistedMeta) {
+            if ((!base.result || base.result === '') && typeof persistedMeta.result === 'string') {
+                base.result = persistedMeta.result;
+            }
+            if (!(Number(base.lastClaimAt || base.lastCheckAt || base.lastAt || 0) > 0) && Number(persistedMeta.lastAt || 0) > 0) {
+                base.lastAt = Number(persistedMeta.lastAt);
+            }
+            for (const flagKey of ['hasGift', 'canClaim', 'hasCard', 'hasClaimable']) {
+                if (typeof base[flagKey] !== 'boolean' && typeof persistedMeta[flagKey] === 'boolean') {
+                    base[flagKey] = persistedMeta[flagKey];
+                }
+            }
+        }
+        return {
+            ...base,
+            doneToday: !!base.doneToday || persistedDone,
+        };
+    };
 
     const taskState = getTaskDailyStateLikeApp
         ? await getTaskDailyStateLikeApp()
@@ -2908,30 +2940,30 @@ async function getDailyGiftOverview() {
                 label: '邮箱奖励',
                 enabled: true,
                 doneToday: !!emailState.doneToday,
-                lastAt: Number(emailState.lastCheckAt || 0)
+                lastAt: Number(emailState.lastCheckAt || emailState.lastAt || 0)
             },
             {
                 key: 'mall_free_gifts',
                 label: '商城免费礼包',
                 enabled: true,
                 doneToday: !!freeGiftState.doneToday,
-                lastAt: Number(freeGiftState.lastClaimAt || 0)
+                lastAt: Number(freeGiftState.lastClaimAt || freeGiftState.lastAt || 0)
             },
             {
                 key: 'daily_share',
                 label: '分享礼包',
                 enabled: true,
                 doneToday: !!shareState.doneToday,
-                lastAt: Number(shareState.lastClaimAt || 0)
+                lastAt: Number(shareState.lastClaimAt || shareState.lastAt || 0)
             },
             {
                 key: 'vip_daily_gift',
                 label: '会员礼包',
                 enabled: true,
                 doneToday: !!vipState.doneToday,
-                lastAt: Number(vipState.lastClaimAt || vipState.lastCheckAt || 0),
-                hasGift: Object.hasOwn(vipState, 'hasGift') ? !!vipState.hasGift : undefined,
-                canClaim: Object.hasOwn(vipState, 'canClaim') ? !!vipState.canClaim : undefined,
+                lastAt: Number(vipState.lastClaimAt || vipState.lastCheckAt || vipState.lastAt || 0),
+                hasGift: typeof vipState.hasGift === 'boolean' ? vipState.hasGift : undefined,
+                canClaim: typeof vipState.canClaim === 'boolean' ? vipState.canClaim : undefined,
                 result: vipState.result || ''
             },
             {
@@ -2939,9 +2971,9 @@ async function getDailyGiftOverview() {
                 label: '月卡礼包',
                 enabled: true,
                 doneToday: !!monthCardState.doneToday,
-                lastAt: Number(monthCardState.lastClaimAt || monthCardState.lastCheckAt || 0),
-                hasCard: Object.hasOwn(monthCardState, 'hasCard') ? !!monthCardState.hasCard : undefined,
-                hasClaimable: Object.hasOwn(monthCardState, 'hasClaimable') ? !!monthCardState.hasClaimable : undefined,
+                lastAt: Number(monthCardState.lastClaimAt || monthCardState.lastCheckAt || monthCardState.lastAt || 0),
+                hasCard: typeof monthCardState.hasCard === 'boolean' ? monthCardState.hasCard : undefined,
+                hasClaimable: typeof monthCardState.hasClaimable === 'boolean' ? monthCardState.hasClaimable : undefined,
                 result: monthCardState.result || ''
             }
         ]

@@ -28,6 +28,13 @@ function formatTime(timestamp: number) {
   return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`
 }
 
+function isUnavailableGift(gift: any) {
+  if (!gift)
+    return false
+  return (gift.key === 'vip_daily_gift' && gift.hasGift === false)
+    || (gift.key === 'month_card_gift' && gift.hasCard === false)
+}
+
 function getGiftStatusText(gift: any) {
   if (!gift)
     return '未知'
@@ -40,6 +47,30 @@ function getGiftStatusText(gift: any) {
   if (gift.enabled)
     return '等待执行'
   return '未开启'
+}
+
+function getGiftIconWrapClass(gift: any) {
+  if (isUnavailableGift(gift) || !gift?.enabled)
+    return 'bg-gray-100 dark:bg-gray-700'
+  if (gift.doneToday)
+    return 'bg-green-100 dark:bg-green-900/30'
+  return 'bg-blue-100 dark:bg-blue-900/30'
+}
+
+function getGiftIconColorClass(gift: any) {
+  if (isUnavailableGift(gift) || !gift?.enabled)
+    return 'text-gray-400'
+  if (gift.doneToday)
+    return 'text-green-500'
+  return 'text-blue-500'
+}
+
+function getGiftStatusColorClass(gift: any) {
+  if (isUnavailableGift(gift) || !gift?.enabled)
+    return 'text-gray-400'
+  if (gift.doneToday)
+    return 'text-green-500'
+  return 'text-blue-500'
 }
 
 function formatGiftSubText(gift: any) {
@@ -102,11 +133,11 @@ function formatGiftProgress(gift: any) {
           <div class="mb-2 flex items-center gap-2">
             <div
               class="h-7 w-7 flex flex-shrink-0 items-center justify-center rounded-md 2xl:h-8 2xl:w-8"
-              :class="gift.doneToday ? 'bg-green-100 dark:bg-green-900/30' : (gift.enabled ? 'bg-blue-100 dark:bg-blue-900/30' : 'bg-gray-100 dark:bg-gray-700')"
+              :class="getGiftIconWrapClass(gift)"
             >
               <div
                 class="text-base 2xl:text-lg"
-                :class="[getGiftIcon(gift.key), gift.doneToday ? 'text-green-500' : (gift.enabled ? 'text-blue-500' : 'text-gray-400')]"
+                :class="[getGiftIcon(gift.key), getGiftIconColorClass(gift)]"
               />
             </div>
             <span class="text-sm text-gray-700 font-medium leading-tight 2xl:text-base dark:text-gray-300">
@@ -117,7 +148,7 @@ function formatGiftProgress(gift: any) {
           <div class="flex items-end justify-between">
             <span
               class="text-xs 2xl:text-sm"
-              :class="gift.doneToday ? 'text-green-500' : (gift.enabled ? 'text-blue-500' : 'text-gray-400')"
+              :class="getGiftStatusColorClass(gift)"
             >
               {{ getGiftStatusText(gift) }}
             </span>

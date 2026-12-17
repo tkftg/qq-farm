@@ -54,8 +54,11 @@ export function createShopAvailability(context: ShopAvailabilityContext) {
       return Number(item.currencyBalance || 0) >= priceOf(item)
     if (item?.balanceKnown === false)
       return true
-    if (Number(item?.currencyId) === 1004)
+    const cid = Number(item?.currencyId)
+    if (cid === 1004)
       return context.currentDiamond() >= priceOf(item)
+    if (cid === 1005)
+      return context.userGoldBean() >= priceOf(item)
     return context.currentCoupon() >= priceOf(item)
   }
 
@@ -87,17 +90,45 @@ export function createShopAvailability(context: ShopAvailabilityContext) {
     return L.decorationHint
   }
 
+  function getMallLimitPeriodLabel(limitType: number) {
+    if (limitType === 1)
+      return '每日'
+    if (limitType === 2)
+      return '每周'
+    if (limitType === 3)
+      return '每月'
+    if (limitType === 4)
+      return '永久'
+    return '活动'
+  }
+
+  function getMallInsufficientHint(currencyId: number) {
+    if (currencyId === 1004)
+      return L.diamondInsufficient
+    if (currencyId === 1005)
+      return L.goldBeanInsufficient
+    return L.couponInsufficient
+  }
+
+  function getMallInsufficientLabel(currencyId: number) {
+    if (currencyId === 1004)
+      return L.diamondLow
+    if (currencyId === 1005)
+      return L.goldBeanLow
+    return L.couponLow
+  }
+
   function getMallHint(item: any) {
     if (item.isSoldOut)
       return L.soldOutMall
     if (!item.canBuy)
       return L.unavailable
     if (!canAffordMall(item))
-      return Number(item?.currencyId) === 1004 ? L.diamondInsufficient : L.couponInsufficient
+      return getMallInsufficientHint(Number(item?.currencyId))
     const limitCount = Number(item.limitCount || 0)
     const boughtNum = Number(item.boughtNum || 0)
     if (limitCount > 0) {
-      const period = Number(item.limitType || 0) === 1 ? '每日' : '活动'
+      const period = getMallLimitPeriodLabel(Number(item.limitType || 0))
       return `${period}限购 ${limitCount}，剩余 ${Math.max(0, limitCount - boughtNum)}。`
     }
     return item.isFree ? L.freeHint : L.canBuyHint
@@ -141,7 +172,7 @@ export function createShopAvailability(context: ShopAvailabilityContext) {
     if (!item.canBuy)
       return L.notBuyable
     if (!canAffordMall(item))
-      return Number(item?.currencyId) === 1004 ? L.diamondLow : L.couponLow
+      return getMallInsufficientLabel(Number(item?.currencyId))
     return item.isFree ? L.canClaimFree : L.canBuy
   }
 

@@ -21,6 +21,36 @@ test('daily routine completion survives worker memory reset and stays account-sc
   assert.equal(state.isDailyRoutineDone('2', 'email_rewards', today), false);
 });
 
+test('daily routine metadata persists vip/month-card status across worker restart', () => {
+  const today = new Date('2026-08-24T12:00:00Z');
+  assert.equal(state.markDailyRoutineDone('1', 'vip_daily_gift', today, {
+    hasGift: true,
+    canClaim: false,
+    result: 'ok',
+    lastAt: 1797465645000,
+  }), true);
+  assert.equal(state.markDailyRoutineDone('1', 'month_card_gift', today, {
+    hasCard: false,
+    hasClaimable: false,
+    result: 'none',
+    lastAt: 1797465646000,
+  }), true);
+
+  state.resetMemoryForTest();
+  assert.deepEqual(state.getDailyRoutineMeta('1', 'vip_daily_gift', today), {
+    hasGift: true,
+    canClaim: false,
+    result: 'ok',
+    lastAt: 1797465645000,
+  });
+  assert.deepEqual(state.getDailyRoutineMeta('1', 'month_card_gift', today), {
+    hasCard: false,
+    hasClaimable: false,
+    result: 'none',
+    lastAt: 1797465646000,
+  });
+});
+
 test('daily routine completion expires on the next local date', () => {
   state.resetMemoryForTest();
   assert.equal(

@@ -20,6 +20,22 @@ function statePath(accountId) {
   return getDataFile(`daily-routine-${normalizeAccountId(accountId)}.json`);
 }
 
+function isPlainObject(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Date);
+}
+
+function sanitizeMeta(meta) {
+  if (!isPlainObject(meta)) return null;
+  const cleaned = {};
+  for (const [k, v] of Object.entries(meta)) {
+    if (v === undefined || v === null) continue;
+    if (typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string') {
+      cleaned[k] = v;
+    }
+  }
+  return Object.keys(cleaned).length > 0 ? cleaned : null;
+}
+
 function loadState(accountId, dateKey) {
   const accountKey = normalizeAccountId(accountId);
   const cached = stateByAccount.get(accountKey);
@@ -29,11 +45,15 @@ function loadState(accountId, dateKey) {
   try {
     const raw = JSON.parse(fs.readFileSync(statePath(accountKey), 'utf8'));
     if (raw && raw.date === dateKey && raw.done && typeof raw.done === 'object') {
-      state = { date: dateKey, done: { ...raw.done } };
+      state = {
+        date: dateKey,
+        done: { ...raw.done },
+        meta: isPlainObject(raw.meta) ? { ...raw.meta } : {},
+      };
     }
   } catch { /* 无文件或损坏时安全地重新核对当天任务 */ }
 
-  if (!state) state = { date: dateKey, done: {} };
+  if (!state) state = { date: dateKey, done: {}, meta: {} };
   stateByAccount.set(accountKey, state);
   return state;
 }
@@ -57,15 +77,44 @@ function isDailyRoutineDone(accountId, routineKey, now = new Date()) {
   return state.done[key] === true;
 }
 
-function markDailyRoutineDone(accountId, routineKey, now = new Date()) {
+function getDailyRoutineMeta(accountId, routineKey, now = new Date()) {
+  const key = String(routineKey || '').trim();
+  if (!key) return null;
+  const state = loadState(accountId, getDateKey(now));
+  return isPlainObject(state.meta && state.meta[key]) ? { ...state.meta[key] } : null;
+}
+
+function markDailyRoutineDone(accountId, routineKey, nowOrMeta = new Date(), maybeMeta = null) {
   const key = String(routineKey || '').trim();
   if (!key) return false;
+
+  let now = new Date();
+  let rawMeta = maybeMeta;
+  if (isPlainObject(nowOrMeta)) {
+    rawMeta = nowOrMeta;
+  } else if (nowOrMeta !== undefined && nowOrMeta !== null) {
+    now = nowOrMeta;
+  }
+
   const dateKey = getDateKey(now);
   const state = loadState(accountId, dateKey);
-  if (state.done[key] === true) return false;
+  const wasDone = state.done[key] === true;
+  const nextMeta = sanitizeMeta(rawMeta);
+  let metaChanged = false;
+
+  if (nextMeta) {
+    const prevMeta = isPlainObject(state.meta[key]) ? state.meta[key] : {};
+    const mergedMeta = { ...prevMeta, ...nextMeta };
+    if (JSON.stringify(prevMeta) !== JSON.stringify(mergedMeta)) {
+      state.meta[key] = mergedMeta;
+      metaChanged = true;
+    }
+  }
+
+  if (wasDone && !metaChanged) return false;
   state.done[key] = true;
   persistState(accountId, state);
-  return true;
+  return !wasDone || metaChanged;
 }
 
 function resetMemoryForTest() {
@@ -74,6 +123,7 @@ function resetMemoryForTest() {
 
 module.exports = {
   getDateKey,
+  getDailyRoutineMeta,
   isDailyRoutineDone,
   markDailyRoutineDone,
   resetMemoryForTest,

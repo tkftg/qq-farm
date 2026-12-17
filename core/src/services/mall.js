@@ -18,6 +18,16 @@ const { toNum, log, sleep } = require('../utils/utils');
 const ORGANIC_FERTILIZER_MALL_GOODS_ID = 1002;   // 有机化肥
 const INORGANIC_FERTILIZER_MALL_GOODS_ID = 1003;  // 无机化肥
 
+const MALL_SLOT_TYPES = {
+  GIFT_SHOP: 1,          // 农场礼包商店
+  MONTH_CARD: 2,         // 月卡商店
+  RECHARGE: 3,           // 充值商店
+  QQ_VIP_SHOP: 4,        // QQ会员商城
+  LIMITED_SHOP: 5,       // 农场限时商店（含发疯大葱等）
+  RANCH_GIFT_SHOP: 6,    // 牧场礼包商店
+  RANCH_LIMITED_SHOP: 7, // 牧场限时商店
+};
+
 // 两次购买最小间隔：10分钟
 const BUY_COOLDOWN_MS = 10 * 60 * 1000;
 
@@ -53,9 +63,18 @@ function getDateKey() {
 
 // ---- RPC 调用 ----
 
-async function getMallListBySlotType(slotType = 1) {
+async function getMallListBySlotType(slotType = MALL_SLOT_TYPES.GIFT_SHOP, options = {}) {
+  const payload = {
+    slot_type: Number(slotType) || MALL_SLOT_TYPES.GIFT_SHOP,
+  };
+  if (typeof options?.isManualOpen === 'boolean') {
+    payload.is_manual_open = options.isManualOpen;
+  }
+  if (toNum(options?.globalSceneId) > 0) {
+    payload.global_scene_id = toNum(options.globalSceneId);
+  }
   const request = types.GetMallListBySlotTypeRequest.encode(
-    types.GetMallListBySlotTypeRequest.create({ slot_type: Number(slotType) || 1 })
+    types.GetMallListBySlotTypeRequest.create(payload)
   ).finish();
   const { body } = await sendMsgAsync('gamepb.mallpb.MallService', 'GetMallListBySlotType', request);
   return types.GetMallListBySlotTypeResponse.decode(body);
@@ -72,21 +91,57 @@ async function purchaseMallGoods(goodsId, count = 1) {
   return types.PurchaseResponse.decode(body);
 }
 
-/**
- * 获取指定槽位的商品列表
- */
-async function getMallGoodsList(slotType = 1) {
-  const reply = await getMallListBySlotType(slotType);
+function decodeMallGoodsFromReply(reply, slotType) {
   const rawList = Array.isArray(reply && reply.goods_list) ? reply.goods_list : [];
   const goodsList = [];
   for (const raw of rawList) {
     try {
-      goodsList.push(types.MallGoods.decode(raw));
+      const decoded = types.MallGoods.decode(raw);
+      if (decoded && slotType > 0) decoded.slot_type = slotType;
+      goodsList.push(decoded);
     } catch {
       // 跳过解码失败的
     }
   }
   return goodsList;
+}
+
+/**
+ * 获取指定槽位的商品列表；slotType === 0 时并发合并农场礼包商店与限时商店
+ */
+async function getMallGoodsList(slotType = MALL_SLOT_TYPES.GIFT_SHOP, options = {}) {
+  const numericSlot = toNum(slotType);
+  if (numericSlot > 0) {
+    const reply = await getMallListBySlotType(numericSlot, options);
+    return decodeMallGoodsFromReply(reply, numericSlot);
+  }
+
+  const slotQueries = [
+    { slotType: MALL_SLOT_TYPES.GIFT_SHOP, options: {} },
+    { slotType: MALL_SLOT_TYPES.LIMITED_SHOP, options: { isManualOpen: true, globalSceneId: 1 } },
+  ];
+  const results = await Promise.allSettled(
+    slotQueries.map(q => getMallListBySlotType(q.slotType, q.options))
+  );
+
+  const merged = [];
+  const seenGoodsIds = new Set();
+  for (let i = 0; i < results.length; i++) {
+    const settled = results[i];
+    if (settled.status !== 'fulfilled') continue;
+    const list = decodeMallGoodsFromReply(settled.value, slotQueries[i].slotType);
+    for (const item of list) {
+      const gid = toNum(item && item.goods_id);
+      if (gid > 0 && seenGoodsIds.has(gid)) continue;
+      if (gid > 0) seenGoodsIds.add(gid);
+      merged.push(item);
+    }
+  }
+
+  if (merged.length === 0 && results.every(r => r.status === 'rejected')) {
+    throw results[0].reason;
+  }
+  return merged;
 }
 
 // ---- 字节解析工具 ----
@@ -595,6 +650,7 @@ async function checkAndBuyFertilizerBoth(options = {}) {
 // ---- 导出 ----
 
 module.exports = {
+  MALL_SLOT_TYPES,
   autoBuyOrganicFertilizer,
   autoBuyFertilizer,
   checkAndBuyFertilizerByThreshold,
