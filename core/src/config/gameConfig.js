@@ -135,6 +135,8 @@ function loadConfigs() {
                     seasons: Number(entry.seasons) || Number(existing && existing.seasons) || 1,
                     grow_phases: entry.grow_phases || existing && existing.grow_phases || '',
                     exp: Number(entry.exp) || Number(existing && existing.exp) || 0,
+                    exp_root: Number(entry.exp_root ?? existing?.exp_root) || 0,
+                    exp_alter: Number(entry.exp_alter ?? existing?.exp_alter) || 0,
                     mutant_effect_plant: entry.mutant_effect_plant || existing?.mutant_effect_plant || '',
                 };
                 plantMap.set(plant.id, plant);

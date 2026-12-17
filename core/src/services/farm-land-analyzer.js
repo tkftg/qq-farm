@@ -595,6 +595,11 @@ async function getLandsDetail() {
       // 变异效果
       const mutantEffects = getMutantEffectsByIds(mutantConfigIds);
       const qixiDew = getQixiDewStatus(plant);
+      let landExp = null;
+      try {
+        const { calculateLandPlantedExp } = require('./planted-exp-efficiency');
+        landExp = calculateLandPlantedExp(sourceLand, landMap);
+      } catch { /* 隔离单测等无网络依赖场景兜底忽略 */ }
 
       details.push({
         id: landId, unlocked: true, status,
@@ -606,7 +611,10 @@ async function getLandsDetail() {
         level, maxLevel, landsLevel, landSize, landType, landTypeName,
         couldUnlock, couldUpgrade,
         occupiedByMaster, masterLandId, occupiedLandIds,
-        plantSize, mutantEffects, qixiDew
+        plantSize, mutantEffects, qixiDew,
+        exp: landExp ? landExp.seasonExp : getPlantExp(plantId),
+        expPerHour: landExp ? Number(landExp.expPerHour.toFixed(2)) : 0,
+        landBuff: landExp ? landExp.landBuff : null,
       });
     }
 

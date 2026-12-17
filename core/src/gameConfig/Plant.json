@@ -6805,7 +6805,7 @@
     "land_level_need": 1,
     "seasons": 2,
     "grow_phases": "种子:2400;发芽:2400;小叶子:2400;大叶子:3600;花蕾:3600;开花:0;",
-    "exp": 360,
+    "exp": 1680,
     "special_fruit": null,
     "size": null,
     "offsetPosition": {
@@ -6832,7 +6832,7 @@
     },
     "rare_plant_light_pos": null,
     "exp_root": 1.6,
-    "exp_alter": 212,
+    "exp_alter": 991,
     "fruit_root": 2,
     "fruit_alter": 9
   },
@@ -9385,7 +9385,7 @@
     "land_level_need": 1,
     "seasons": 2,
     "grow_phases": "种子:2400;发芽:2400;小叶子:2400;大叶子:3600;花蕾:3600;开花:0;",
-    "exp": null,
+    "exp": 1680,
     "special_fruit": null,
     "size": null,
     "offsetPosition": {
@@ -9412,7 +9412,7 @@
     },
     "rare_plant_light_pos": null,
     "exp_root": 1.6,
-    "exp_alter": 212,
+    "exp_alter": 991,
     "fruit_root": 0,
     "fruit_alter": 0
   },

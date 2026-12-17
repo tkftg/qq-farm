@@ -5,7 +5,11 @@
     "fruit_id": 40883,
     "asset_name": "Crop_883",
     "name": "小红花",
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 566.0,
+    "exp": 960,
+    "grow_phases": "种子:5760;发芽:5760;小叶子:5760;大叶子:5760;花蕾:5760;盛开:0;"
   },
   {
     "id": 1029003,
@@ -15,35 +19,54 @@
     "name": "星语铃花",
     "size": 2,
     "grow_phases": "种子:8640;发芽:8640;小叶子:8640;大叶子:8640;开花:8640;成熟:0;",
-    "all_state_spine": "spine/v2/xiyouzhongzi/xingyulinghua/1029003"
+    "all_state_spine": "spine/v2/xiyouzhongzi/xingyulinghua/1029003",
+    "exp_root": 1.6,
+    "exp_alter": 4531.2,
+    "exp": 7680
   },
   {
     "id": 1021353,
     "seed_id": 21353,
     "fruit_id": 41353,
     "asset_name": "Crop_1353",
-    "name": "粉樱花"
+    "name": "粉樱花",
+    "exp_root": 1.6,
+    "exp_alter": 991.0,
+    "exp": 1680,
+    "grow_phases": "种子:8640;发芽:8640;小叶子:8640;大叶子:8640;初熟:8640;成熟:0;"
   },
   {
     "id": 1020264,
     "seed_id": 20264,
     "fruit_id": 40264,
     "asset_name": "Crop_264",
-    "name": "红色郁金香"
+    "name": "红色郁金香",
+    "exp_root": 1.6,
+    "exp_alter": 850.0,
+    "exp": 1440,
+    "grow_phases": "种子:8640;发芽:8640;小叶子:8640;大叶子:8640;开花:8640;成熟:0;"
   },
   {
     "id": 1021404,
     "seed_id": 21404,
     "fruit_id": 41404,
     "asset_name": "Crop_1404",
-    "name": "白牵牛花"
+    "name": "白牵牛花",
+    "exp_root": 1.6,
+    "exp_alter": 991.0,
+    "exp": 1680,
+    "grow_phases": "种子:8640;发芽:8640;小叶子:8640;大叶子:8640;开花:8640;成熟:0;"
   },
   {
     "id": 1020108,
     "seed_id": 20108,
     "fruit_id": 40108,
     "asset_name": "Crop_108",
-    "name": "铃兰"
+    "name": "铃兰",
+    "exp_root": 1.6,
+    "exp_alter": 850.0,
+    "exp": 1440,
+    "grow_phases": "种子:8640;发芽:8640;小叶子:8640;大叶子:8640;初熟:8640;成熟:0;"
   },
   {
     "id": 1021037,
@@ -51,7 +74,10 @@
     "fruit_id": 41037,
     "asset_name": "Crop_1037",
     "name": "银星海棠",
-    "grow_phases": "种子:8640;发芽:8640;小叶子:8640;大叶子:8640;初熟:8640;成熟:0;"
+    "grow_phases": "种子:8640;发芽:8640;小叶子:8640;大叶子:8640;初熟:8640;成熟:0;",
+    "exp_root": 1.6,
+    "exp_alter": 991.0,
+    "exp": 1680
   },
   {
     "id": 1060032,
@@ -65,35 +91,55 @@
     "seed_id": 21050,
     "fruit_id": 41050,
     "asset_name": "Crop_1050",
-    "name": "卷丹百合"
+    "name": "卷丹百合",
+    "exp_root": 1.6,
+    "exp_alter": 991.0,
+    "exp": 1680,
+    "grow_phases": "种子:8640;发芽:8640;小叶子:8640;大叶子:8640;初熟:8640;成熟:0;"
   },
   {
     "id": 1021251,
     "seed_id": 21251,
     "fruit_id": 41251,
     "asset_name": "Crop_1251",
-    "name": "紫玫瑰"
+    "name": "紫玫瑰",
+    "exp_root": 1.6,
+    "exp_alter": 850.0,
+    "exp": 1440,
+    "grow_phases": "种子:8640;发芽:8640;小叶子:8640;大叶子:8640;初熟:8640;成熟:0;"
   },
   {
     "id": 1021380,
     "seed_id": 21380,
     "fruit_id": 41380,
     "asset_name": "Crop_1380",
-    "name": "米兰花"
+    "name": "米兰花",
+    "exp_root": 1.6,
+    "exp_alter": 991.0,
+    "exp": 1680,
+    "grow_phases": "种子:8640;发芽:8640;小叶子:8640;大叶子:8640;初熟:8640;成熟:0;"
   },
   {
     "id": 1020129,
     "seed_id": 20129,
     "fruit_id": 40129,
     "asset_name": "Crop_129",
-    "name": "勿忘我"
+    "name": "勿忘我",
+    "exp_root": 1.6,
+    "exp_alter": 991.0,
+    "exp": 1680,
+    "grow_phases": "种子:8640;发芽:8640;小叶子:8640;大叶子:8640;花蕾:8640;盛开:0;"
   },
   {
     "id": 1020375,
     "seed_id": 20375,
     "fruit_id": 40375,
     "asset_name": "Crop_375",
-    "name": "木槿"
+    "name": "木槿",
+    "exp_root": 1.6,
+    "exp_alter": 991.0,
+    "exp": 1680,
+    "grow_phases": "种子:8640;发芽:8640;小叶子:8640;大叶子:8640;花蕾:8640;开花:0;"
   },
   {
     "id": 1020207,
@@ -107,7 +153,11 @@
     "seed_id": 20329,
     "fruit_id": 40329,
     "asset_name": "Crop_329",
-    "name": "发财红包"
+    "name": "发财红包",
+    "exp_root": 0.0,
+    "exp_alter": 0.0,
+    "exp": 688,
+    "grow_phases": "种子:5760;发芽:5760;小叶子:5760;大叶子:5760;初熟:5760;成熟:0;"
   },
   {
     "id": 1020516,
@@ -122,7 +172,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_516",
     "size": 1,
-    "mutant_effect_plant": "5:1120516:1"
+    "mutant_effect_plant": "5:1120516:1",
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1025995,
@@ -137,7 +189,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_5995",
     "size": 1,
-    "mutant_effect_plant": "5:1125995:1"
+    "mutant_effect_plant": "5:1125995:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1029004,
@@ -153,7 +207,9 @@
     "fruit_count": 192,
     "asset_name": "Crop_9004",
     "size": 2,
-    "mutant_effect_plant": "5:1129004:1;16:1028004:1"
+    "mutant_effect_plant": "5:1129004:1;16:1028004:1",
+    "exp_root": 1.6,
+    "exp_alter": 4531.2
   },
   {
     "id": 1120516,
@@ -165,7 +221,9 @@
     "exp": 1440,
     "special_fruit": "2026090100:1028:30",
     "fruit_id": 1040516,
-    "fruit_count": 10
+    "fruit_count": 10,
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1125995,
@@ -177,7 +235,9 @@
     "exp": 1680,
     "special_fruit": "2026090100:1028:35",
     "fruit_id": 1045995,
-    "fruit_count": 10
+    "fruit_count": 10,
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1129004,
@@ -192,7 +252,9 @@
     "fruit_id": 1049004,
     "fruit_count": 10,
     "size": 2,
-    "mutant_effect_plant": "5_16:1128004:1"
+    "mutant_effect_plant": "5_16:1128004:1",
+    "exp_root": 1.6,
+    "exp_alter": 4531.2
   },
   {
     "id": 1028004,
@@ -206,7 +268,9 @@
     "fruit_id": 204008,
     "fruit_count": 1,
     "size": 2,
-    "mutant_effect_plant": "5_16:1128004:1"
+    "mutant_effect_plant": "5_16:1128004:1",
+    "exp_root": 1.6,
+    "exp_alter": 4531.2
   },
   {
     "id": 1128004,
@@ -219,7 +283,9 @@
     "all_state_spine": "spine/v2/xiyouzhongzi/paopaoyunduo/1128004",
     "fruit_id": 204009,
     "fruit_count": 1,
-    "size": 2
+    "size": 2,
+    "exp_root": 1.6,
+    "exp_alter": 4531.2
   },
   {
     "id": 1020522,
@@ -232,7 +298,9 @@
     "fruit_id": 40522,
     "fruit_count": 48,
     "asset_name": "Crop_522",
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 198.0
   },
   {
     "id": 1020523,
@@ -245,7 +313,9 @@
     "fruit_id": 40523,
     "fruit_count": 48,
     "asset_name": "Crop_523",
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 1784.0
   },
   {
     "id": 1021625,
@@ -260,7 +330,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_1625",
     "size": 1,
-    "mutant_effect_plant": "5:1121625:1"
+    "mutant_effect_plant": "5:1121625:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1121625,
@@ -272,7 +344,9 @@
     "exp": 1680,
     "special_fruit": "2026090100:1028:35",
     "fruit_id": 1041625,
-    "fruit_count": 10
+    "fruit_count": 10,
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1026030,
@@ -287,7 +361,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_6030",
     "size": 1,
-    "mutant_effect_plant": "5:1126030:1"
+    "mutant_effect_plant": "5:1126030:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1126030,
@@ -299,7 +375,9 @@
     "exp": 1680,
     "special_fruit": null,
     "fruit_id": 1046030,
-    "fruit_count": 10
+    "fruit_count": 10,
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1020435,
@@ -314,7 +392,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_435",
     "size": 1,
-    "mutant_effect_plant": "5:1120435:1"
+    "mutant_effect_plant": "5:1120435:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1120435,
@@ -326,7 +406,9 @@
     "exp": 1680,
     "special_fruit": null,
     "fruit_id": 1040435,
-    "fruit_count": 10
+    "fruit_count": 10,
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1021072,
@@ -341,7 +423,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_1072",
     "size": 1,
-    "mutant_effect_plant": "5:1121072:1"
+    "mutant_effect_plant": "5:1121072:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1121072,
@@ -353,7 +437,9 @@
     "exp": 1680,
     "special_fruit": "2026090100:1028:35",
     "fruit_id": 1041072,
-    "fruit_count": 10
+    "fruit_count": 10,
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1029005,
@@ -369,7 +455,9 @@
     "asset_name": "Crop_9005",
     "size": 2,
     "mutant_effect_plant": "5:1129005:1;17:1028005:1",
-    "all_state_spine": "spine/v2/xiyouzhongzi/senyehuangjinya/1029005"
+    "all_state_spine": "spine/v2/xiyouzhongzi/senyehuangjinya/1029005",
+    "exp_root": 1.6,
+    "exp_alter": 4531.2
   },
   {
     "id": 1020525,
@@ -384,7 +472,9 @@
     "fruit_count": 10,
     "asset_name": "Crop_525",
     "size": 1,
-    "mutant_effect_plant": "5:1120525:1"
+    "mutant_effect_plant": "5:1120525:1",
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1020526,
@@ -399,7 +489,9 @@
     "fruit_count": 10,
     "asset_name": "Crop_526",
     "size": 1,
-    "mutant_effect_plant": "5:1120526:1"
+    "mutant_effect_plant": "5:1120526:1",
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1020527,
@@ -414,7 +506,9 @@
     "fruit_count": 10,
     "asset_name": "Crop_527",
     "size": 1,
-    "mutant_effect_plant": "5:1120527:1"
+    "mutant_effect_plant": "5:1120527:1",
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1020528,
@@ -429,7 +523,9 @@
     "fruit_count": 10,
     "asset_name": "Crop_528",
     "size": 1,
-    "mutant_effect_plant": "5:1120528:1"
+    "mutant_effect_plant": "5:1120528:1",
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1020529,
@@ -444,7 +540,9 @@
     "fruit_count": 10,
     "asset_name": "Crop_529",
     "size": 1,
-    "mutant_effect_plant": "5:1120529:1"
+    "mutant_effect_plant": "5:1120529:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1021435,
@@ -459,7 +557,9 @@
     "fruit_count": 10,
     "asset_name": "Crop_1435",
     "size": 1,
-    "mutant_effect_plant": "5:1121435:1"
+    "mutant_effect_plant": "5:1121435:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1020021,
@@ -474,7 +574,9 @@
     "fruit_count": 10,
     "asset_name": "Crop_21",
     "size": 1,
-    "mutant_effect_plant": "5:1120021:1"
+    "mutant_effect_plant": "5:1120021:1",
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1020165,
@@ -489,7 +591,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_165",
     "size": 1,
-    "mutant_effect_plant": "5:1120165:1"
+    "mutant_effect_plant": "5:1120165:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1020307,
@@ -504,7 +608,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_307",
     "size": 1,
-    "mutant_effect_plant": "5:1120307:1"
+    "mutant_effect_plant": "5:1120307:1",
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1120307,
@@ -517,7 +623,9 @@
     "special_fruit": null,
     "fruit_id": 1040307,
     "fruit_count": 10,
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1029007,
@@ -532,7 +640,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_9007",
     "size": 1,
-    "mutant_effect_plant": "5:1129007:1"
+    "mutant_effect_plant": "5:1129007:1",
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1026024,
@@ -547,7 +657,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_6024",
     "size": 1,
-    "mutant_effect_plant": "5:1126024:1"
+    "mutant_effect_plant": "5:1126024:1",
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1021159,
@@ -562,7 +674,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_1159",
     "size": 1,
-    "mutant_effect_plant": "5:1121159:1"
+    "mutant_effect_plant": "5:1121159:1",
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1029010,
@@ -577,7 +691,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_9010",
     "size": 1,
-    "mutant_effect_plant": "5:1129010:1"
+    "mutant_effect_plant": "5:1129010:1",
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1029011,
@@ -592,7 +708,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_9011",
     "size": 1,
-    "mutant_effect_plant": "5:1129011:1"
+    "mutant_effect_plant": "5:1129011:1",
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1022990,
@@ -607,7 +725,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_2990",
     "size": 1,
-    "mutant_effect_plant": "5:1122990:1"
+    "mutant_effect_plant": "5:1122990:1",
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1022254,
@@ -622,7 +742,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_2254",
     "size": 1,
-    "mutant_effect_plant": "5:1122254:1"
+    "mutant_effect_plant": "5:1122254:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1020530,
@@ -637,7 +759,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_530",
     "size": 1,
-    "mutant_effect_plant": "5:1120530:1"
+    "mutant_effect_plant": "5:1120530:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1026038,
@@ -652,7 +776,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_6038",
     "size": 1,
-    "mutant_effect_plant": "5:1126038:1"
+    "mutant_effect_plant": "5:1126038:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1026084,
@@ -667,7 +793,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_6084",
     "size": 1,
-    "mutant_effect_plant": "5:1126084:1"
+    "mutant_effect_plant": "5:1126084:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1020533,
@@ -681,7 +809,9 @@
     "fruit_id": 40533,
     "fruit_count": 10,
     "asset_name": "Crop_533",
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1026086,
@@ -696,7 +826,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_6086",
     "size": 1,
-    "mutant_effect_plant": "5:1126086:1"
+    "mutant_effect_plant": "5:1126086:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1021394,
@@ -711,7 +843,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_1394",
     "size": 1,
-    "mutant_effect_plant": "5:1121394:1"
+    "mutant_effect_plant": "5:1121394:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1020441,
@@ -726,7 +860,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_441",
     "size": 1,
-    "mutant_effect_plant": "5:1120441:1"
+    "mutant_effect_plant": "5:1120441:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1021467,
@@ -741,7 +877,9 @@
     "fruit_count": 48,
     "asset_name": "Crop_1467",
     "size": 1,
-    "mutant_effect_plant": "5:1121467:1"
+    "mutant_effect_plant": "5:1121467:1",
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1129007,
@@ -754,7 +892,9 @@
     "special_fruit": null,
     "fruit_id": 1049007,
     "fruit_count": 10,
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1126024,
@@ -767,7 +907,9 @@
     "special_fruit": null,
     "fruit_id": 1046024,
     "fruit_count": 10,
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1121159,
@@ -780,7 +922,9 @@
     "special_fruit": null,
     "fruit_id": 1041159,
     "fruit_count": 10,
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1129010,
@@ -793,7 +937,9 @@
     "special_fruit": null,
     "fruit_id": 1049010,
     "fruit_count": 10,
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1129011,
@@ -806,7 +952,9 @@
     "special_fruit": null,
     "fruit_id": 1049011,
     "fruit_count": 10,
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1122990,
@@ -819,7 +967,9 @@
     "special_fruit": null,
     "fruit_id": 1042990,
     "fruit_count": 10,
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   },
   {
     "id": 1122254,
@@ -832,7 +982,9 @@
     "special_fruit": null,
     "fruit_id": 1042254,
     "fruit_count": 10,
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1120530,
@@ -845,7 +997,9 @@
     "special_fruit": null,
     "fruit_id": 1040530,
     "fruit_count": 10,
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1126038,
@@ -858,7 +1012,9 @@
     "special_fruit": null,
     "fruit_id": 1046038,
     "fruit_count": 10,
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1126084,
@@ -871,7 +1027,9 @@
     "special_fruit": null,
     "fruit_id": 1046084,
     "fruit_count": 10,
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1126086,
@@ -884,7 +1042,9 @@
     "special_fruit": null,
     "fruit_id": 1046086,
     "fruit_count": 10,
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1121394,
@@ -897,7 +1057,9 @@
     "special_fruit": null,
     "fruit_id": 1041394,
     "fruit_count": 10,
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1120441,
@@ -910,7 +1072,9 @@
     "special_fruit": null,
     "fruit_id": 1040441,
     "fruit_count": 10,
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1121467,
@@ -923,7 +1087,9 @@
     "special_fruit": null,
     "fruit_id": 1041467,
     "fruit_count": 10,
-    "size": 1
+    "size": 1,
+    "exp_root": 1.6,
+    "exp_alter": 991.0
   },
   {
     "id": 1028005,
@@ -938,7 +1104,9 @@
     "fruit_count": 1,
     "size": 2,
     "mutant_effect_plant": "5_17:1128005:1",
-    "all_state_spine": "spine/v2/xiyouzhongzi/senyehuangjinya/1028005"
+    "all_state_spine": "spine/v2/xiyouzhongzi/senyehuangjinya/1028005",
+    "exp_root": 1.6,
+    "exp_alter": 4531.2
   },
   {
     "id": 1128005,
@@ -952,6 +1120,8 @@
     "fruit_id": 204012,
     "fruit_count": 1,
     "size": 2,
-    "all_state_spine": "spine/v2/xiyouzhongzi/senyehuangjinya/1128005"
+    "all_state_spine": "spine/v2/xiyouzhongzi/senyehuangjinya/1128005",
+    "exp_root": 1.6,
+    "exp_alter": 4531.2
   }
 ]

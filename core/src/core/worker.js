@@ -2966,7 +2966,7 @@ function syncStatus() {
 
     const limits = require('../services/friend').getOperationLimits();
     const stats = require('../services/stats').getStats(statusData, userState, connected, limits);
-    const plantedExp = getOwnPlantedExpSummary();
+    const plantedExp = getOwnPlantedExpSummary(level);
     stats.plantedExpPerHour = plantedExp.expPerHour;
     stats.plantedCropCount = plantedExp.plantedCount;
 

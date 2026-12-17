@@ -41,6 +41,8 @@ message LandInfo {
         int64 planting_time_reduction = 2;
         int64 plant_exp_bonus = 3;
         int64 plant_mutant_bonus = 4;
+        int64 bp_exp_bonus = 5;
+        int64 plant_mutant_exp_bonus = 6;
     }
 }
 
@@ -80,10 +82,19 @@ message PlantInfo {
     int64 steal_intimacy_level = 19;           // 偷菜亲密度等级
     repeated int64 mutant_config_ids = 20;     // 变异配置ID
     bool is_nudged = 21;                       // 是否被催熟
+    int64 exp = 22;                            // 服务端下发经验（成熟后为最终结算经验）
+    repeated BuffEffect buff_effects = 34;     // 作物生效 Buff 列表（含收获经验加成 1001）
     repeated SocialItem social_items = 35;      // 好友放置的背包型社交道具
+    int64 planting_player_level = 37;          // 种植时玩家等级
     repeated CropSocialEventInfo crop_social_events = 38; // 作物社交道具事件（v92）
     // 抓包确认：301103 鹊羽灵露使用后为 {奖励值, 1}。
     PlantExtendedStatus field_40 = 40;
+}
+
+message BuffEffect {
+    int64 effect_type = 1; // 1001=收获经验加成（万分比）
+    int64 value = 2;       // 数值（万分比）
+    int64 source = 3;      // 来源 ID
 }
 
 // PlantInfo.field 40：字段 1 保留服务端奖励值，字段 2 为已生效标记。
