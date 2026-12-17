@@ -1,7 +1,7 @@
 const process = require('node:process');
 const { parentPort, workerData } = require('node:worker_threads');
 
-const { CONFIG } = require('../config/config');
+const { CONFIG, updateRuntimeConfig } = require('../config/config');
 const { setIdleProtectionUntil, getIdleProtectionUntil, planIdleProtection } = require('../utils/idle-protection');
 const {
     gaussianInt,
@@ -23,6 +23,7 @@ const {
     getAutomation,
     getPreferredSeed,
     getConfigSnapshot,
+    getSystemConfig,
     applyConfigSnapshot,
     getFriendQuietHours,
     getPauseRemainMs,
@@ -1706,10 +1707,17 @@ async function startBot(config) {
     resetOwnPlantedLands();
 
     const { code, platform } = config;
-    CONFIG.platform = platform || 'qq';
+    const persistedSys = typeof getSystemConfig === 'function' ? (getSystemConfig() || {}) : {};
+    updateRuntimeConfig({
+        serverUrl: config.serverUrl || persistedSys.serverUrl,
+        clientVersion: config.clientVersion || persistedSys.clientVersion,
+        os: config.os || persistedSys.os,
+        platform: platform || persistedSys.platform || 'qq',
+    });
+    CONFIG.platform = platform || persistedSys.platform || 'qq';
 
     await loadProto();
-    log('系统', '正在连接服务器...');
+    log('系统', `正在连接服务器... (ver=${CONFIG.clientVersion})`);
 
     // 暂停状态镜像加载一次（2026-10-07 陈旧名单治理）：账号上下文确定后、
     // 首次配置应用前播种（镜像缺失/损坏按空状态，不阻塞登录）。

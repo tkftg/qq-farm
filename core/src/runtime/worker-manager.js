@@ -30,6 +30,7 @@ function createWorkerManager(deps) {
         workerScriptPath,
         workers,
         globalLogs,
+        store,
         log,
         addAccountLog,
         normalizeStatusForPanel,
@@ -243,10 +244,19 @@ function createWorkerManager(deps) {
             lastPongAt: Date.now()
         };
 
-        // 发送启动配置（同上：用 latest 的 Code/平台，不用旧快照）
+        // 发送启动配置（透传最新系统配置，避免 Worker 使用内置旧 clientVersion 连接网关）
+        const sysConfig = (store && typeof store.getSystemConfig === 'function')
+            ? (store.getSystemConfig() || {})
+            : {};
         proc.send({
             type: 'start',
-            config: { code: latest.code, platform: latest.platform }
+            config: {
+                code: latest.code,
+                platform: latest.platform,
+                serverUrl: sysConfig.serverUrl || '',
+                clientVersion: sysConfig.clientVersion || '',
+                os: sysConfig.os || '',
+            }
         });
 
         // 发送配置快照

@@ -121,10 +121,10 @@ export function createShopAvailability(context: ShopAvailabilityContext) {
   function getMallHint(item: any) {
     if (item.isSoldOut)
       return L.soldOutMall
-    if (!item.canBuy)
-      return L.unavailable
     if (!canAffordMall(item))
       return getMallInsufficientHint(Number(item?.currencyId))
+    if (!item.canBuy)
+      return L.unavailable
     const limitCount = Number(item.limitCount || 0)
     const boughtNum = Number(item.boughtNum || 0)
     if (limitCount > 0) {
@@ -169,10 +169,10 @@ export function createShopAvailability(context: ShopAvailabilityContext) {
   function getMallStatusLabel(item: any) {
     if (item.isSoldOut)
       return L.soldOut
-    if (!item.canBuy)
-      return L.notBuyable
     if (!canAffordMall(item))
       return getMallInsufficientLabel(Number(item?.currencyId))
+    if (!item.canBuy)
+      return L.notBuyable
     return item.isFree ? L.canClaimFree : L.canBuy
   }
 
