@@ -231,7 +231,9 @@ function normalizeDailySignin(signinNode, rawBody, nowSec) {
     endTime: claimEndTime,
     claimActive,
     claimedToday,
-    claimable: claimActive && !claimedToday && rewards.length > 0 && head?.enabled !== false,
+    // 注意：官方 ActivityHead 不含 field 22 (enabled)，protobufjs 解码默认值为 false，
+    // 不能用 head.enabled !== false 门控（对照 QingMeiMainUI.ts 仅依赖活动有效期内未领取且存在奖励档位）。
+    claimable: claimActive && !claimedToday && rewards.length > 0 && num64(head?.status) !== 2,
     rewardId: firstReward?.id || 0,
     rewardItem: primaryItem,
     rewards,

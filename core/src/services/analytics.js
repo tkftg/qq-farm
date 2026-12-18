@@ -126,17 +126,17 @@ function getPlantRankings(sortBy = 'exp') {
     });
   }
 
-  // 排序
+  // 排序（同分时优先更高利润/经验与更高等级）
   if (sortBy === 'exp') {
-    rankings.sort((a, b) => b.expPerHour - a.expPerHour);
+    rankings.sort((a, b) => (b.expPerHour - a.expPerHour) || (b.profitPerHour - a.profitPerHour));
   } else if (sortBy === 'fert') {
-    rankings.sort((a, b) => b.normalFertilizerExpPerHour - a.normalFertilizerExpPerHour);
+    rankings.sort((a, b) => (b.normalFertilizerExpPerHour - a.normalFertilizerExpPerHour) || (b.normalFertilizerProfitPerHour - a.normalFertilizerProfitPerHour));
   } else if (sortBy === 'gold') {
-    rankings.sort((a, b) => b.goldPerHour - a.goldPerHour);
+    rankings.sort((a, b) => (b.goldPerHour - a.goldPerHour) || (b.expPerHour - a.expPerHour));
   } else if (sortBy === 'profit') {
-    rankings.sort((a, b) => b.profitPerHour - a.profitPerHour);
+    rankings.sort((a, b) => (b.profitPerHour - a.profitPerHour) || (b.expPerHour - a.expPerHour));
   } else if (sortBy === 'fert_profit') {
-    rankings.sort((a, b) => b.normalFertilizerProfitPerHour - a.normalFertilizerProfitPerHour);
+    rankings.sort((a, b) => (b.normalFertilizerProfitPerHour - a.normalFertilizerProfitPerHour) || (b.normalFertilizerExpPerHour - a.normalFertilizerExpPerHour));
   } else if (sortBy === 'level') {
     const levelVal = (v) => (v === null || v === undefined ? -Infinity : Number(v));
     rankings.sort((a, b) => levelVal(b.level) - levelVal(a.level));

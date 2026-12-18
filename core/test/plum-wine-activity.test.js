@@ -71,7 +71,6 @@ function encodeGroupReply({ signin = {}, brew = {} } = {}) {
             begin_time: nowSec - 3600,
             end_time: nowSec + 43200,
             visible: true,
-            enabled: true,
           },
           daily_signin: {
             claimed_today: false,

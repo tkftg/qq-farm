@@ -842,10 +842,29 @@ function getGenericFallbackItemIds() {
     return Array.from(genericFallbackItemIds).filter(id => !getMappedSeedImage(id));
 }
 
+/** 从官方 ItemInfo.sells（如 "1001:196"）解析金币单价 */
+function parseGoldSellPrice(sells) {
+    if (!sells) return 0;
+    const parts = String(sells).split(';');
+    for (const seg of parts) {
+        const [currencyId, amount] = seg.trim().split(':');
+        if (Number(currencyId) === 1001) {
+            const val = Number(amount);
+            if (Number.isFinite(val) && val > 0) return val;
+        }
+    }
+    return 0;
+}
+
 /** 获取种子价格 */
 function getSeedPrice(seedId) {
     const item = seedItemMap.get(Number(seedId) || 0);
-    return item ? Number(item.price) || 0 : 0;
+    if (!item) return 0;
+    const explicit = Number(item.price) || 0;
+    if (explicit > 0) return explicit;
+    // 官方新版 ItemInfo 仅保留 sells（商店回收价，为购买价一半），无 price 时按 2 倍回退
+    const sellGold = parseGoldSellPrice(item.sells);
+    return sellGold > 0 ? sellGold * 2 : 0;
 }
 
 /** 获取种子所需等级 */
@@ -857,7 +876,10 @@ function getSeedLevel(seedId) {
 /** 获取果实单价 */
 function getFruitPrice(fruitId) {
     const item = itemInfoMap.get(Number(fruitId) || 0);
-    return item ? Number(item.price) || 0 : 0;
+    if (!item) return 0;
+    const explicit = Number(item.price) || 0;
+    if (explicit > 0) return explicit;
+    return parseGoldSellPrice(item.sells);
 }
 
 /** 根据种子ID获取果实层级 */

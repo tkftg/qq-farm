@@ -4,14 +4,18 @@ const path = require('node:path');
 const test = require('node:test');
 
 const {
+  getFruitPrice,
   getItemById,
   getItemImageById,
   getPlantNameBySeedId,
   getPlantBySeedId,
   getPlantByIdOrSeedId,
+  getSeedLevel,
+  getSeedPrice,
   isSeedItem,
   getPlantGrowPhases,
 } = require('../src/config/gameConfig');
+const { getPlantRankings } = require('../src/services/analytics');
 const { getBagSeedsFromItems } = require('../src/services/warehouse');
 
 const activityPlants = [
@@ -192,5 +196,49 @@ test('current activity plants cover crop and mutant illustrated mappings', () =>
     assertImageExists(plant.seedId, `${plant.asset} seed image`);
     assertImageExists(plant.fruitId, `${plant.asset} fruit image`);
     assertImageExists(plant.mutantId, `${plant.asset} mutant image`);
+  }
+});
+
+test('166至220级高等级常驻作物完整入库，价格、贴图与168级经验/利润排行均生效', () => {
+  const highLevelSeeds = [
+    [20381, 166, '鸡蛋花', 7872, 196],
+    [20397, 168, '仙客来', 15744, 393],
+    [20399, 170, '含笑花', 23616, 590],
+    [21080, 172, '蛇床', 47232, 1180],
+    [21082, 175, '夏枯草', 8320, 208],
+    [21096, 178, '三角梅', 16640, 416],
+    [21097, 181, '滨紫草', 24960, 624],
+    [21099, 184, '松叶菊', 49920, 1248],
+    [21100, 187, '香水草', 8768, 219],
+    [20374, 190, '飞燕草', 17536, 438],
+    [20398, 193, '金雀花', 26304, 657],
+    [20457, 196, '火鹤花', 52608, 1315],
+    [20107, 199, '仙人掌', 9240, 231],
+    [21084, 202, '五味子', 18480, 462],
+    [21111, 205, '蓝花楹', 27720, 693],
+    [20117, 208, '康乃馨', 55440, 1386],
+    [20119, 211, '紫罗兰', 9720, 243],
+    [20173, 214, '夜来香', 19440, 486],
+    [20125, 217, '太阳花', 29160, 729],
+    [20189, 220, '鸡冠花', 58320, 1458],
+  ];
+
+  for (const [seedId, level, name, seedPrice, fruitPrice] of highLevelSeeds) {
+    const plant = getPlantBySeedId(seedId);
+    assert.ok(plant, `${name}(${seedId}) 应在 Plant.json 中存在`);
+    assert.equal(plant.name, name);
+    assert.equal(getSeedLevel(seedId), level);
+    assert.equal(getSeedPrice(seedId), seedPrice, `${name} 种子价格`);
+    assert.equal(getFruitPrice(plant.fruit.id), fruitPrice, `${name} 果实单价`);
+    assertImageExists(seedId, `${name} seed image`);
+  }
+
+  // 168级下四种核心策略（经验/化肥经验/净利润/化肥净利润）都应优先选出168级仙客来而非158级旧作物
+  for (const sortBy of ['exp', 'fert', 'profit', 'fert_profit']) {
+    const eligible = getPlantRankings(sortBy).filter(r => r.level != null && r.level <= 168 && r.seedPrice > 0);
+    assert.ok(eligible.length > 0);
+    assert.equal(eligible[0].seedId, 20397, `168级 ${sortBy} 策略首选应为仙客来(20397)`);
+    assert.ok(eligible[0].expPerHour > 330);
+    assert.ok(eligible[0].profitPerHour > 7800);
   }
 });
