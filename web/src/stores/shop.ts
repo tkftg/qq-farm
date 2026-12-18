@@ -44,9 +44,20 @@ export interface ShopDecorationItem {
   canBuy?: boolean
 }
 
+export interface ShopMallRewardItem {
+  itemId: number
+  count: number
+  name: string
+  image?: string
+  isSeed?: boolean
+}
+
 export interface ShopMallItem {
   goodsId: number
+  slotType?: number
   name: string
+  itemIds?: number[]
+  items?: ShopMallRewardItem[]
   images?: string[]
   price: number
   currencyId?: number
@@ -61,7 +72,11 @@ export interface ShopMallItem {
   limitCount?: number
   boughtNum?: number
   isActivity?: boolean
+  isSeedPack?: boolean
+  isTimeLimited?: boolean
+  isLimitedShop?: boolean
   endTime?: number
+  displayEndTime?: number
 }
 
 export interface MysteryShopOffer {

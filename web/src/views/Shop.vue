@@ -122,6 +122,15 @@ const visibleMallGoods = computed(() => mallGoods.value
     if (item.isFree)
       return item
     const cid = Number(item.currencyId)
+    if (cid === 1002) {
+      const balance = currentCoupon.value
+      return {
+        ...item,
+        currencyBalance: balance,
+        balanceKnown: true,
+        canBuy: !item.isSoldOut && balance >= item.price,
+      }
+    }
     if (cid === 1004) {
       // 钻石推送可能晚于商品列表，余额和商品可负担状态同步刷新。
       const balance = currentDiamond.value
@@ -546,6 +555,25 @@ function getMallCurrencyBalance(item: any) {
   return Number(currentCoupon.value ?? item?.currencyBalance ?? 0)
 }
 
+function formatMallItemsSummary(item: any) {
+  const list = Array.isArray(item?.items) ? item.items : []
+  return list
+    .map((entry: any) => `${entry?.name || `道具 #${entry?.itemId}`} ×${Math.max(1, Number(entry?.count || 1))}`)
+    .join(' + ')
+}
+
+const quantityModalDisplayName = computed(() => {
+  const item = quantityModal.value.item
+  if (!item)
+    return ''
+  if (quantityModal.value.mode === 'mall' && item.isSeedPack) {
+    const summary = formatMallItemsSummary(item)
+    if (summary)
+      return `${item.name}（每份含 ${summary}）`
+  }
+  return item.name || ''
+})
+
 function confirmBuyMallGoods(item: any) {
   const currencyName = item.currencyName || '点券'
   const limitCount = Number(item.limitCount || 0)
@@ -555,10 +583,12 @@ function confirmBuyMallGoods(item: any) {
   }
 
   const priceText = item.isFree ? '免费' : `${formatCouponAmount(item.price || 0)} ${currencyName}`
+  const itemsSummary = formatMallItemsSummary(item)
+  const itemsLine = itemsSummary ? `\n包含：${itemsSummary}` : ''
+  const diamondWarn = !item.isFree && Number(item.currencyId) === 1004 ? '\n注意：该商品将消耗钻石，请再次确认。' : ''
   openConfirm(
     '确认购买',
-    `确定购买 ${item.name} 吗？
-价格：${priceText}`,
+    `确定购买 ${item.name} 吗？\n价格：${priceText}${itemsLine}${diamondWarn}`,
     () => buyMallGoods(item),
   )
 }
@@ -855,7 +885,7 @@ onUnmounted(() => {
     />
     <PurchaseQuantityModal
       :show="quantityModal.show"
-      :item-name="quantityModal.item?.name || ''"
+      :item-name="quantityModalDisplayName"
       :unit-price="Number(quantityModal.item?.price || 0)"
       :currency-label="quantityModal.currencyLabel"
       :balance="quantityModal.balance"

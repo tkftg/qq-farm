@@ -234,30 +234,72 @@ function parseMallLimitInfo(raw) {
 }
 
 /**
- * 解析商城物品 ID 列表
+ * 解析商城物品及数量列表（corepb.Item: field 1 为物品 ID，field 2 为数量）
  */
-function parseMallItemIds(raw) {
+function parseMallItems(raw) {
   if (raw == null) return [];
   const buf = bytesToBuffer(raw);
   if (!buf || !buf.length) return [];
 
-  const ids = [];
+  const items = [];
+  let current = null;
+  let pendingCount = null;
   let pos = 0;
-  while (pos < buf.length) {
-    const byte = buf[pos++];
-    const fieldNum = byte >> 3;
-    const wireType = byte & 0x7;
-    if (wireType !== 0) break;
-    let value = 0; let shift = 0;
+
+  const readVarint = () => {
+    let value = 0;
+    let shift = 0;
     while (pos < buf.length) {
       const b = buf[pos++];
-      value |= (b & 0x7F) << shift;
+      value += (b & 0x7F) * (2 ** shift);
       if ((b & 0x80) === 0) break;
       shift += 7;
     }
-    if (fieldNum === 1) ids.push(value);
+    return value;
+  };
+
+  while (pos < buf.length) {
+    const tag = readVarint();
+    const fieldNum = tag >>> 3;
+    const wireType = tag & 0x7;
+    if (wireType === 0) {
+      const value = readVarint();
+      if (fieldNum === 1) {
+        if (current) items.push(current);
+        current = {
+          itemId: Math.max(0, Math.floor(value)),
+          count: pendingCount != null ? pendingCount : 1,
+        };
+        pendingCount = null;
+      } else if (fieldNum === 2) {
+        const count = Math.max(1, Math.floor(value) || 1);
+        if (current) {
+          current.count = count;
+        } else {
+          pendingCount = count;
+        }
+      }
+    } else if (wireType === 2) {
+      const len = readVarint();
+      pos += Math.max(0, len);
+    } else if (wireType === 1) {
+      pos += 8;
+    } else if (wireType === 5) {
+      pos += 4;
+    } else {
+      break;
+    }
   }
-  return ids;
+  if (current) items.push(current);
+
+  return items.filter(entry => entry.itemId > 0);
+}
+
+/**
+ * 解析商城物品 ID 列表
+ */
+function parseMallItemIds(raw) {
+  return parseMallItems(raw).map(item => item.itemId);
 }
 
 // ---- 商品查找 ----
@@ -661,6 +703,7 @@ module.exports = {
   parseMallPriceValue,
   parseMallPriceInfo,
   parseMallLimitInfo,
+  parseMallItems,
   parseMallItemIds,
 
   getFertilizerBuyDailyState: () => ({

@@ -261,6 +261,11 @@ function createDataProvider(deps) {
         operateMapleMarket: (ref, action, input) => callWorkerApi(resolveAccountId(ref), 'operateMapleMarket', action, input),
         getTravelBattlePassActivity: (ref) => callWorkerApi(resolveAccountId(ref), 'getTravelBattlePassActivity'),
         operateTravelBattlePass: (ref, action, input) => callWorkerApi(resolveAccountId(ref), 'operateTravelBattlePass', action, input),
+        getPlumWineActivity: (ref) => callWorkerApi(resolveAccountId(ref), 'getPlumWineActivity'),
+        operatePlumWine: (ref, action, input) => callWorkerApi(resolveAccountId(ref), 'operatePlumWine', action, input),
+        getInviteGiftActivity: (ref) => callWorkerApi(resolveAccountId(ref), 'getInviteGiftActivity'),
+        queryInviteGift: (ref, kind) => callWorkerApi(resolveAccountId(ref), 'queryInviteGift', kind),
+        operateInviteGift: (ref, action, input) => callWorkerApi(resolveAccountId(ref), 'operateInviteGift', action, input),
         // 奶茶热销中（S4）已于 2026-11-16 退役归档（core/archive/milk-tea/）：
         // getMilkTeaActivity/queryMilkTeaActivity/operateMilkTea 转发与对应
         // Worker case 一并移除，旧链路不可达。

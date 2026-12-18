@@ -3,10 +3,12 @@
 //   - 2026-10-09 星砂 / 七夕类旧活动页面停用（历史协议解析仍在 activity 服务里）
 //   - 2026-10-15 S3 萌宠 / 秋祈良愿 / 快乐不独享 随 S4 轮换下架
 //   - 2026-11-16 奶茶热销中（S4）结算期结束后退役（core/archive/milk-tea/）
-import type { MapleMarketQueryKind } from '@/stores/activity'
+import type { InviteGiftQueryKind, MapleMarketQueryKind } from '@/stores/activity'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import InviteGiftActivityPanel from '@/components/activity/InviteGiftActivityPanel.vue'
 import MapleMarketActivityPanel from '@/components/activity/MapleMarketActivityPanel.vue'
+import PlumWineActivityPanel from '@/components/activity/PlumWineActivityPanel.vue'
 import TravelBattlePassPanel from '@/components/activity/TravelBattlePassPanel.vue'
 import AdminActivityUpdatePanel from '@/components/admin/AdminActivityUpdatePanel.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -33,21 +35,39 @@ const {
   travelBattlePassError,
   travelBattlePassRetired,
   travelBattlePassOperating,
+  plumWineActivity,
+  plumWineLoading,
+  plumWineError,
+  plumWineRetired,
+  plumWineOperating,
+  inviteGiftActivity,
+  inviteGiftLoading,
+  inviteGiftError,
+  inviteGiftRetired,
+  inviteGiftOperating,
+  inviteGiftQueries,
 } = storeToRefs(activityStore)
 
-type ActivityTabKey = 'travel-battle-pass' | 'maple-market'
+type ActivityTabKey = 'plum-wine' | 'invite-gift' | 'travel-battle-pass' | 'maple-market'
 
-const activeTab = ref<ActivityTabKey>('travel-battle-pass')
+const activeTab = ref<ActivityTabKey>('plum-wine')
 const showActivityAnalysis = ref(false)
 const actionFeedback = ref<{ ok: boolean, message: string } | null>(null)
 const mapleAutoSaving = ref(false)
 const travelAutoSaving = ref(false)
+const plumWineAutoSaving = ref(false)
 let autoRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let isUnmounted = false
 
-const activeLoading = computed(() => (
-  activeTab.value === 'travel-battle-pass' ? travelBattlePassLoading.value : mapleMarketLoading.value
-))
+const activeLoading = computed(() => {
+  if (activeTab.value === 'plum-wine')
+    return plumWineLoading.value
+  if (activeTab.value === 'invite-gift')
+    return inviteGiftLoading.value
+  if (activeTab.value === 'travel-battle-pass')
+    return travelBattlePassLoading.value
+  return mapleMarketLoading.value
+})
 
 function clearAutoRefreshTimer() {
   if (autoRefreshTimer) {
@@ -57,17 +77,25 @@ function clearAutoRefreshTimer() {
 }
 
 async function loadAllActivities(accountId: string, options: { force?: boolean } = {}) {
-  const [travelRes, mapleRes] = await Promise.all([
+  const [plumWineRes, inviteGiftRes, travelRes, mapleRes] = await Promise.all([
+    activityStore.fetchPlumWineActivity(accountId, options),
+    activityStore.fetchInviteGiftActivity(accountId, options),
     activityStore.fetchTravelBattlePassActivity(accountId, options),
     activityStore.fetchMapleMarketActivity(accountId, options),
   ])
   if (isUnmounted || currentAccountId.value !== accountId)
     return
-  if (activeTab.value === 'travel-battle-pass' && !travelRes.ok && (travelRes as any).unavailable && mapleRes.ok) {
-    activeTab.value = 'maple-market'
-  }
-  else if (activeTab.value === 'maple-market' && !mapleRes.ok && (mapleRes as any).unavailable && travelRes.ok) {
-    activeTab.value = 'travel-battle-pass'
+  const availability: Array<[ActivityTabKey, boolean]> = [
+    ['plum-wine', plumWineRes.ok],
+    ['invite-gift', inviteGiftRes.ok],
+    ['travel-battle-pass', travelRes.ok],
+    ['maple-market', mapleRes.ok],
+  ]
+  const currentAvailable = availability.find(([k]) => k === activeTab.value)?.[1]
+  if (!currentAvailable) {
+    const firstOk = availability.find(([, ok]) => ok)
+    if (firstOk)
+      activeTab.value = firstOk[0]
   }
 }
 
@@ -96,6 +124,10 @@ onBeforeUnmount(() => {
 onMounted(() => {
   if (
     currentAccountId.value
+    && !plumWineActivity.value
+    && !plumWineLoading.value
+    && !inviteGiftActivity.value
+    && !inviteGiftLoading.value
     && !travelBattlePassActivity.value
     && !travelBattlePassLoading.value
     && !mapleMarketActivity.value
@@ -110,6 +142,14 @@ function refreshActivity() {
   if (!currentAccountId.value)
     return
   actionFeedback.value = null
+  if (activeTab.value === 'plum-wine') {
+    void activityStore.fetchPlumWineActivity(currentAccountId.value, { force: true })
+    return
+  }
+  if (activeTab.value === 'invite-gift') {
+    void activityStore.fetchInviteGiftActivity(currentAccountId.value, { force: true })
+    return
+  }
   if (activeTab.value === 'travel-battle-pass') {
     void activityStore.fetchTravelBattlePassActivity(currentAccountId.value, { force: true })
     return
@@ -141,6 +181,73 @@ async function handleTravelOperate(action: string, input: Record<string, unknown
     return
   actionFeedback.value = null
   const result = await activityStore.operateTravelBattlePass(currentAccountId.value, action, input)
+  if ((result as any)?.cancelled)
+    return
+  actionFeedback.value = {
+    ok: result?.ok === true,
+    message: String((result as any)?.message || (result as any)?.error || (result?.ok ? '操作成功' : '操作失败')),
+  }
+}
+
+async function handlePlumWineOperate(action: string, input: Record<string, unknown>) {
+  if (!currentAccountId.value)
+    return
+  actionFeedback.value = null
+  const result = await activityStore.operatePlumWine(currentAccountId.value, action, input)
+  if ((result as any)?.cancelled)
+    return
+  actionFeedback.value = {
+    ok: result?.ok === true,
+    message: String((result as any)?.message || (result as any)?.error || (result?.ok ? '操作成功' : '操作失败')),
+  }
+}
+
+async function handleTogglePlumWineAuto(value: boolean) {
+  const accountId = currentAccountId.value
+  if (!accountId || plumWineAutoSaving.value)
+    return
+  plumWineAutoSaving.value = true
+  actionFeedback.value = null
+  try {
+    const res = await settingStore.updateAutomation(accountId, { plum_wine_auto_claim_seed: value })
+    if (!res.ok) {
+      actionFeedback.value = {
+        ok: false,
+        message: String(res.error || '保存每日自动领种开关失败'),
+      }
+      return
+    }
+    actionFeedback.value = {
+      ok: true,
+      message: value
+        ? '已开启「每日自动领取黑布林种子」，若今日尚未领取将在数秒内自动处理'
+        : '已关闭「每日自动领取黑布林种子」',
+    }
+    if (value) {
+      clearAutoRefreshTimer()
+      autoRefreshTimer = setTimeout(() => {
+        autoRefreshTimer = null
+        if (!isUnmounted && currentAccountId.value === accountId)
+          void activityStore.fetchPlumWineActivity(accountId, { force: true })
+      }, 2500)
+    }
+  }
+  finally {
+    plumWineAutoSaving.value = false
+  }
+}
+
+function handleInviteGiftQuery(kind: InviteGiftQueryKind) {
+  if (!currentAccountId.value)
+    return
+  void activityStore.queryInviteGift(currentAccountId.value, kind)
+}
+
+async function handleInviteGiftOperate(action: string, input: Record<string, unknown>) {
+  if (!currentAccountId.value)
+    return
+  actionFeedback.value = null
+  const result = await activityStore.operateInviteGift(currentAccountId.value, action, input)
   if ((result as any)?.cancelled)
     return
   actionFeedback.value = {
@@ -276,7 +383,37 @@ async function handleToggleTravelAuto(value: boolean) {
       请先选择账号，再查看活动数据。
     </div>
     <template v-else>
-      <div class="activity-picker grid grid-cols-2 gap-4">
+      <div class="activity-picker grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <BaseButton
+          :aria-pressed="activeTab === 'plum-wine'"
+          variant="secondary"
+          size="sm"
+          @click="activeTab = 'plum-wine'"
+        >
+          <span class="i-carbon-drink-02 mr-2 text-xl" />
+          琼酿换万金
+          <span
+            v-if="plumWineActivity?.dailySignin?.claimable"
+            class="ml-1.5 rounded-full bg-emerald-500 px-1.5 py-0.5 text-[11px] text-white"
+          >
+            可领
+          </span>
+        </BaseButton>
+        <BaseButton
+          :aria-pressed="activeTab === 'invite-gift'"
+          variant="secondary"
+          size="sm"
+          @click="activeTab = 'invite-gift'"
+        >
+          <span class="i-carbon-user-follow mr-2 text-xl" />
+          邀友兑好礼
+          <span
+            v-if="inviteGiftActivity?.inviteGift?.hasClaimable"
+            class="ml-1.5 rounded-full bg-emerald-500 px-1.5 py-0.5 text-[11px] text-white"
+          >
+            {{ inviteGiftActivity.inviteGift.claimableTierCount }}
+          </span>
+        </BaseButton>
         <BaseButton
           :aria-pressed="activeTab === 'travel-battle-pass'"
           variant="secondary"
@@ -303,7 +440,64 @@ async function handleToggleTravelAuto(value: boolean) {
         </BaseButton>
       </div>
 
-      <template v-if="activeTab === 'travel-battle-pass'">
+      <template v-if="activeTab === 'plum-wine'">
+        <div v-if="plumWineLoading && !plumWineActivity" role="status" class="loading-state rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+          正在读取「琼酿换万金」活动数据...
+        </div>
+        <div v-else-if="plumWineRetired" class="empty-state panel-frame p-8 text-center text-sm text-gray-500">
+          {{ plumWineRetired.message }}
+        </div>
+        <div v-else-if="plumWineError && !plumWineActivity" class="panel-frame p-8 text-center text-sm text-red-600 dark:text-red-400">
+          <p>{{ plumWineError }}</p>
+          <BaseButton class="mt-3" variant="secondary" size="sm" @click="refreshActivity">
+            重试读取
+          </BaseButton>
+        </div>
+        <PlumWineActivityPanel
+          v-else-if="plumWineActivity"
+          :activity="plumWineActivity"
+          :loading="plumWineLoading"
+          :operating="plumWineOperating"
+          :auto-claim-seed="settings.automation.plum_wine_auto_claim_seed !== false"
+          :auto-saving="plumWineAutoSaving"
+          @refresh="refreshActivity"
+          @operate="handlePlumWineOperate"
+          @toggle-auto="handleTogglePlumWineAuto"
+        />
+        <p v-else class="empty-state panel-frame p-8 text-center text-sm text-gray-500 dark:bg-gray-800">
+          暂无「琼酿换万金」活动数据。
+        </p>
+      </template>
+
+      <template v-else-if="activeTab === 'invite-gift'">
+        <div v-if="inviteGiftLoading && !inviteGiftActivity" role="status" class="loading-state rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+          正在读取「邀友兑好礼」活动数据...
+        </div>
+        <div v-else-if="inviteGiftRetired" class="empty-state panel-frame p-8 text-center text-sm text-gray-500">
+          {{ inviteGiftRetired.message }}
+        </div>
+        <div v-else-if="inviteGiftError && !inviteGiftActivity" class="panel-frame p-8 text-center text-sm text-red-600 dark:text-red-400">
+          <p>{{ inviteGiftError }}</p>
+          <BaseButton class="mt-3" variant="secondary" size="sm" @click="refreshActivity">
+            重试读取
+          </BaseButton>
+        </div>
+        <InviteGiftActivityPanel
+          v-else-if="inviteGiftActivity"
+          :activity="inviteGiftActivity"
+          :loading="inviteGiftLoading"
+          :operating="inviteGiftOperating"
+          :queries="inviteGiftQueries"
+          @refresh="refreshActivity"
+          @operate="handleInviteGiftOperate"
+          @query="handleInviteGiftQuery"
+        />
+        <p v-else class="empty-state panel-frame p-8 text-center text-sm text-gray-500 dark:bg-gray-800">
+          暂无「邀友兑好礼」活动数据。
+        </p>
+      </template>
+
+      <template v-else-if="activeTab === 'travel-battle-pass'">
         <div v-if="travelBattlePassLoading && !travelBattlePassActivity" role="status" class="loading-state rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
           正在读取「川蜀纪行」活动数据...
         </div>

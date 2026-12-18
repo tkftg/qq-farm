@@ -1,0 +1,190 @@
+syntax = "proto3";
+
+package gamepb.invitegiftpb;
+
+import "corepb.proto";
+
+// 邀友兑好礼（2026121600 族）协议定义，对照 PC QQ 小游戏客户端展开源码（game.js / BDLinkMainUI）提取。
+
+message InviteGiftActivityHead {
+    int64 activity_id = 1;
+    int64 parent_id = 2;
+    int32 type = 3;
+    string title = 4;
+    string payload = 5;
+    int64 begin_time = 6;
+    int64 end_time = 7;
+    int32 sort = 8;
+    bool visible = 20;
+    int32 status = 21;
+    bool enabled = 22;
+    int64 settle_start_time = 24;
+}
+
+message InviteGiftTierInfo {
+    int64 tier_id = 1;
+    int64 required_invites = 2;
+    repeated corepb.Item reward = 3;
+    int32 status = 4;
+}
+
+message InviteGiftCondInfo {
+    int32 invitee_type = 1;
+    repeated int64 params = 2;
+}
+
+// ActivityNode 字段 131
+message ActivityBodyInviteGift {
+    int64 valid_invites = 1;
+    repeated InviteGiftTierInfo tiers = 2;
+    repeated InviteGiftCondInfo conds = 3;
+}
+
+message ShopItemInfo {
+    int64 id = 1;
+    int64 count = 2;
+}
+
+message ShopGoodsInfo {
+    int64 id = 1;
+    repeated ShopItemInfo item = 2;
+    repeated ShopItemInfo cost = 3;
+    int64 purchase_limit = 4;
+    int64 purchased_count = 5;
+    int64 order = 6;
+    string name = 7;
+    string desc = 8;
+    int64 diamond_cost_count = 9;
+    int64 background_type = 10;
+    int64 restriction_type = 11;
+    string category_tag = 12;
+}
+
+// ActivityNode 字段 102
+message ActivityBodyShop {
+    repeated ShopGoodsInfo goods = 1;
+}
+
+message GiftShopRestockInfo {
+    int64 round_id = 1;
+    int64 start_time = 2;
+    int64 stock = 3;
+}
+
+message GiftShopGoodsInfo {
+    int64 id = 1;
+    int64 purchased_count = 2;
+    int64 stock = 3;
+    int64 next_restock_time = 4;
+    string name = 5;
+    int64 item_id = 6;
+    int64 cost_item_id = 7;
+    int64 cost_count = 8;
+    int64 purchase_limit = 9;
+    int32 quota_mode = 10;
+    repeated GiftShopRestockInfo restocks = 11;
+    int64 order = 12;
+}
+
+// ActivityNode 字段 132
+message ActivityBodyGiftShop {
+    repeated GiftShopGoodsInfo goods = 1;
+}
+
+message InviteGiftActivityData {
+    InviteGiftActivityHead head = 1;
+    ActivityBodyShop shop = 102;
+    ActivityBodyInviteGift invite_gift = 131;
+    ActivityBodyGiftShop gift_shop = 132;
+}
+
+message InviteGiftActivityGroup {
+    InviteGiftActivityHead head = 1;
+    repeated InviteGiftActivityData children = 2;
+}
+
+message InviteGiftGetGroupReply {
+    InviteGiftActivityGroup group = 1;
+}
+
+message ShopBuyReq {
+    int64 goods_id = 1;
+    int64 count = 2;
+}
+
+message ShopBuyRsp {
+    repeated corepb.Item awards = 1;
+    repeated corepb.Item costs = 2;
+}
+
+message InviteGiftClaimAllReq {}
+
+message InviteGiftClaimAllRsp {
+    repeated int64 claimed_tier_ids = 1;
+    repeated corepb.Item awards = 2;
+}
+
+message InviteGiftGetRelationsReq {}
+
+message InviteGiftInviteeInfo {
+    int64 inviter_gid = 1;
+    string inviter_name = 2;
+    string inviter_avatar_url = 3;
+    int32 invitee_type = 4;
+}
+
+message InviteGiftInviteeItem {
+    int64 invitee_gid = 1;
+    int32 invitee_type = 2;
+    string name = 3;
+    string avatar_url = 4;
+    int64 level = 5;
+}
+
+message InviteGiftGetRelationsRsp {
+    InviteGiftInviteeInfo invitee = 1;
+    repeated InviteGiftInviteeItem invitees = 2;
+}
+
+message GiftShopBuyReq {
+    int64 goods_id = 1;
+}
+
+message GiftShopBuyRsp {
+    repeated corepb.Item awards = 1;
+    repeated corepb.Item costs = 2;
+    GiftShopGoodsInfo goods = 3;
+}
+
+message GiftShopGetExchangeRecordReq {}
+
+message GiftShopExchangeRecord {
+    int64 goods_id = 1;
+    int64 count = 2;
+    corepb.Item item = 3;
+}
+
+message GiftShopGetExchangeRecordRsp {
+    repeated GiftShopExchangeRecord records = 1;
+}
+
+message InviteGiftOperateRequest {
+    int64 id = 1;
+    int64 cmd = 2;
+    ShopBuyReq shop_buy = 101;
+    InviteGiftClaimAllReq invite_gift_claim_all = 210;
+    InviteGiftGetRelationsReq invite_gift_get_relations = 211;
+    GiftShopBuyReq gift_shop_buy = 220;
+    GiftShopGetExchangeRecordReq gift_shop_get_exchange_record = 221;
+}
+
+message InviteGiftOperateReply {
+    int64 id = 1;
+    int32 cmd = 2;
+    InviteGiftActivityData activity = 3;
+    ShopBuyRsp shop_buy = 101;
+    InviteGiftClaimAllRsp invite_gift_claim_all = 210;
+    InviteGiftGetRelationsRsp invite_gift_get_relations = 211;
+    GiftShopBuyRsp gift_shop_buy = 220;
+    GiftShopGetExchangeRecordRsp gift_shop_get_exchange_record = 221;
+}

@@ -1,0 +1,130 @@
+syntax = "proto3";
+
+package gamepb.plumwinepb;
+
+import "corepb.proto";
+
+// 琼酿换万金（2026121700 族）协议定义，对照 PC QQ 小游戏客户端展开源码（game.js / QingMeiActivity）提取。
+
+message PlumWineActivityHead {
+    int64 activity_id = 1;
+    int64 parent_id = 2;
+    int32 type = 3;
+    string title = 4;
+    string payload = 5;
+    int64 begin_time = 6;
+    int64 end_time = 7;
+    int32 sort = 8;
+    bool visible = 20;
+    int32 status = 21;
+    bool enabled = 22;
+    int64 settle_start_time = 24;
+}
+
+message DailySigninRewardInfo {
+    int64 id = 1;
+    string desc = 2;
+    repeated corepb.Item item = 3;
+}
+
+// ActivityNode 字段 103
+message ActivityBodyDailySignin {
+    bool claimed_today = 1;
+    repeated DailySigninRewardInfo rewards = 2;
+}
+
+// ActivityNode 字段 108
+message ActivityBodyDoubleRewards {
+    int64 total_value = 1;
+    int64 step = 2;
+    int64 step_count = 3;
+    repeated int64 step_multipliers = 4;
+    repeated int64 step_amounts = 5;
+    bool can_claim = 6;
+    int64 base_multiplier = 7;
+    repeated int64 allowed_item_ids = 8;
+    int64 share_reward_multiplier = 9;
+    int64 reward_item_id = 10;
+}
+
+message PlumWineActivityData {
+    PlumWineActivityHead head = 1;
+    ActivityBodyDailySignin daily_signin = 103;
+    ActivityBodyDoubleRewards double_rewards = 108;
+}
+
+message PlumWineActivityGroup {
+    PlumWineActivityHead head = 1;
+    repeated PlumWineActivityData children = 2;
+}
+
+message PlumWineGetGroupReply {
+    PlumWineActivityGroup group = 1;
+}
+
+message DailySigninClaimReq {
+    int64 reward_id = 1;
+}
+
+message DailySigninClaimRsp {
+    repeated corepb.Item awards = 1;
+}
+
+message DoubleRewardsSelectItem {
+    int64 uid = 1;
+    int64 count = 2;
+}
+
+message DoubleRewardsStartReq {
+    repeated DoubleRewardsSelectItem items = 1;
+}
+
+message DoubleRewardsStartRsp {
+    int64 total_value = 1;
+}
+
+message DoubleRewardsStepReq {}
+
+message DoubleRewardsStepRsp {
+    int64 step = 1;
+    int64 step_multiplier = 2;
+    int64 step_amount = 3;
+    bool finished = 4;
+}
+
+message DoubleRewardsClaimReq {
+    int32 claim_type = 1;
+}
+
+message DoubleRewardsClaimRsp {
+    int32 claim_type = 1;
+    int64 reward_gold = 2;
+    repeated corepb.Item awards = 3;
+}
+
+message PlumWineOperateRequest {
+    int64 id = 1;
+    int64 cmd = 2;
+    DailySigninClaimReq daily_signin_claim = 103;
+    DoubleRewardsStartReq double_rewards_start = 112;
+    DoubleRewardsStepReq double_rewards_step = 113;
+    DoubleRewardsClaimReq double_rewards_claim = 114;
+}
+
+message PlumWineOperateReply {
+    int64 id = 1;
+    int32 cmd = 2;
+    PlumWineActivityData activity = 3;
+    DailySigninClaimRsp daily_signin_claim = 104;
+    DoubleRewardsStartRsp double_rewards_start = 113;
+    DoubleRewardsStepRsp double_rewards_step = 114;
+    DoubleRewardsClaimRsp double_rewards_claim = 115;
+}
+
+// 琼酿换万金分享上报请求（对齐新版 sharepb.ReportShareRequest 结构，避免与旧 sharepb.proto 冲突）
+message PlumWineReportShareRequest {
+    int64 share_id = 1;
+    repeated int64 params = 2;
+    int32 channel = 3;
+    int64 doc_id = 4;
+}

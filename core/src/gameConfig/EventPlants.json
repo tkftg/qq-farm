@@ -1123,5 +1123,23 @@
     "all_state_spine": "spine/v2/xiyouzhongzi/senyehuangjinya/1128005",
     "exp_root": 1.6,
     "exp_alter": 4531.2
+  },
+  {
+    "id": 1020017,
+    "seed_id": 20017,
+    "name": "黑布林",
+    "land_level_need": 1,
+    "seasons": 1,
+    "grow_phases": "种子:8640;发芽:8640;小叶子:8640;大叶子:8640;初熟:8640;成熟:0;",
+    "exp": 1440,
+    "special_fruit": null,
+    "fruit_id": 40017,
+    "fruit_count": 10,
+    "asset_name": "Crop_17",
+    "size": 1,
+    "mutant_group_ids": 4002,
+    "mutant_effect_plant": null,
+    "exp_root": 1.6,
+    "exp_alter": 850.0
   }
 ]

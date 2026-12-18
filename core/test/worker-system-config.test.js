@@ -3,13 +3,27 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-const { getDefaultSystemConfig } = require('../src/config/config');
+const {
+  compareClientVersion,
+  getDefaultSystemConfig,
+  resolveLatestClientVersion,
+} = require('../src/config/config');
 const { createScheduler } = require('../src/services/scheduler');
 const { createWorkerManager } = require('../src/runtime/worker-manager');
 
-test('default clientVersion stays updated to 1.18.1.20_20261210 or newer', () => {
+test('default clientVersion stays updated to 1.18.2.24_20261218 or newer', () => {
   const sys = getDefaultSystemConfig();
-  assert.equal(sys.clientVersion, '1.18.1.20_20261210');
+  assert.equal(sys.clientVersion, '1.18.2.24_20261218');
+});
+
+test('resolveLatestClientVersion upgrades legacy versions and preserves newer or equal versions', () => {
+  assert.equal(resolveLatestClientVersion('1.18.1.20_20261210'), '1.18.2.24_20261218');
+  assert.equal(resolveLatestClientVersion('1.18.2.24_20261218'), '1.18.2.24_20261218');
+  assert.equal(resolveLatestClientVersion('1.18.3.1_20261225'), '1.18.3.1_20261225');
+  assert.equal(resolveLatestClientVersion(''), '1.18.2.24_20261218');
+  assert.equal(resolveLatestClientVersion('invalid-ver'), '1.18.2.24_20261218');
+  assert.equal(compareClientVersion('1.18.2.24_20261218', '1.18.1.20_20261210'), 1);
+  assert.equal(compareClientVersion('1.18.2.25_20261218', '1.18.2.24_20261218'), 1);
 });
 
 test('worker-manager forwards store.getSystemConfig clientVersion, serverUrl, and os on start', () => {
@@ -30,7 +44,7 @@ test('worker-manager forwards store.getSystemConfig clientVersion, serverUrl, an
     store: {
       getSystemConfig: () => ({
         serverUrl: 'wss://gate-obt.nqf.qq.com/prod/ws',
-        clientVersion: '1.18.1.20_20261210',
+        clientVersion: '1.18.2.24_20261218',
         platform: 'qq',
         os: 'iOS',
       }),
@@ -51,7 +65,7 @@ test('worker-manager forwards store.getSystemConfig clientVersion, serverUrl, an
     assert.equal(started, true);
     const startMsg = sentMessages.find((m) => m && m.type === 'start');
     assert.ok(startMsg);
-    assert.equal(startMsg.config.clientVersion, '1.18.1.20_20261210');
+    assert.equal(startMsg.config.clientVersion, '1.18.2.24_20261218');
     assert.equal(startMsg.config.serverUrl, 'wss://gate-obt.nqf.qq.com/prod/ws');
     assert.equal(startMsg.config.os, 'iOS');
   } finally {

@@ -127,6 +127,10 @@ const {
     getTravelBattlePassClaimDailyState,
 } = require('../services/travel-battle-pass-activity');
 const {
+    performDailyPlumWineClaimSeed,
+    getPlumWineClaimSeedDailyState,
+} = require('../services/plum-wine-activity');
+const {
     resetSessionGains,
     recordOperation,
     initStatsWithPersistence,
@@ -366,6 +370,7 @@ async function runDailyRoutines(force = false) {
         await runDailyRoutineStep('maple_market_claim_seed', performDailyMapleMarketClaimSeed, getMapleMarketClaimSeedDailyState, force);
         await runDailyRoutineStep('maple_market_share_boost', performDailyMapleMarketShareBoost, getMapleMarketShareBoostDailyState, force);
         await runDailyRoutineStep('travel_battle_pass_claim', performDailyTravelBattlePassClaim, getTravelBattlePassClaimDailyState, force);
+        await runDailyRoutineStep('plum_wine_claim_seed', performDailyPlumWineClaimSeed, getPlumWineClaimSeedDailyState, force);
     } catch (err) {
         log('系统', `每日任务调度失败: ${  err.message}`, {
             module: 'system',
@@ -379,6 +384,7 @@ function stopDailyRoutineTimer() {
     workerScheduler.clear('daily_routine_interval');
     workerScheduler.clear('maple_market_daily_after_save');
     workerScheduler.clear('travel_battle_pass_daily_after_save');
+    workerScheduler.clear('plum_wine_daily_after_save');
 }
 
 function startDailyRoutineTimer() {
@@ -1623,6 +1629,21 @@ function applyRuntimeConfig(config, syncStatusAfter = false) {
                 });
             }
 
+            const plumWineClaimTurnedOn = prevAuto?.plum_wine_auto_claim_seed === false && newAuto?.plum_wine_auto_claim_seed !== false;
+            if (plumWineClaimTurnedOn) {
+                workerScheduler.setTimeoutTask('plum_wine_daily_after_save', 1500, async () => {
+                    if (!loginReady || friendSyncPaused || pauseRemainMsNow() > 0) return;
+                    try {
+                        await runDailyRoutineStep(
+                            'plum_wine_claim_seed',
+                            performDailyPlumWineClaimSeed,
+                            getPlumWineClaimSeedDailyState,
+                            true,
+                        );
+                    } catch { /* ignore */ }
+                });
+            }
+
             // 每日任务从关变开 → 立即执行一次
             const prevDailyEnabled = isDailyRoutineEnabled(prevAuto);
             const newDailyEnabled = isDailyRoutineEnabled(newAuto);
@@ -2757,6 +2778,31 @@ async function handleApiCall(msg) {
             case 'operateTravelBattlePass': {
                 const { operateTravelBattlePass } = require('../services/travel-battle-pass-activity');
                 result = await operateTravelBattlePass(args[0], args[1]);
+                break;
+            }
+            case 'getPlumWineActivity': {
+                const { getPlumWineActivity } = require('../services/plum-wine-activity');
+                result = await getPlumWineActivity();
+                break;
+            }
+            case 'operatePlumWine': {
+                const { operatePlumWine } = require('../services/plum-wine-activity');
+                result = await operatePlumWine(args[0], args[1]);
+                break;
+            }
+            case 'getInviteGiftActivity': {
+                const { getInviteGiftActivity } = require('../services/invite-gift-activity');
+                result = await getInviteGiftActivity();
+                break;
+            }
+            case 'queryInviteGift': {
+                const { queryInviteGift } = require('../services/invite-gift-activity');
+                result = await queryInviteGift(args[0]);
+                break;
+            }
+            case 'operateInviteGift': {
+                const { operateInviteGift } = require('../services/invite-gift-activity');
+                result = await operateInviteGift(args[0], args[1]);
                 break;
             }
             // 奶茶热销中（S4，2026110100 族）已于 2026-11-16 退役归档：

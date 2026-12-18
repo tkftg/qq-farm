@@ -90,7 +90,7 @@ export function createShopAvailability(context: ShopAvailabilityContext) {
     return L.decorationHint
   }
 
-  function getMallLimitPeriodLabel(limitType: number) {
+  function getMallLimitPeriodLabel(limitType: number, isActivity = false) {
     if (limitType === 1)
       return '每日'
     if (limitType === 2)
@@ -98,7 +98,7 @@ export function createShopAvailability(context: ShopAvailabilityContext) {
     if (limitType === 3)
       return '每月'
     if (limitType === 4)
-      return '永久'
+      return isActivity ? '活动' : '永久'
     return '活动'
   }
 
@@ -128,7 +128,7 @@ export function createShopAvailability(context: ShopAvailabilityContext) {
     const limitCount = Number(item.limitCount || 0)
     const boughtNum = Number(item.boughtNum || 0)
     if (limitCount > 0) {
-      const period = getMallLimitPeriodLabel(Number(item.limitType || 0))
+      const period = getMallLimitPeriodLabel(Number(item.limitType || 0), Boolean(item.isActivity || item.isTimeLimited))
       return `${period}限购 ${limitCount}，剩余 ${Math.max(0, limitCount - boughtNum)}。`
     }
     return item.isFree ? L.freeHint : L.canBuyHint

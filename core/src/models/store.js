@@ -2,6 +2,7 @@ const process = require('node:process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { getDataFile, ensureDataDir } = require('../config/runtime-paths');
+const { resolveLatestClientVersion } = require('../config/config');
 const { readTextFile, readJsonFile, writeJsonFileAtomic } = require('../services/json-db');
 const { parsePauseUntilMs, normalizePauseUntil } = require('../utils/pause-until');
 
@@ -341,6 +342,9 @@ const DEFAULT_AUTOMATION = {
 
     // ─── 限时活动：川蜀纪行（TravelBattlePass）───
     travel_battle_pass_auto_claim: false,
+
+    // ─── 限时活动：琼酿换万金（PlumWine / QingMeiActivity）───
+    plum_wine_auto_claim_seed: true,
 
     // ─── 常驻：宠物旅行（TravelService）───
     pet_travel: true,
@@ -1315,9 +1319,10 @@ function loadGlobalConfig() {
 
         // 系统配置
         if (data.systemConfig && typeof data.systemConfig === 'object') {
+            const rawClientVersion = String(data.systemConfig.clientVersion || '').trim();
             globalConfig.systemConfig = {
                 serverUrl: String(data.systemConfig.serverUrl || '').trim(),
-                clientVersion: String(data.systemConfig.clientVersion || '').trim(),
+                clientVersion: rawClientVersion ? resolveLatestClientVersion(rawClientVersion) : '',
                 platform: String(data.systemConfig.platform || 'qq').trim(),
                 os: String(data.systemConfig.os || 'iOS').trim()
             };
@@ -2438,7 +2443,12 @@ function verifySuperAdminAnnouncementPassword(password) {
 // ==================== 系统配置 ====================
 
 function getSystemConfig() {
-    return globalConfig.systemConfig ? { ...globalConfig.systemConfig } : null;
+    if (!globalConfig.systemConfig) return null;
+    const rawClientVersion = String(globalConfig.systemConfig.clientVersion || '').trim();
+    return {
+        ...globalConfig.systemConfig,
+        clientVersion: rawClientVersion ? resolveLatestClientVersion(rawClientVersion) : '',
+    };
 }
 
 function setSystemConfig(config) {

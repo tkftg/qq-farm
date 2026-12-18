@@ -53,6 +53,8 @@ async function performLoad() {
         getResourcePath('proto', 'activitypb.proto'),
         getResourcePath('proto', 'maple-market.proto'),
         getResourcePath('proto', 'travel-battle-pass.proto'),
+        getResourcePath('proto', 'plum-wine.proto'),
+        getResourcePath('proto', 'invite-gift.proto'),
         getResourcePath('proto', 'pet-diary.proto'),
         getResourcePath('proto', 'mysteryshoppb.proto'),
         getResourcePath('proto', 'acepb.proto'),
@@ -241,6 +243,13 @@ async function performLoad() {
     resolved.TravelBattlePassGetGroupReply = newRoot.lookupType('gamepb.travelbattlepasspb.TravelBattlePassGetGroupReply');
     resolved.TravelBattlePassOperateRequest = newRoot.lookupType('gamepb.travelbattlepasspb.TravelBattlePassOperateRequest');
     resolved.TravelBattlePassOperateReply = newRoot.lookupType('gamepb.travelbattlepasspb.TravelBattlePassOperateReply');
+    resolved.PlumWineGetGroupReply = newRoot.lookupType('gamepb.plumwinepb.PlumWineGetGroupReply');
+    resolved.PlumWineOperateRequest = newRoot.lookupType('gamepb.plumwinepb.PlumWineOperateRequest');
+    resolved.PlumWineOperateReply = newRoot.lookupType('gamepb.plumwinepb.PlumWineOperateReply');
+    resolved.PlumWineReportShareRequest = newRoot.lookupType('gamepb.plumwinepb.PlumWineReportShareRequest');
+    resolved.InviteGiftGetGroupReply = newRoot.lookupType('gamepb.invitegiftpb.InviteGiftGetGroupReply');
+    resolved.InviteGiftOperateRequest = newRoot.lookupType('gamepb.invitegiftpb.InviteGiftOperateRequest');
+    resolved.InviteGiftOperateReply = newRoot.lookupType('gamepb.invitegiftpb.InviteGiftOperateReply');
     // 奶茶热销中（S4，2026110100 族）已于 2026-11-16 退役归档（core/archive/milk-tea/）：
     // milktea.proto 与 MilkTeaGetGroupReply/MilkTeaOperateRequest/MilkTeaOperateReply
     // 三个解析类型一并移出，旧链路不可达。

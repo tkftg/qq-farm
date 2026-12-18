@@ -3,10 +3,55 @@ const process = require('node:process');
 // 默认系统配置
 const DEFAULT_SYSTEM_CONFIG = {
     serverUrl: 'wss://gate-obt.nqf.qq.com/prod/ws',
-    clientVersion: '1.18.1.20_20261210',
+    clientVersion: '1.18.2.24_20261218',
     platform: 'qq',
     os: 'iOS'
 };
+
+function parseClientVersionParts(version) {
+    const text = String(version || '').trim();
+    const match = text.match(/^(\d+(?:\.\d+)*)_(\d{8})$/);
+    if (!match) return null;
+    return {
+        segments: match[1].split('.').map(Number),
+        date: Number(match[2]),
+    };
+}
+
+/**
+ * 比较两个客户端版本号（优先比较日期后缀，再逐段比较主版本号）
+ */
+function compareClientVersion(a, b) {
+    const parsedA = parseClientVersionParts(a);
+    const parsedB = parseClientVersionParts(b);
+    if (!parsedA && !parsedB) return 0;
+    if (!parsedA) return -1;
+    if (!parsedB) return 1;
+    if (parsedA.date !== parsedB.date) {
+        return parsedA.date > parsedB.date ? 1 : -1;
+    }
+    const maxLen = Math.max(parsedA.segments.length, parsedB.segments.length);
+    for (let i = 0; i < maxLen; i++) {
+        const segA = parsedA.segments[i] || 0;
+        const segB = parsedB.segments[i] || 0;
+        if (segA !== segB) {
+            return segA > segB ? 1 : -1;
+        }
+    }
+    return 0;
+}
+
+/**
+ * 解析客户端版本号：若为空、格式无效或低于基线版本，则返回基线版本
+ */
+function resolveLatestClientVersion(currentVersion, fallbackVersion = DEFAULT_SYSTEM_CONFIG.clientVersion) {
+    const current = String(currentVersion || '').trim();
+    const fallback = String(fallbackVersion || DEFAULT_SYSTEM_CONFIG.clientVersion).trim();
+    if (!current || !parseClientVersionParts(current)) {
+        return fallback;
+    }
+    return compareClientVersion(current, fallback) < 0 ? fallback : current;
+}
 
 // 运行时配置（可被系统配置覆盖）
 const CONFIG = {
@@ -98,5 +143,7 @@ module.exports = {
     PHASE_NAMES,
     updateRuntimeConfig,
     getRuntimeConfig,
-    getDefaultSystemConfig
+    getDefaultSystemConfig,
+    compareClientVersion,
+    resolveLatestClientVersion
 };

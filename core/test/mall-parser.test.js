@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const {
+  parseMallItemIds,
+  parseMallItems,
   parseMallLimitInfo,
   parseMallPriceInfo,
   parseMallPriceValue,
@@ -30,4 +32,16 @@ test('parses daily and activity purchase limits from current mall protocol', () 
     limitCount: 3,
     boughtNum: 3,
   });
+});
+
+test('parses mall item ids and counts including default count=1 fallback', () => {
+  // 20017 (b1 9c 01) × 12 (0c)
+  assert.deepEqual(parseMallItems(Buffer.from('08b19c01100c', 'hex')), [
+    { itemId: 20017, count: 12 },
+  ]);
+  // 6012 (fc 2e) 默认数量 1
+  assert.deepEqual(parseMallItems(Buffer.from('08fc2e', 'hex')), [
+    { itemId: 6012, count: 1 },
+  ]);
+  assert.deepEqual(parseMallItemIds(Buffer.from('08b19c01100c', 'hex')), [20017]);
 });

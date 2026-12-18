@@ -1,10 +1,12 @@
-const { getItemById, getItemImageById } = require("../config/gameConfig");
+const { getItemById, getItemImageById, getPlantBySeedId, isSeedItem } = require("../config/gameConfig");
 const { isIntimacyItem } = require("../config/intimacy-items");
-const { parseMallPriceInfo, parseMallLimitInfo, parseMallItemIds, MALL_SLOT_TYPES } = require("../services/mall");
+const { parseMallPriceInfo, parseMallLimitInfo, parseMallItemIds, parseMallItems, MALL_SLOT_TYPES } = require("../services/mall");
 const { toNum } = require("../utils/utils");
 
 const FEATURED_MALL_GOODS_ORDER = [1002, 1003, 1006];
 const INTIMACY_MALL_GOODS_IDS = new Set([10006]); // 发疯大葱
+const PERMANENT_END_TIME_THRESHOLD = 2051222400; // 2035-01-01 00:00:00 UTC，区分常驻商品 2036-12-31 占位截止时间
+const SHORT_TERM_LIMITED_WINDOW_SECONDS = 180 * 86400;
 const MALL_GOODS_PRICE_OVERRIDES = {
   1002: 42,
   1003: 34,
@@ -38,13 +40,60 @@ const MALL_GOODS_META = {
   },
 };
 
-function isActivityMallGoods(discount) {
-  return discount?.is_activity === true || toNum(discount?.end_time) > 0;
+function isTimeLimitedEndTime(endTime) {
+  const numericEnd = toNum(endTime) || 0;
+  return numericEnd > 0 && numericEnd < PERMANENT_END_TIME_THRESHOLD;
+}
+
+function isShortTermLimitedEndTime(endTime, nowSeconds = Math.floor(Date.now() / 1000)) {
+  const numericEnd = toNum(endTime) || 0;
+  return isTimeLimitedEndTime(numericEnd)
+    && numericEnd > nowSeconds
+    && (numericEnd - nowSeconds) <= SHORT_TERM_LIMITED_WINDOW_SECONDS;
+}
+
+function isActivityMallGoods(discount, nowSeconds) {
+  const endTime = toNum(discount?.end_time) || 0;
+  if (discount?.is_activity === true) return true;
+  if (nowSeconds !== undefined) {
+    return isShortTermLimitedEndTime(endTime, nowSeconds) || isTimeLimitedEndTime(endTime);
+  }
+  return isTimeLimitedEndTime(endTime);
 }
 
 function getDiscountItemIds(discount) {
   return (Array.isArray(discount?.item_ids) ? discount.item_ids : [discount?.item_ids])
     .flatMap(parseMallItemIds);
+}
+
+function getDiscountItems(discount) {
+  const rawList = Array.isArray(discount?.item_ids) ? discount.item_ids : [discount?.item_ids];
+  const parsed = rawList.flatMap(parseMallItems);
+  const aggregated = new Map();
+  for (const entry of parsed) {
+    const itemId = toNum(entry?.itemId) || 0;
+    const count = Math.max(1, toNum(entry?.count) || 1);
+    if (itemId <= 0) continue;
+    const prev = aggregated.get(itemId);
+    if (prev) {
+      prev.count += count;
+    } else {
+      const info = getItemById(itemId);
+      const isSeed = Boolean(getPlantBySeedId(itemId) || isSeedItem(itemId));
+      aggregated.set(itemId, {
+        itemId,
+        count,
+        name: String(info?.name || `道具 #${itemId}`),
+        image: getItemImageById(itemId) || "",
+        isSeed,
+      });
+    }
+  }
+  return Array.from(aggregated.values());
+}
+
+function isSeedPackMallGoods(discount) {
+  return getDiscountItems(discount).some(item => item.isSeed);
 }
 
 function isIntimacyMallGoods(discount) {
@@ -64,11 +113,12 @@ function shouldExposeMallGoods(discount) {
     || isActivityMallGoods(discount)
     || isIntimacyMallGoods(discount)
     || isLimitedShopMallGoods(discount)
+    || isSeedPackMallGoods(discount)
   );
 }
 
 function getMallSortTier(item) {
-  if (item.isActivity) return 0;
+  if (item.isSeedPack || item.isActivity) return 0;
   if (item.isIntimacyItem || item.isLimitedShop) return 1;
   return 2;
 }
@@ -182,8 +232,12 @@ function registerAdminMallRoutes({
         }
 
         const isSoldOut = limitCount > 0 && boughtNum >= limitCount;
-        const itemIds = getDiscountItemIds(discount);
-        const dynamicImages = itemIds.map(getItemImageById).filter(Boolean);
+        const items = getDiscountItems(discount);
+        const itemIds = items.map(entry => entry.itemId);
+        const dynamicImages = items.map(entry => entry.image).filter(Boolean);
+        const isSeedPack = items.some(entry => entry.isSeed);
+        const isTimeLimited = isTimeLimitedEndTime(endTime);
+        const isActivity = discount.is_activity === true || isTimeLimited;
         const slotType = toNum(discount.slot_type) || 0;
         const isLimitedShop = slotType === MALL_SLOT_TYPES.LIMITED_SHOP;
         const isIntimacy = isIntimacyMallGoods(discount);
@@ -194,6 +248,7 @@ function registerAdminMallRoutes({
           name: meta.name || String(discount.name || `活动商品 #${id}`),
           type: toNum(discount.type) || 0,
           itemIds,
+          items,
           price,
           currencyId,
           ...currencyMeta,
@@ -203,11 +258,14 @@ function registerAdminMallRoutes({
           boughtNum,
           limitType,
           isSoldOut,
-          isActivity: discount.is_activity === true || endTime > 0,
+          isActivity,
+          isSeedPack,
+          isTimeLimited,
           isLimitedShop,
           isIntimacyItem: isIntimacy,
           sourceOrder,
           endTime,
+          displayEndTime: isTimeLimited ? endTime : 0,
           discount: discount.discount || "",
           images: meta.images || dynamicImages,
           layout: meta.layout || "single",
@@ -253,9 +311,12 @@ function registerAdminMallRoutes({
 
 module.exports = {
   compareMallGoods,
+  getDiscountItems,
   isActivityMallGoods,
   isIntimacyMallGoods,
   isLimitedShopMallGoods,
+  isSeedPackMallGoods,
+  isShortTermLimitedEndTime,
   registerAdminMallRoutes,
   shouldExposeMallGoods,
 };

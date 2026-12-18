@@ -54,6 +54,8 @@ export interface AutomationConfig {
   maple_market_auto_share_boost?: boolean
   // 限时活动：川蜀纪行
   travel_battle_pass_auto_claim?: boolean
+  // 限时活动：琼酿换万金
+  plum_wine_auto_claim_seed?: boolean
   // 常驻：宠物旅行
   pet_travel?: boolean
   pet_travel_auto_settle?: boolean

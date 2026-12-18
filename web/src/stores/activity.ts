@@ -800,6 +800,195 @@ export interface TravelBattlePassActivityData {
   rules: string[]
 }
 
+export interface ActivityRewardItemView {
+  itemId: number
+  count: number
+  itemName: string
+  image: string
+}
+
+export interface PlumWineDailySigninData {
+  activityId: number
+  startTime: number
+  endTime: number
+  claimActive: boolean
+  claimedToday: boolean
+  claimable: boolean
+  rewardId: number
+  rewardItem: ActivityRewardItemView
+  rewards: Array<{
+    id: number
+    desc: string
+    items: ActivityRewardItemView[]
+  }>
+  seedBagCount: number
+}
+
+export interface PlumWineBrewStepView {
+  index: number
+  multiplier: number
+  factor: number
+  amount: number
+  boosted: boolean
+}
+
+export interface PlumWineBrewData {
+  activityId: number
+  startTime: number
+  endTime: number
+  totalValue: number
+  step: number
+  stepCount: number
+  remainingSteps?: number
+  stepMultipliers: number[]
+  stepAmounts: number[]
+  canClaim: boolean
+  isSettled: boolean
+  inProgress: boolean
+  canStart: boolean
+  canStep: boolean
+  baseMultiplier: number
+  allowedItemIds: number[]
+  shareRewardMultiplier: number
+  shareMultiplierRatio: number
+  shareEstimateAmount?: number
+  totalMultiplierFactor: number
+  currentAmount: number
+  rewardItemId: number
+  rewardItemName: string
+  rewardItemImage: string
+  steps: PlumWineBrewStepView[]
+}
+
+export interface PlumWineMaterialItem {
+  uid: number
+  itemId: number
+  itemName: string
+  image: string
+  count: number
+  mutantTypes: number[]
+}
+
+export interface PlumWineActivityData {
+  activityId: number
+  signinActivityId: number
+  brewActivityId: number
+  title: string
+  timing: { startTime: number, endTime: number, phase: string }
+  dailySignin: PlumWineDailySigninData
+  brew: PlumWineBrewData
+  materials: PlumWineMaterialItem[]
+  totalMaterialCount: number
+  inventoryAvailable: boolean
+  seedInfo: ActivityRewardItemView
+  fruitInfo: ActivityRewardItemView
+  rulesTitle: string
+  rules: string[]
+}
+
+export interface InviteGiftTierView {
+  tierId: number
+  requiredInvites: number
+  status: number
+  statusLabel: string
+  canClaim: boolean
+  claimed: boolean
+  rewards: ActivityRewardItemView[]
+}
+
+export interface InviteGiftShopItemView {
+  id: number
+  order: number
+  name: string
+  desc: string
+  itemId: number
+  itemCount: number
+  image: string
+  items: ActivityRewardItemView[]
+  costItemId: number
+  costItemName: string
+  costItemImage: string
+  costCount: number
+  costs: ActivityRewardItemView[]
+  purchaseLimit: number
+  purchasedCount: number
+  remaining: number
+  soldOut: boolean
+  affordable: boolean
+  canBuy: boolean
+  categoryTag: string
+}
+
+export interface InviteGiftRestockRoundView {
+  roundId: number
+  startTime: number
+  stock: number
+}
+
+export interface InviteGiftPhysicalGoodsView {
+  id: number
+  order: number
+  name: string
+  desc: string
+  itemId: number
+  itemCount: number
+  image: string
+  costItemId: number
+  costItemName: string
+  costItemImage: string
+  costCount: number
+  stock: number
+  purchasedCount: number
+  purchaseLimit: number
+  quotaMode: number
+  nextRestockTime: number
+  restocks: InviteGiftRestockRoundView[]
+  exchanged: boolean
+  soldOut: boolean
+  affordable: boolean
+  canBuy: boolean
+}
+
+export interface InviteGiftActivityData {
+  activityId: number
+  mainActivityId: number
+  itemShopActivityId: number
+  giftShopActivityId: number
+  title: string
+  timing: { startTime: number, endTime: number, phase: string }
+  ticket: ActivityRewardItemView & { available: boolean }
+  inviteGift: {
+    activityId: number
+    validInvites: number
+    claimableTierCount: number
+    hasClaimable: boolean
+    tiers: InviteGiftTierView[]
+    conds: Array<{ inviteeType: number, params: number[] }>
+  }
+  itemShop: {
+    activityId: number
+    startTime: number
+    endTime: number
+    goods: InviteGiftShopItemView[]
+  }
+  giftShop: {
+    activityId: number
+    startTime: number
+    endTime: number
+    goods: InviteGiftPhysicalGoodsView[]
+  }
+  rulesTitle: string
+  rules: string[]
+}
+
+export type InviteGiftQueryKind = 'relations' | 'records'
+
+export interface InviteGiftQueryState {
+  data: any
+  loading: boolean
+  error: string
+}
+
 export const useActivityStore = defineStore('activity', () => {
   const mapleMarketActivity = ref<MapleMarketActivityData | null>(null)
   const mapleMarketLoading = ref(false)
@@ -816,24 +1005,49 @@ export const useActivityStore = defineStore('activity', () => {
   const travelBattlePassError = ref('')
   const travelBattlePassRetired = ref<{ reason: 'unavailable' | 'expired', message: string } | null>(null)
   const travelBattlePassOperating = ref('')
+  const plumWineActivity = ref<PlumWineActivityData | null>(null)
+  const plumWineLoading = ref(false)
+  const plumWineError = ref('')
+  const plumWineRetired = ref<{ reason: 'unavailable' | 'expired', message: string } | null>(null)
+  const plumWineOperating = ref('')
+  const inviteGiftActivity = ref<InviteGiftActivityData | null>(null)
+  const inviteGiftLoading = ref(false)
+  const inviteGiftError = ref('')
+  const inviteGiftRetired = ref<{ reason: 'unavailable' | 'expired', message: string } | null>(null)
+  const inviteGiftOperating = ref('')
+  const inviteGiftQueries = ref<Record<InviteGiftQueryKind, InviteGiftQueryState>>({
+    relations: { data: null, loading: false, error: '' },
+    records: { data: null, loading: false, error: '' },
+  })
 
   let activityLifecycleSeq = 0
   let fetchSeq = 0
   let operateSeq = 0
   let travelFetchSeq = 0
   let travelOperateSeq = 0
+  let plumWineFetchSeq = 0
+  let plumWineOperateSeq = 0
+  let inviteGiftFetchSeq = 0
+  let inviteGiftOperateSeq = 0
   const querySeq: Record<MapleMarketQueryKind, number> = { stall: 0, shop: 0, records: 0 }
+  const inviteGiftQuerySeq: Record<InviteGiftQueryKind, number> = { relations: 0, records: 0 }
   let activeAccountId = ''
 
   function cancelActivityReads() {
     ++activityLifecycleSeq
     ++fetchSeq
     ++travelFetchSeq
+    ++plumWineFetchSeq
+    ++inviteGiftFetchSeq
     ++querySeq.stall
     ++querySeq.shop
     ++querySeq.records
+    ++inviteGiftQuerySeq.relations
+    ++inviteGiftQuerySeq.records
     mapleMarketLoading.value = false
     travelBattlePassLoading.value = false
+    plumWineLoading.value = false
+    inviteGiftLoading.value = false
   }
 
   function clearActivityData() {
@@ -852,6 +1066,18 @@ export const useActivityStore = defineStore('activity', () => {
     travelBattlePassError.value = ''
     travelBattlePassRetired.value = null
     travelBattlePassOperating.value = ''
+    plumWineActivity.value = null
+    plumWineError.value = ''
+    plumWineRetired.value = null
+    plumWineOperating.value = ''
+    inviteGiftActivity.value = null
+    inviteGiftError.value = ''
+    inviteGiftRetired.value = null
+    inviteGiftOperating.value = ''
+    inviteGiftQueries.value = {
+      relations: { data: null, loading: false, error: '' },
+      records: { data: null, loading: false, error: '' },
+    }
   }
 
   async function fetchMapleMarketActivity(accountId: string, options: { force?: boolean } = {}) {
@@ -1057,6 +1283,194 @@ export const useActivityStore = defineStore('activity', () => {
     }
   }
 
+  async function fetchPlumWineActivity(accountId: string, options: { force?: boolean } = {}) {
+    if (!accountId)
+      return { ok: false, error: '未选择账号' }
+    if (options.force && plumWineRetired.value)
+      plumWineRetired.value = null
+    activeAccountId = String(accountId)
+    const reqId = ++plumWineFetchSeq
+    const lifecycle = activityLifecycleSeq
+    plumWineLoading.value = true
+    plumWineError.value = ''
+    try {
+      const { data } = await api.get('/api/activity/plum-wine', {
+        headers: { 'x-account-id': accountId },
+      })
+      if (reqId !== plumWineFetchSeq || lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      if (data?.unavailable) {
+        plumWineActivity.value = null
+        plumWineRetired.value = {
+          reason: data.expired ? 'expired' : 'unavailable',
+          message: String(data.error || '琼酿换万金暂不可用'),
+        }
+        return { ok: false, unavailable: true, error: plumWineRetired.value.message }
+      }
+      if (data?.ok && data.activity) {
+        plumWineActivity.value = data.activity
+        plumWineRetired.value = null
+        return { ok: true, activity: data.activity }
+      }
+      plumWineError.value = String(data?.error || '读取琼酿换万金活动失败')
+      return { ok: false, error: plumWineError.value }
+    }
+    catch (err: any) {
+      if (reqId !== plumWineFetchSeq || lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      plumWineError.value = String(err?.response?.data?.error || err?.message || '读取琼酿换万金活动失败')
+      return { ok: false, error: plumWineError.value }
+    }
+    finally {
+      if (reqId === plumWineFetchSeq)
+        plumWineLoading.value = false
+    }
+  }
+
+  async function operatePlumWine(accountId: string, action: string, input: Record<string, unknown> = {}) {
+    if (!accountId)
+      return { ok: false, error: '未选择账号' }
+    if (plumWineOperating.value)
+      return { ok: false, error: '已有操作正在执行中，请稍候' }
+    const opId = ++plumWineOperateSeq
+    const lifecycle = activityLifecycleSeq
+    plumWineOperating.value = action
+    try {
+      const { data } = await api.post('/api/activity/plum-wine/operate', { action, input }, {
+        headers: { 'x-account-id': accountId },
+      })
+      if (lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      if (data?.ok) {
+        await fetchPlumWineActivity(accountId, { force: true })
+        return data
+      }
+      return { ok: false, error: String(data?.error || '操作失败'), ...(data || {}) }
+    }
+    catch (err: any) {
+      if (lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      return {
+        ok: false,
+        error: String(err?.response?.data?.error || err?.message || '操作失败'),
+        code: err?.response?.data?.code,
+      }
+    }
+    finally {
+      if (opId === plumWineOperateSeq)
+        plumWineOperating.value = ''
+    }
+  }
+
+  async function fetchInviteGiftActivity(accountId: string, options: { force?: boolean } = {}) {
+    if (!accountId)
+      return { ok: false, error: '未选择账号' }
+    if (options.force && inviteGiftRetired.value)
+      inviteGiftRetired.value = null
+    activeAccountId = String(accountId)
+    const reqId = ++inviteGiftFetchSeq
+    const lifecycle = activityLifecycleSeq
+    inviteGiftLoading.value = true
+    inviteGiftError.value = ''
+    try {
+      const { data } = await api.get('/api/activity/invite-gift', {
+        headers: { 'x-account-id': accountId },
+      })
+      if (reqId !== inviteGiftFetchSeq || lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      if (data?.unavailable) {
+        inviteGiftActivity.value = null
+        inviteGiftRetired.value = {
+          reason: data.expired ? 'expired' : 'unavailable',
+          message: String(data.error || '邀友兑好礼暂不可用'),
+        }
+        return { ok: false, unavailable: true, error: inviteGiftRetired.value.message }
+      }
+      if (data?.ok && data.activity) {
+        inviteGiftActivity.value = data.activity
+        inviteGiftRetired.value = null
+        return { ok: true, activity: data.activity }
+      }
+      inviteGiftError.value = String(data?.error || '读取邀友兑好礼活动失败')
+      return { ok: false, error: inviteGiftError.value }
+    }
+    catch (err: any) {
+      if (reqId !== inviteGiftFetchSeq || lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      inviteGiftError.value = String(err?.response?.data?.error || err?.message || '读取邀友兑好礼活动失败')
+      return { ok: false, error: inviteGiftError.value }
+    }
+    finally {
+      if (reqId === inviteGiftFetchSeq)
+        inviteGiftLoading.value = false
+    }
+  }
+
+  async function queryInviteGift(accountId: string, kind: InviteGiftQueryKind) {
+    if (!accountId)
+      return { ok: false, error: '未选择账号' }
+    const reqId = ++inviteGiftQuerySeq[kind]
+    const lifecycle = activityLifecycleSeq
+    inviteGiftQueries.value[kind] = { ...inviteGiftQueries.value[kind], loading: true, error: '' }
+    try {
+      const { data } = await api.get('/api/activity/invite-gift/query', {
+        params: { kind },
+        headers: { 'x-account-id': accountId },
+      })
+      if (reqId !== inviteGiftQuerySeq[kind] || lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      if (data?.ok) {
+        inviteGiftQueries.value[kind] = { data, loading: false, error: '' }
+        return { ok: true, data }
+      }
+      const error = String(data?.error || '查询失败')
+      inviteGiftQueries.value[kind] = { ...inviteGiftQueries.value[kind], loading: false, error }
+      return { ok: false, error }
+    }
+    catch (err: any) {
+      if (reqId !== inviteGiftQuerySeq[kind] || lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      const error = String(err?.response?.data?.error || err?.message || '查询失败')
+      inviteGiftQueries.value[kind] = { ...inviteGiftQueries.value[kind], loading: false, error }
+      return { ok: false, error, code: err?.response?.data?.code }
+    }
+  }
+
+  async function operateInviteGift(accountId: string, action: string, input: Record<string, unknown> = {}) {
+    if (!accountId)
+      return { ok: false, error: '未选择账号' }
+    if (inviteGiftOperating.value)
+      return { ok: false, error: '已有操作正在执行中，请稍候' }
+    const opId = ++inviteGiftOperateSeq
+    const lifecycle = activityLifecycleSeq
+    inviteGiftOperating.value = action
+    try {
+      const { data } = await api.post('/api/activity/invite-gift/operate', { action, input }, {
+        headers: { 'x-account-id': accountId },
+      })
+      if (lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      if (data?.ok) {
+        await fetchInviteGiftActivity(accountId, { force: true })
+        return data
+      }
+      return { ok: false, error: String(data?.error || '操作失败'), ...(data || {}) }
+    }
+    catch (err: any) {
+      if (lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      return {
+        ok: false,
+        error: String(err?.response?.data?.error || err?.message || '操作失败'),
+        code: err?.response?.data?.code,
+      }
+    }
+    finally {
+      if (opId === inviteGiftOperateSeq)
+        inviteGiftOperating.value = ''
+    }
+  }
+
   return {
     mapleMarketActivity,
     mapleMarketLoading,
@@ -1069,11 +1483,27 @@ export const useActivityStore = defineStore('activity', () => {
     travelBattlePassError,
     travelBattlePassRetired,
     travelBattlePassOperating,
+    plumWineActivity,
+    plumWineLoading,
+    plumWineError,
+    plumWineRetired,
+    plumWineOperating,
+    inviteGiftActivity,
+    inviteGiftLoading,
+    inviteGiftError,
+    inviteGiftRetired,
+    inviteGiftOperating,
+    inviteGiftQueries,
     fetchMapleMarketActivity,
     queryMapleMarket,
     operateMapleMarket,
     fetchTravelBattlePassActivity,
     operateTravelBattlePass,
+    fetchPlumWineActivity,
+    operatePlumWine,
+    fetchInviteGiftActivity,
+    queryInviteGift,
+    operateInviteGift,
     clearActivityData,
     cancelActivityReads,
   }
