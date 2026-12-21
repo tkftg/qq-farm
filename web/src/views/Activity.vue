@@ -51,6 +51,7 @@ const {
 type ActivityTabKey = 'plum-wine' | 'invite-gift' | 'travel-battle-pass' | 'maple-market'
 
 const activeTab = ref<ActivityTabKey>('plum-wine')
+const showExpiredActivities = ref(false)
 const showActivityAnalysis = ref(false)
 const actionFeedback = ref<{ ok: boolean, message: string } | null>(null)
 const mapleAutoSaving = ref(false)
@@ -59,7 +60,84 @@ const plumWineAutoSaving = ref(false)
 let autoRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let isUnmounted = false
 
+function isActivityExpiredOrRetired(activity: any, retired: { reason: string, message: string } | null) {
+  if (retired)
+    return true
+  if (!activity)
+    return false
+  if (activity.timing?.phase === 'ended')
+    return true
+  const endSec = Number(activity.timing?.endTime || activity.endTime || 0)
+  if (endSec > 0 && Math.floor(Date.now() / 1000) >= endSec)
+    return true
+  return false
+}
+
+const allTabs = computed(() => [
+  {
+    key: 'plum-wine' as ActivityTabKey,
+    label: '琼酿换万金',
+    icon: 'i-carbon-drink-02',
+    badge: plumWineActivity.value?.dailySignin?.claimable ? '可领' : '',
+    hidden: isActivityExpiredOrRetired(plumWineActivity.value, plumWineRetired.value),
+    loading: plumWineLoading.value,
+  },
+  {
+    key: 'invite-gift' as ActivityTabKey,
+    label: '邀友兑好礼',
+    icon: 'i-carbon-user-follow',
+    badge: inviteGiftActivity.value?.inviteGift?.hasClaimable
+      ? String(inviteGiftActivity.value.inviteGift.claimableTierCount)
+      : '',
+    hidden: isActivityExpiredOrRetired(inviteGiftActivity.value, inviteGiftRetired.value),
+    loading: inviteGiftLoading.value,
+  },
+  {
+    key: 'travel-battle-pass' as ActivityTabKey,
+    label: '川蜀纪行',
+    icon: 'i-carbon-compass',
+    badge: travelBattlePassActivity.value?.fund?.hasClaimable
+      ? String(travelBattlePassActivity.value.fund.claimableTierCount)
+      : '',
+    hidden: isActivityExpiredOrRetired(travelBattlePassActivity.value, travelBattlePassRetired.value),
+    loading: travelBattlePassLoading.value,
+  },
+  {
+    key: 'maple-market' as ActivityTabKey,
+    label: '以薯换福',
+    icon: 'i-carbon-gift',
+    badge: '',
+    hidden: isActivityExpiredOrRetired(mapleMarketActivity.value, mapleMarketRetired.value),
+    loading: mapleMarketLoading.value,
+  },
+])
+
+const hiddenExpiredCount = computed(() => allTabs.value.filter(t => t.hidden).length)
+const visibleTabs = computed(() => (
+  showExpiredActivities.value ? allTabs.value : allTabs.value.filter(t => !t.hidden)
+))
+const anyActivityLoading = computed(() => allTabs.value.some(t => t.loading))
+const pickerGridClass = computed(() => {
+  const count = visibleTabs.value.length
+  if (count <= 1)
+    return 'grid-cols-1 sm:max-w-xs'
+  if (count === 2)
+    return 'grid-cols-2 sm:max-w-xl'
+  if (count === 3)
+    return 'grid-cols-2 lg:grid-cols-3'
+  return 'grid-cols-2 lg:grid-cols-4'
+})
+
+watch(visibleTabs, (tabs) => {
+  if (!tabs.length)
+    return
+  if (!tabs.some(t => t.key === activeTab.value))
+    activeTab.value = tabs[0]!.key
+}, { immediate: true })
+
 const activeLoading = computed(() => {
+  if (!visibleTabs.value.length)
+    return anyActivityLoading.value
   if (activeTab.value === 'plum-wine')
     return plumWineLoading.value
   if (activeTab.value === 'invite-gift')
@@ -107,6 +185,7 @@ watch(userStore, () => {
 watch(currentAccountId, (id) => {
   clearAutoRefreshTimer()
   actionFeedback.value = null
+  showExpiredActivities.value = false
   activityStore.clearActivityData()
   if (id) {
     void loadAllActivities(id)
@@ -142,6 +221,10 @@ function refreshActivity() {
   if (!currentAccountId.value)
     return
   actionFeedback.value = null
+  if (!visibleTabs.value.length) {
+    void loadAllActivities(currentAccountId.value, { force: true })
+    return
+  }
   if (activeTab.value === 'plum-wine') {
     void activityStore.fetchPlumWineActivity(currentAccountId.value, { force: true })
     return
@@ -358,6 +441,14 @@ async function handleToggleTravelAuto(value: boolean) {
             <span class="i-carbon-renew mr-1.5" />
             刷新活动
           </BaseButton>
+          <BaseButton
+            v-if="currentAccountId && hiddenExpiredCount > 0"
+            variant="secondary"
+            @click="showExpiredActivities = !showExpiredActivities"
+          >
+            <span class="mr-1.5" :class="showExpiredActivities ? 'i-carbon-view-off' : 'i-carbon-view'" />
+            {{ showExpiredActivities ? '隐藏已过期' : `已过期 (${hiddenExpiredCount})` }}
+          </BaseButton>
           <BaseButton v-if="userStore.isAdmin" variant="secondary" @click="showActivityAnalysis = true">
             <span class="i-carbon-analytics mr-1.5" />
             活动分析
@@ -383,64 +474,42 @@ async function handleToggleTravelAuto(value: boolean) {
       请先选择账号，再查看活动数据。
     </div>
     <template v-else>
-      <div class="activity-picker grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div v-if="visibleTabs.length" class="activity-picker grid gap-4" :class="pickerGridClass">
         <BaseButton
-          :aria-pressed="activeTab === 'plum-wine'"
+          v-for="tab in visibleTabs"
+          :key="tab.key"
+          :aria-pressed="activeTab === tab.key"
           variant="secondary"
           size="sm"
-          @click="activeTab = 'plum-wine'"
+          @click="activeTab = tab.key"
         >
-          <span class="i-carbon-drink-02 mr-2 text-xl" />
-          琼酿换万金
+          <span class="mr-2 text-xl" :class="tab.icon" />
+          {{ tab.label }}
           <span
-            v-if="plumWineActivity?.dailySignin?.claimable"
+            v-if="tab.hidden"
+            class="ml-1.5 rounded-full bg-gray-200 px-1.5 py-0.5 text-[11px] text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+          >
+            已结束
+          </span>
+          <span
+            v-else-if="tab.badge"
             class="ml-1.5 rounded-full bg-emerald-500 px-1.5 py-0.5 text-[11px] text-white"
           >
-            可领
+            {{ tab.badge }}
           </span>
-        </BaseButton>
-        <BaseButton
-          :aria-pressed="activeTab === 'invite-gift'"
-          variant="secondary"
-          size="sm"
-          @click="activeTab = 'invite-gift'"
-        >
-          <span class="i-carbon-user-follow mr-2 text-xl" />
-          邀友兑好礼
-          <span
-            v-if="inviteGiftActivity?.inviteGift?.hasClaimable"
-            class="ml-1.5 rounded-full bg-emerald-500 px-1.5 py-0.5 text-[11px] text-white"
-          >
-            {{ inviteGiftActivity.inviteGift.claimableTierCount }}
-          </span>
-        </BaseButton>
-        <BaseButton
-          :aria-pressed="activeTab === 'travel-battle-pass'"
-          variant="secondary"
-          size="sm"
-          @click="activeTab = 'travel-battle-pass'"
-        >
-          <span class="i-carbon-compass mr-2 text-xl" />
-          川蜀纪行
-          <span
-            v-if="travelBattlePassActivity?.fund?.hasClaimable"
-            class="ml-1.5 rounded-full bg-emerald-500 px-1.5 py-0.5 text-[11px] text-white"
-          >
-            {{ travelBattlePassActivity.fund.claimableTierCount }}
-          </span>
-        </BaseButton>
-        <BaseButton
-          :aria-pressed="activeTab === 'maple-market'"
-          variant="secondary"
-          size="sm"
-          @click="activeTab = 'maple-market'"
-        >
-          <span class="i-carbon-gift mr-2 text-xl" />
-          以薯换福
         </BaseButton>
       </div>
 
-      <template v-if="activeTab === 'plum-wine'">
+      <div v-if="!visibleTabs.length">
+        <div v-if="anyActivityLoading" role="status" class="loading-state rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+          正在读取限时活动数据...
+        </div>
+        <div v-else class="empty-state panel-frame p-10 text-center text-sm text-gray-500">
+          <p>当前暂无进行中的限时活动。</p>
+        </div>
+      </div>
+
+      <template v-else-if="activeTab === 'plum-wine'">
         <div v-if="plumWineLoading && !plumWineActivity" role="status" class="loading-state rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
           正在读取「琼酿换万金」活动数据...
         </div>
