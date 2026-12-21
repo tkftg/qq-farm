@@ -6,6 +6,7 @@ import { useAccountStore } from '@/stores/account'
 /** 面板渲染用的动物条目（由后端 buildPanelView 拍平） */
 export interface PastureAnimal {
   ranchInstId: number
+  husbandryType?: number
   slotIndex: number
   animalInstId: number
   animalId: number
@@ -13,6 +14,7 @@ export interface PastureAnimal {
   stage: number
   stageName: string
   canHarvest: boolean
+  canDeliver?: boolean
   canFeed: boolean
   producing: boolean
   grassBlocked: boolean
@@ -22,6 +24,38 @@ export interface PastureAnimal {
   expectedHarvestExp: number
   expectedProduceExp: number
   mutation: { type: number, tier: number, weightFinalX10: number, strokable: boolean } | null
+}
+
+export interface PastureAnimalOption {
+  id: number
+  name: string
+  husbandryType?: number
+  categoryLabel?: string
+}
+
+export interface PastureLabInfo {
+  available: boolean
+  error?: string
+  freeUsed?: number
+  freeLimit?: number
+  freeRemain?: number
+  buyUsed?: number
+  buyLimit?: number
+  buyRemain?: number
+  nextBuyPrice?: number
+  useDiamond?: boolean
+  currencyLabel?: string
+  hasNew?: boolean
+  nextResetAtMs?: number
+  nextResetInSec?: number
+  animals: PastureAnimalOption[]
+}
+
+export interface PastureLabResearchResult {
+  animalId: number
+  animalName: string
+  reward: { id: number, name: string, count: number } | null
+  state: Omit<PastureLabInfo, 'animals'>
 }
 
 export interface PastureShelf {
@@ -148,6 +182,10 @@ export const usePastureStore = defineStore('pasture', () => {
   const taskLoading = ref(false)
   /** 待核对操作（结果未知的写操作） */
   const ledger = ref<PastureLedgerEntry[]>([])
+  /** 育种室（动物研究所）状态 */
+  const lab = ref<PastureLabInfo | null>(null)
+  const labLoading = ref(false)
+  const labResearching = ref(false)
 
   function clearPastureData() {
     summary.value = emptySummary()
@@ -161,6 +199,7 @@ export const usePastureStore = defineStore('pasture', () => {
     tasks.value = []
     taskSummary.value = { total: 0, claimable: 0 }
     ledger.value = []
+    lab.value = null
   }
 
   function isCurrentAccount(accountId: string) {
@@ -390,6 +429,68 @@ export const usePastureStore = defineStore('pasture', () => {
     }
   }
 
+  /** 读取育种室状态 */
+  async function fetchLab(accountId: string) {
+    if (!accountId)
+      return
+    const requestedId = String(accountId)
+    labLoading.value = true
+    try {
+      const { data } = await api.get('/api/pasture/lab', {
+        headers: { 'x-account-id': accountId },
+      })
+      if (!isCurrentAccount(requestedId))
+        return
+      if (data && data.ok && data.data)
+        lab.value = data.data as PastureLabInfo
+    }
+    catch { /* 育种室作为附加能力，失败不打断牧场主流程 */ }
+    finally {
+      if (isCurrentAccount(requestedId))
+        labLoading.value = false
+    }
+  }
+
+  /** 育种室手动培育指定动物 */
+  async function researchAnimal(accountId: string, animalId: number) {
+    if (!accountId || !animalId)
+      return null
+    const requestedId = String(accountId)
+    labResearching.value = true
+    error.value = ''
+    try {
+      const { data } = await api.post('/api/pasture/lab/research', { animalId }, {
+        headers: { 'x-account-id': accountId },
+      })
+      if (!isCurrentAccount(requestedId))
+        return null
+      if (data && data.ok && data.data) {
+        const result = data.data as PastureLabResearchResult
+        if (lab.value && result.state) {
+          lab.value = {
+            ...lab.value,
+            ...result.state,
+          }
+        }
+        else {
+          await fetchLab(accountId)
+        }
+        return result
+      }
+      error.value = (data && data.error) || '育种室培育失败'
+      return null
+    }
+    catch (e: any) {
+      if (isCurrentAccount(requestedId))
+        error.value = e?.response?.data?.error || e?.message || '育种室培育失败'
+      return null
+    }
+    finally {
+      if (isCurrentAccount(requestedId))
+        labResearching.value = false
+    }
+  }
+
   return {
     summary,
     animals,
@@ -405,6 +506,9 @@ export const usePastureStore = defineStore('pasture', () => {
     taskSummary,
     taskLoading,
     ledger,
+    lab,
+    labLoading,
+    labResearching,
     clearPastureData,
     fetchPasture,
     operate,
@@ -414,5 +518,7 @@ export const usePastureStore = defineStore('pasture', () => {
     operateAction,
     fetchLedger,
     acknowledge,
+    fetchLab,
+    researchAnimal,
   }
 })

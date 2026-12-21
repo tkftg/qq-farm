@@ -14,12 +14,12 @@ const { getPastureAnimalName } = require('../config/gameConfig');
 
 // ─── 常量 ───
 
-/** 动物阶段（抓包观察值，仅用于日志与兜底判断） */
-const STAGE_INFANT = 1;
-const STAGE_GROWING = 2;
-const STAGE_PRODUCING_ACTUAL = 3;   // 抓包：producing 41/45
-const STAGE_UNKNOWN_4 = 4;          // 语义未确认
-const STAGE_HARVESTABLE = 5;        // 抓包：can_harvest 4/4
+/** 动物阶段（已对齐 QQ 1.18.2.24 官方 AnimalStage 枚举） */
+const STAGE_INFANT = 1;            // ANIMAL_STAGE_CUB（幼崽）
+const STAGE_GROWING = 2;           // ANIMAL_STAGE_GROWING（成长）
+const STAGE_PRODUCING_ACTUAL = 3;  // ANIMAL_STAGE_PRODUCING（生产）
+const STAGE_MATURE = 4;            // ANIMAL_STAGE_MATURE（成熟中，已产完待出栏）
+const STAGE_HARVESTABLE = 5;       // ANIMAL_STAGE_GAIN（可收获/出栏）
 
 /** 牧草低于该值视为需要补草（牧草机容量 100，实测 72 仍可运转） */
 const GRASS_LOW_THRESHOLD = 20;
@@ -41,16 +41,20 @@ function normalizeSells(list) {
 }
 
 /** 把一条 AnimalInst 拍平成扁平结构 */
-function normalizeAnimal(animal, ranchInstId) {
+function normalizeAnimal(animal, ranchInstId, husbandryType = 0) {
     const mutation = animal.mutation || null;
+    const hasExplicitCanDeliver = animal.can_deliver !== undefined && animal.can_deliver !== null;
     return {
         ranchInstId: toNum(animal.ranch_inst_id) || ranchInstId,
+        husbandryType: toNum(husbandryType),
         slotIndex: toNum(animal.slot_index),
         animalInstId: toNum(animal.animal_inst_id),
         animalId: toNum(animal.animal_id),
         stage: toNum(animal.stage),
         produceCount: toNum(animal.produce_count),
         canHarvest: !!animal.can_harvest,
+        canDeliver: hasExplicitCanDeliver ? !!animal.can_deliver : null,
+        deliveringUntilMs: toNum(animal.delivering_until_ms),
         canFeed: !!animal.can_feed,
         canDonate: !!animal.can_donate,
         grassBlocked: !!animal.grass_blocked,
@@ -131,6 +135,7 @@ function analyzeRanches(ranches, options = {}) {
 
     for (const ranch of list) {
         const ranchInstId = toNum(ranch.ranch_inst_id);
+        const husbandryType = toNum(ranch.husbandry_type);
         const capacity = toNum(ranch.capacity);
         const animals = asArray(ranch.animals);
         totalAnimals += animals.length;
@@ -146,7 +151,7 @@ function analyzeRanches(ranches, options = {}) {
 
         // 动物
         for (const rawAnimal of animals) {
-            const animal = normalizeAnimal(rawAnimal, ranchInstId);
+            const animal = normalizeAnimal(rawAnimal, ranchInstId, husbandryType);
             allAnimals.push(animal);
             if (animal.canHarvest) {
                 harvestable.push(animal);
@@ -159,10 +164,15 @@ function analyzeRanches(ranches, options = {}) {
             } else if (animal.producing) {
                 producing.push(animal);
             }
-            // 到了生产阶段却没在产：需要 TriggerProduce
-            if (!animal.producing && !animal.canHarvest
-                && Number(animal.stage) >= STAGE_PRODUCING_ACTUAL
-                && !Number(animal.produceCount)) {
+            // 到了生产阶段却没开工：优先以服务端 can_deliver 标志为准（支持多轮生产）；
+            // 旧快照未下发 can_deliver 时，兜底判断生产期且尚未开工的动物。
+            const readyToDeliver = animal.canDeliver === true
+                || (animal.canDeliver === null
+                    && !animal.producing
+                    && !animal.canHarvest
+                    && Number(animal.stage) === STAGE_PRODUCING_ACTUAL
+                    && !Number(animal.produceCount));
+            if (readyToDeliver && !animal.canHarvest) {
                 needsProduce.push(animal);
             }
             // 抚摸与阶段无关：只要有 strokable 就记下来（抓包确认抚摸能推进产出）
@@ -180,7 +190,7 @@ function analyzeRanches(ranches, options = {}) {
         const usedSlots = new Set(animals.map(a => toNum(a.slot_index)));
         for (let slot = 1; slot <= capacity; slot += 1) {
             if (!usedSlots.has(slot)) {
-                emptySlots.push({ ranchInstId, slotIndex: slot });
+                emptySlots.push({ ranchInstId, slotIndex: slot, husbandryType });
             }
         }
 
@@ -248,19 +258,19 @@ function msUntilNextProduce(analysis, nowMs = Date.now()) {
 }
 
 /**
- * 阶段中文名。取值根据抓包统计反推（stage → 出现次数 / can_harvest / can_feed / producing）：
- *   1: 66/0/66/0   → 幼崽（全部需要投喂）
- *   2:  1/0/1/0    → 成长
- *   3: 45/0/41/41  → 生产（producing 占多数）
- *   4:  4/0/4/0    → 语义未确认，保留数字显示
- *   5:  4/4/0/0    → 可收（can_harvest 全部为真）
- * 4 没有足够证据命名，不编造。
+ * 阶段中文名（已对齐 QQ 1.18.2.24 官方 AnimalStage 枚举）：
+ *   1: ANIMAL_STAGE_CUB       → 幼崽
+ *   2: ANIMAL_STAGE_GROWING   → 成长
+ *   3: ANIMAL_STAGE_PRODUCING → 生产
+ *   4: ANIMAL_STAGE_MATURE    → 成熟中（已产完，倒计时等待出栏）
+ *   5: ANIMAL_STAGE_GAIN      → 可出栏（can_harvest 为真）
  */
 const STAGE_NAMES = {
     [STAGE_INFANT]: '幼崽',
     [STAGE_GROWING]: '成长',
     [STAGE_PRODUCING_ACTUAL]: '生产',
-    [STAGE_HARVESTABLE]: '可收',
+    [STAGE_MATURE]: '成熟中',
+    [STAGE_HARVESTABLE]: '可出栏',
 };
 
 /**
@@ -291,6 +301,7 @@ function buildPanelView(analysis, now = Date.now()) {
             const readyAt = animal.produceReadyAtMs || animal.matureReadyAtMs || 0;
             animals.push({
                 ranchInstId: animal.ranchInstId,
+                husbandryType: animal.husbandryType,
                 slotIndex: animal.slotIndex,
                 animalInstId: animal.animalInstId,
                 animalId: animal.animalId,
@@ -298,6 +309,7 @@ function buildPanelView(analysis, now = Date.now()) {
                 stage: animal.stage,
                 stageName: STAGE_NAMES[animal.stage] || `阶段${animal.stage}`,
                 canHarvest: animal.canHarvest,
+                canDeliver: animal.canDeliver === true,
                 canFeed: animal.canFeed,
                 producing: animal.producing,
                 grassBlocked: animal.grassBlocked,
@@ -364,7 +376,8 @@ module.exports = {
     STAGE_INFANT,
     STAGE_GROWING,
     STAGE_PRODUCING_ACTUAL,
-    STAGE_UNKNOWN_4,
+    STAGE_MATURE,
+    STAGE_UNKNOWN_4: STAGE_MATURE,
     STAGE_HARVESTABLE,
     GRASS_LOW_THRESHOLD,
     analyzeRanches,

@@ -33,6 +33,7 @@ const MALL_SERVICE = 'gamepb.mallpb.MallService';
 const TASK_SERVICE = 'gamepb.taskpb.TaskService';
 const SHARE_SERVICE = 'gamepb.sharepb.ShareService';
 const ACTIVITY_SERVICE = 'gamepb.activitypb.ActivityService';
+const RANCH_LAB_SERVICE = 'gamepb.ranchlabpb.RanchLabService';
 
 /** 牧场场景 ID（农场 = 1） */
 const RANCH_SCENE_ID = 2;
@@ -53,7 +54,9 @@ const BUCKET_ORGANIC = 7004;
 const RANCH_EXP_ITEM_ID = 1102;
 
 /**
- * 动物类道具的 item_id 段（抓包实测：60001~60008 全部是动物）。
+ * 动物类幼崽道具的 item_id 段（已对齐 QQ 1.18.2.24 官方 ItemInfo.json type=105）：
+ *   窝类：普通 60001~60999、巨大 65001~65999、闪耀 67001~67999
+ *   棚类：普通 70001~70999、巨大 75001~75999
  * 动物商店里 goods.goods_id 是 10002 起，goods.item_id 才是动物种类号。
  */
 const ANIMAL_ITEM_ID_MIN = 60000;
@@ -65,7 +68,19 @@ const ANIMAL_SHOP_CANDIDATES = [2, 4, 5];
 function isAnimalItemId(itemId) {
     // protobufjs 解 int64 给的是 Long 对象，Number(Long) 不可靠，统一走 toNum
     const id = toNum(itemId);
-    return id >= ANIMAL_ITEM_ID_MIN && id <= ANIMAL_ITEM_ID_MAX;
+    return (id >= 60001 && id <= 60999)
+        || (id >= 65001 && id <= 65999)
+        || (id >= 67001 && id <= 67999)
+        || (id >= 70001 && id <= 70999)
+        || (id >= 75001 && id <= 75999);
+}
+
+/** 根据幼崽/动物 item_id 判定栏舍类型：1 = 窝（COOP），2 = 棚（SHED），0 = 未知 */
+function getAnimalHusbandryType(itemId) {
+    const id = toNum(itemId);
+    if ((id >= 60001 && id <= 60999) || (id >= 65001 && id <= 65999) || (id >= 67001 && id <= 67999)) return 1;
+    if ((id >= 70001 && id <= 70999) || (id >= 75001 && id <= 75999)) return 2;
+    return 0;
 }
 
 // ─── 内部辅助 ───
@@ -142,12 +157,11 @@ async function getAllCells() {
 // ─── 牧场操作 ───
 
 /**
- * 收获。op 的语义由真机服务端错误码确定：
- *   1 —— 一键收获（把可收获动物收出栏，同时收货架）
- *   2 —— 只收产物；没有可收产物时返回业务码 1045229「当前没有可收取的产物」
- *   4 —— 指定动物（配 animals）或指定货架（配 shelves）
- * 混用会让产物走「收获出栏」路径、产物不入账只给经验，
- * 表现出来就是牧场一直在跑却在亏牧场币。
+ * 收获。op 对应官方 HarvestRanchOp 枚举：
+ *   1 —— HARVEST_RANCH_OP_ALL：一键全收（可出栏动物 + 货架产物）
+ *   2 —— HARVEST_RANCH_OP_SHELVES：只收货架产物；无货架产物时回 1045229
+ *   3 —— HARVEST_RANCH_OP_ANIMALS：只收成熟可出栏动物
+ *   4 —— HARVEST_RANCH_OP_PICKED：指定 animals 或 shelves
  *
  * @param {{op?:number, ranchIds?:number[], animals?:{ranchInstId:number,animalInstId:number}[], shelves?:{ranchInstId:number,slotIndex:number}[]}} opts
  */
@@ -785,6 +799,30 @@ function resetAnimalShopCacheForTests() {
     animalShopCache = null;
 }
 
+// ─── 育种室（动物研究所 RanchLabService）───
+
+/** 拉取育种室状态（免费次数、可购次数、下次重置时间、付费币种与价格）。 */
+async function getLabInfo() {
+    return sendPastureRequest(
+        RANCH_LAB_SERVICE, 'GetLabInfo',
+        types.RanchGetLabInfoRequest, types.RanchGetLabInfoReply,
+        {}
+    );
+}
+
+/**
+ * 育种室研究/培育指定动物，获得对应普通/巨大/闪耀幼崽。
+ * @param {number} animalId - 基础动物种类号（如 60001 鸡、70001 羊）
+ */
+async function researchAnimal(animalId, options = {}) {
+    return sendPastureRequest(
+        RANCH_LAB_SERVICE, 'ResearchAnimal',
+        types.RanchResearchAnimalRequest, types.RanchResearchAnimalReply,
+        { animal_id: toLong(animalId) },
+        options
+    );
+}
+
 // ─── 活动 ───
 
 async function getRanchActivities() {
@@ -809,6 +847,7 @@ module.exports = {
     TASK_SERVICE,
     SHARE_SERVICE,
     ACTIVITY_SERVICE,
+    RANCH_LAB_SERVICE,
 
     // 常量
     RANCH_SCENE_ID,
@@ -840,6 +879,7 @@ module.exports = {
     getRanchWeightScore,
     getAnimalShop,
     getRanchActivities,
+    getLabInfo,
     checkCanShare,
 
     // 动作
@@ -872,11 +912,13 @@ module.exports = {
     addFeed,
     upgradeBuilding,
     completeBuildingUpgrade,
+    researchAnimal,
     collectProduce,
 
     // 工具 / 测试
     resetAnimalShopCacheForTests,
     isAnimalItemId,
+    getAnimalHusbandryType,
     selfGid,
     sumCount,
     buyGoods,

@@ -115,7 +115,7 @@ function setupMocks(options = {}) {
         getIllustratedList: async () => ({ has_claimable_reward: false, total_rewards: [] }),
         getRanchWeightScore: async () => ({ levels: [] }),
         getRanchDetail: async () => { calls.push('getRanchDetail'); return options.reply || ranchReply(); },
-        harvestRanch: async () => { calls.push('harvestRanch'); return options.harvestReply || { ranches: [] }; },
+        harvestRanch: async (opts = {}) => { calls.push('harvestRanch'); calls.push(`harvestOp:${opts.op || 1}`); return options.harvestReply || { ranches: [] }; },
         feedAnimal: async (targets) => { calls.push('feedAnimal'); calls.push(`feed:${targets.length}`); return { ranches: [] }; },
         cleanAllRanch: async () => { calls.push('cleanAllRanch'); return { ranches: [] }; },
         getFacilityDetail: async () => {
@@ -189,29 +189,23 @@ test('checkPasture：总开关关闭时直接退出', async () => {
     assert.deepEqual(calls, []);
 });
 
-test('runPastureOperation：全开时按 收货架→收获→投喂→清理→补草 执行', async () => {
-    // 默认只收蛋、不把动物收出栏（那样栏位会空掉）。这里验证编排顺序，
-    // 所以显式打开收动物出栏。
-    const { orchestrator, calls } = setupMocks({ auto: { pasture_harvest_animals: true } });
+test('runPastureOperation：全开时按 收获→清理→补草 执行（不误烧罐头）', async () => {
+    const { orchestrator, calls } = setupMocks();
     const result = await orchestrator.runPastureOperation('all');
 
     assert.equal(result.hadWork, true);
-    // 依次发生：拉详情 → 收获 → 投喂 → 清理（投喂走牧草机 AddFeed）
+    // 依次发生：拉详情 → 收获（成熟动物出栏 op=3） → 清理 → 补草（牧草机 AddFeed）
     assert.equal(calls[0], 'getRanchDetail');
     const harvestIdx = calls.indexOf('harvestRanch');
-    const feedIdx = calls.indexOf('addFeed');
-    // 清理默认走定点 CleanRanch（有 hazard_id 时）
     const cleanIdx = Math.max(calls.indexOf('cleanRanch'), calls.indexOf('cleanAllRanch'));
+    const grassIdx = calls.indexOf('addFeed');
     assert.ok(harvestIdx > 0, '应执行收获');
-    // AnimalService.FeedAnimal 是「喂罐头」，会自动烧掉玩家的罐头（真机 1045234 已证实），
-    // 免费投喂只能走牧草机。这条断言是防回归的关键。
-    assert.equal(calls.includes('feedAnimal'), false, '投喂绝不能调用 FeedAnimal');
-    assert.ok(feedIdx > harvestIdx, '投喂（补草）应在收获之后');
-    assert.ok(cleanIdx > feedIdx, '清理应在投喂之后');
+    // AnimalService.FeedAnimal 是「喂罐头」，未显式开启分桶罐头开关时绝不调用
+    assert.equal(calls.includes('feedAnimal'), false, '未开启罐头喂养时绝不能调用 FeedAnimal');
+    assert.ok(cleanIdx > harvestIdx, '清理应在收获之后');
+    assert.ok(grassIdx > cleanIdx, '补草应在清理之后');
     assert.equal(calls.filter(c => c === 'addFeed').length, 1, '补草只发生一次');
-    // fixture 有 2 个空栏但背包没动物、买动物开关关着，所以补栏不入 actions；
-    // 「补草」阶段因为投喂阶段已经补过而落在冷却里，只剩 refill_grass 的语义
-    assert.deepEqual(result.actions, ['harvest', 'feed', 'clean']);
+    assert.deepEqual(result.actions, ['harvest', 'clean', 'refill_grass']);
 });
 
 test('runPastureOperation：细分开关能单独关掉某一项', async () => {
@@ -705,7 +699,7 @@ test('只有货架有产物时也要发 HarvestRanch（官方抓包：捡蛋就�
     assert.ok(result.actions.includes('collect_shelves'), '动作记为捡蛋');
 });
 
-test('有货架产物时只收产物（type=2），动物不出栏', async () => {
+test('货架与成熟动物并存时，自动收获发 op=1 一次全收（对应农场自动收菜）', async () => {
     const reply = {
         ranches: [{
             ranch_inst_id: 10001,
@@ -718,7 +712,7 @@ test('有货架产物时只收产物（type=2），动物不出栏', async () =>
             ],
             shelves: [{
                 slot_index: 1, total_remain: 3, can_collect: true,
-                lots: [{ item_id: 1007, base_num: 3, remain_num: 3, animal_id: 60003 }],
+                lots: [{ item_id: 1060003, base_num: 3, remain_num: 3, animal_id: 60003 }],
             }],
         }],
     };
@@ -729,13 +723,14 @@ test('有货架产物时只收产物（type=2），动物不出栏', async () =>
     });
 
     const result = await orchestrator.runPastureOperation('harvest');
-    const harvestCalls = calls.filter(c => String(c).startsWith('harvestRanch'));
-    assert.equal(harvestCalls.length, 1, '仍只发一次');
-    assert.ok(result.actions.includes('collect_shelves'), '动作记为捡蛋');
-    assert.ok(!result.actions.includes('harvest'), '有产物时不该把动物收出栏');
+    const harvestCalls = calls.filter(c => c === 'harvestRanch');
+    assert.equal(harvestCalls.length, 1, '一次 HarvestRanch 即可全收');
+    assert.ok(calls.includes('harvestOp:1'), '既有货架又有成熟动物时应发 op=1 (ALL)');
+    assert.ok(result.actions.includes('collect_shelves'), '应记录收货架');
+    assert.ok(result.actions.includes('harvest'), '应记录成熟动物出栏');
 });
 
-test('默认不把动物收出栏，只在打开开关时才收（type=1）', async () => {
+test('仅有成熟动物无货架产物时，自动收获发 op=3 (ANIMALS)；关闭 pasture_harvest 时不收获', async () => {
     const reply = {
         ranches: [{
             ranch_inst_id: 10001, capacity: 4, animal_count: 1, grass: { count: 100 },
@@ -744,19 +739,18 @@ test('默认不把动物收出栏，只在打开开关时才收（type=1）', as
         }],
     };
 
-    // 默认：不收动物，栏位保持有人
-    const off = setupMocks({ reply, bagItems: [{ id: 1007, count: 50000 }] });
-    const r1 = await off.orchestrator.runPastureOperation('harvest');
-    assert.equal(off.calls.filter(c => String(c).startsWith('harvestRanch')).length, 0,
-        '默认不该收动物出栏，否则栏位会一直空');
-    assert.ok(!r1.actions.includes('harvest'));
+    // 默认 pasture_harvest=true：直接发 op=3 收走已成熟出栏动物
+    const on = setupMocks({ reply, bagItems: [{ id: 1007, count: 50000 }] });
+    const r1 = await on.orchestrator.runPastureOperation('all');
+    assert.equal(on.calls.filter(c => c === 'harvestRanch').length, 1);
+    assert.ok(on.calls.includes('harvestOp:3'), '仅有成熟动物时应发 op=3 (ANIMALS)');
+    assert.ok(r1.actions.includes('harvest'));
 
-    // 打开开关：才收出栏
-    const on = setupMocks({ reply, bagItems: [{ id: 1007, count: 50000 }],
-        auto: { pasture_harvest_animals: true } });
-    const r2 = await on.orchestrator.runPastureOperation('harvest');
-    assert.equal(on.calls.filter(c => String(c).startsWith('harvestRanch')).length, 1);
-    assert.ok(r2.actions.includes('harvest'), '打开开关后才出栏');
+    // 关闭 pasture_harvest：整项跳过
+    const off = setupMocks({ reply, bagItems: [{ id: 1007, count: 50000 }], auto: { pasture_harvest: false } });
+    const r2 = await off.orchestrator.runPastureOperation('all');
+    assert.equal(off.calls.filter(c => c === 'harvestRanch').length, 0);
+    assert.ok(!r2.actions.includes('harvest'));
 });
 
 test('货架没有产物、动物也不可收时一次都不发', async () => {

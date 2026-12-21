@@ -69,18 +69,20 @@ let tongQiGiftCount = 0;
 /** 当前日期键，跨天时自动重置 */
 let currentDateKey = null;
 
-/** 上次记录的金币/经验/点券值（用于计算增量） */
+/** 上次记录的金币/经验/点券/金豆值（用于计算增量） */
 const lastState = {
   gold: -1,
   exp: -1,
-  coupon: -1
+  coupon: -1,
+  goldBean: -1
 };
 
 /** 初始值（会话开始时记录） */
 const initialState = {
   gold: null,
   exp: null,
-  coupon: null
+  coupon: null,
+  goldBean: null
 };
 
 /** 会话期间累计增益 */
@@ -88,6 +90,7 @@ const session = {
   goldGained: 0,
   expGained: 0,
   couponGained: 0,
+  goldBeanGained: 0,
   lastExpGain: 0,
   lastGoldGain: 0
 };
@@ -170,16 +173,36 @@ function doSave() {
  * @param {number} exp - 当前经验
  * @param {number} coupon - 当前点券（默认 0）
  */
-function initStats(gold, exp, coupon = 0) {
+function initStats(gold, exp, coupon = 0, goldBean = null) {
   const g = Number.isFinite(Number(gold)) ? Number(gold) : 0;
   const e = Number.isFinite(Number(exp)) ? Number(exp) : 0;
   const c = Number.isFinite(Number(coupon)) ? Number(coupon) : 0;
+  const hasGb = goldBean !== null && goldBean !== undefined && Number.isFinite(Number(goldBean));
   lastState.gold = g;
   lastState.exp = e;
   lastState.coupon = c;
   initialState.gold = g;
   initialState.exp = e;
   initialState.coupon = c;
+  if (hasGb) {
+    const gb = Number(goldBean);
+    lastState.goldBean = gb;
+    initialState.goldBean = gb;
+  }
+}
+
+/**
+ * 同步金豆豆会话基准值：金豆豆在登录后通过背包异步拉取，
+ * 首次拿到真实余额时才设定基准，避免把已有库存误算成「+N」。
+ */
+function syncGoldBeanInitial(goldBean) {
+  const gb = Number(goldBean);
+  if (!Number.isFinite(gb) || gb < 0) return;
+  if (initialState.goldBean === null) {
+    initialState.goldBean = gb;
+    lastState.goldBean = gb;
+    session.goldBeanGained = 0;
+  }
 }
 
 /**
@@ -199,12 +222,15 @@ function initStatsWithPersistence(accountId, gold, exp, coupon = 0) {
   lastState.gold = -1;
   lastState.exp = -1;
   lastState.coupon = -1;
+  lastState.goldBean = -1;
   initialState.gold = null;
   initialState.exp = null;
   initialState.coupon = null;
+  initialState.goldBean = null;
   session.goldGained = 0;
   session.expGained = 0;
   session.couponGained = 0;
+  session.goldBeanGained = 0;
   session.lastExpGain = 0;
   session.lastGoldGain = 0;
 
@@ -274,13 +300,14 @@ function resetSessionGains() {
   session.goldGained = 0;
   session.expGained = 0;
   session.couponGained = 0;
+  session.goldBeanGained = 0;
   session.lastGoldGain = 0;
   session.lastExpGain = 0;
   session.lastExpTime = 0;
 }
 
 /** 根据初始值重新计算会话总增益 */
-function recomputeSessionTotals(gold, exp, coupon) {
+function recomputeSessionTotals(gold, exp, coupon, goldBean, goldBeanSynced = false) {
   if (initialState.gold === null || initialState.exp === null || initialState.coupon === null) {
     initialState.gold = gold;
     initialState.exp = exp;
@@ -289,6 +316,16 @@ function recomputeSessionTotals(gold, exp, coupon) {
   session.goldGained = gold - initialState.gold;
   session.expGained = exp - initialState.exp;
   session.couponGained = coupon - initialState.coupon;
+  if (initialState.goldBean === null && goldBeanSynced) {
+    initialState.goldBean = goldBean;
+    lastState.goldBean = goldBean;
+  }
+  if (initialState.goldBean !== null) {
+    lastState.goldBean = goldBean;
+    session.goldBeanGained = goldBean - initialState.goldBean;
+  } else {
+    session.goldBeanGained = 0;
+  }
 }
 
 /**
@@ -318,7 +355,7 @@ function getStats(farmUser, userState, connected, limits) {
   // 如果已连接，更新内部追踪并重新计算会话增益
   if (connected) {
     updateStats(g, e);
-    recomputeSessionTotals(g, e, c);
+    recomputeSessionTotals(g, e, c, gb, Boolean(us.goldBeanSynced ?? fu.goldBeanSynced));
   }
 
   const ops = { ...operations, tongQiGift: tongQiGiftCount };
@@ -353,6 +390,7 @@ function getStats(farmUser, userState, connected, limits) {
     sessionExpGained: session.expGained,
     sessionGoldGained: session.goldGained,
     sessionCouponGained: session.couponGained,
+    sessionGoldBeanGained: session.goldBeanGained,
     lastExpGain: session.lastExpGain,
     lastGoldGain: session.lastGoldGain,
     limits,
@@ -371,6 +409,7 @@ module.exports = {
   getTongQiGiftLimit,
   initStats,
   initStatsWithPersistence,
+  syncGoldBeanInitial,
   updateStats,
   setInitialValues,
   recordGoldExp,

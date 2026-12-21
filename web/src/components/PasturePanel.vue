@@ -37,7 +37,14 @@ const {
   taskSummary,
   taskLoading,
   ledger,
+  lab,
+  labLoading,
+  labResearching,
 } = storeToRefs(pastureStore)
+
+const selectedLabAnimalId = ref<number>(60001)
+const lastLabReward = ref<{ animalName: string, rewardName: string, count: number } | null>(null)
+const pendingPaidLabConfirm = ref(false)
 
 /** 牧场变化慢，20 秒轮询足够，也不会和 bot 抢请求预算 */
 const POLL_MS = 20_000
@@ -89,8 +96,7 @@ const pills = computed(() => [
 ])
 
 const ops = [
-  { op: 'harvest', icon: 'i-carbon-crop-growth', label: '收获', hint: '收动物产物与货架', color: 'bg-orange-500 hover:bg-orange-600' },
-  { op: 'feed', icon: 'i-carbon-wheat', label: '投喂', hint: '给待喂动物加草', color: 'bg-amber-500 hover:bg-amber-600' },
+  { op: 'harvest', icon: 'i-carbon-crop-growth', label: '收获', hint: '收取货架副产品与成熟出栏动物', color: 'bg-orange-500 hover:bg-orange-600' },
   { op: 'clean', icon: 'i-carbon-clean', label: '清理', hint: '清除虫与杂草', color: 'bg-rose-500 hover:bg-rose-600' },
   { op: 'stroke', icon: 'i-carbon-touch-1', label: '抚摸', hint: '抚摸推进动物产出', color: 'bg-violet-500 hover:bg-violet-600' },
   { op: 'refill', icon: 'i-carbon-add-alt', label: '补栏', hint: '把背包里的动物放进空栏', color: 'bg-sky-500 hover:bg-sky-600' },
@@ -117,16 +123,18 @@ const pendingQuote = ref<PastureQuote | null>(null)
 const pendingInput = ref<Record<string, unknown>>({})
 const quoting = ref(false)
 
-/** 角标优先级：可收获 > 待投喂 > 缺草 > 生产中 */
+/** 角标优先级：可出栏 > 待生产 > 缺草 > 生产中 > 阶段名 */
 function animalTone(animal: any) {
   if (animal.canHarvest)
-    return { label: '可收获', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' }
-  if (animal.canFeed)
-    return { label: '待投喂', cls: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300' }
+    return { label: '可出栏', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' }
+  if (animal.canDeliver)
+    return { label: '待生产', cls: 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300' }
   if (animal.grassBlocked)
     return { label: '缺草', cls: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300' }
   if (animal.producing)
     return { label: '生产中', cls: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300' }
+  if (animal.canFeed)
+    return { label: '待投喂', cls: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300' }
   return { label: animal.stageName, cls: 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300' }
 }
 
@@ -166,6 +174,50 @@ async function refreshTasks() {
   if (!currentAccountId.value || !connected.value)
     return
   await pastureStore.fetchTasks(currentAccountId.value)
+}
+
+async function refreshLab() {
+  if (!currentAccountId.value || !connected.value)
+    return
+  await pastureStore.fetchLab(currentAccountId.value)
+  const list = lab.value?.animals || []
+  const firstAnimal = list[0]
+  if (firstAnimal && !list.some(a => a.id === selectedLabAnimalId.value))
+    selectedLabAnimalId.value = firstAnimal.id
+}
+
+async function executeLabResearch() {
+  if (!currentAccountId.value || labResearching.value || !selectedLabAnimalId.value)
+    return
+  pendingPaidLabConfirm.value = false
+  const result = await pastureStore.researchAnimal(currentAccountId.value, selectedLabAnimalId.value)
+  if (!result) {
+    toast.add(error.value || '育种室培育失败', 'error')
+    return
+  }
+  if (result.reward) {
+    lastLabReward.value = {
+      animalName: result.animalName,
+      rewardName: result.reward.name,
+      count: result.reward.count,
+    }
+    toast.add(`育种室获得：${result.reward.name} ×${result.reward.count}`, 'success')
+  }
+  else {
+    toast.add(`已完成「${result.animalName}」培育`, 'success')
+  }
+}
+
+function handleLabResearchClick() {
+  if (!lab.value || !lab.value.available)
+    return
+  if ((lab.value.freeRemain || 0) > 0) {
+    void executeLabResearch()
+    return
+  }
+  if ((lab.value.buyRemain || 0) > 0) {
+    pendingPaidLabConfirm.value = true
+  }
 }
 
 async function runOp(op: string) {
@@ -259,14 +311,18 @@ const { pause, resume } = useIntervalFn(() => refresh(false), POLL_MS, { immedia
 onMounted(() => {
   void refresh()
   void refreshTasks()
+  void refreshLab()
   void pastureStore.fetchLedger(currentAccountId.value)
   resume()
 })
 
 watch(currentAccountId, () => {
   pastureStore.clearPastureData()
+  lastLabReward.value = null
+  pendingPaidLabConfirm.value = false
   void refresh()
   void refreshTasks()
+  void refreshLab()
   void pastureStore.fetchLedger(currentAccountId.value)
 })
 
@@ -274,6 +330,7 @@ watch(connected, (value) => {
   if (value) {
     void refresh()
     void refreshTasks()
+    void refreshLab()
   }
   else {
     pause()
@@ -501,6 +558,107 @@ watch(connected, (value) => {
             </p>
           </section>
         </div>
+
+        <!-- 育种室（动物研究所） -->
+        <section class="mb-4 rounded-lg bg-gray-50 p-4 dark:bg-gray-900/50">
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h4 class="flex items-center gap-2 text-sm text-gray-700 font-medium dark:text-gray-300">
+              <div class="i-carbon-chemistry text-indigo-500" />
+              育种室（动物研究所）
+              <span v-if="lab?.available" class="text-xs text-gray-400">
+                免费 {{ lab.freeRemain ?? 0 }}/{{ lab.freeLimit ?? 0 }} · 可购 {{ lab.buyRemain ?? 0 }}/{{ lab.buyLimit ?? 0 }}
+              </span>
+            </h4>
+            <button
+              class="flex items-center gap-1 rounded bg-gray-200 px-2.5 py-1 text-xs text-gray-700 transition disabled:cursor-not-allowed dark:bg-gray-700 hover:bg-gray-300 dark:text-gray-200 disabled:opacity-50"
+              :disabled="!connected || labLoading"
+              @click="refreshLab"
+            >
+              <div class="i-carbon-renew" />
+              刷新
+            </button>
+          </div>
+
+          <p v-if="labLoading && !lab" class="text-xs text-gray-400">
+            正在读取育种室状态...
+          </p>
+          <p v-else-if="!lab || !lab.available" class="text-xs text-gray-400">
+            {{ lab?.error || '育种室未建造或暂不可用（在游戏内牧场解锁育种室后可用）' }}
+          </p>
+          <div v-else class="space-y-2.5">
+            <div class="flex flex-wrap items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+              <span class="rounded bg-emerald-100 px-2 py-0.5 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                本周期免费剩余：{{ lab.freeRemain ?? 0 }} / {{ lab.freeLimit ?? 0 }}
+              </span>
+              <span class="rounded bg-amber-100 px-2 py-0.5 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                可购剩余：{{ lab.buyRemain ?? 0 }} / {{ lab.buyLimit ?? 0 }}
+                <template v-if="(lab.nextBuyPrice || 0) > 0">
+                  （下次 {{ lab.nextBuyPrice }} {{ lab.currencyLabel || (lab.useDiamond ? '钻石' : '金券') }}）
+                </template>
+              </span>
+              <span v-if="lab.nextResetInSec" class="text-gray-400">
+                约 {{ formatRemain(lab.nextResetInSec) }} 后重置
+              </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <select
+                v-model.number="selectedLabAnimalId"
+                class="min-w-44 border border-gray-300 rounded bg-white px-2.5 py-1.5 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                :disabled="labResearching"
+              >
+                <option
+                  v-for="item in lab.animals"
+                  :key="item.id"
+                  :value="item.id"
+                >
+                  [{{ item.categoryLabel || (item.id >= 70000 ? '棚类' : '窝类') }}] {{ item.name }} (#{{ item.id }})
+                </option>
+              </select>
+              <button
+                class="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs text-white transition disabled:cursor-not-allowed disabled:opacity-50"
+                :class="(lab.freeRemain || 0) > 0 ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-amber-600 hover:bg-amber-700'"
+                :disabled="!connected || labResearching || ((lab.freeRemain || 0) <= 0 && (lab.buyRemain || 0) <= 0)"
+                @click="handleLabResearchClick"
+              >
+                <div class="i-carbon-chemistry" />
+                <span v-if="(lab.freeRemain || 0) > 0">免费培育</span>
+                <span v-else-if="(lab.buyRemain || 0) > 0">
+                  付费培育（{{ lab.nextBuyPrice || 0 }} {{ lab.currencyLabel || (lab.useDiamond ? '钻石' : '金券') }}）
+                </span>
+                <span v-else>本周期次数已用完</span>
+              </button>
+              <span v-if="lastLabReward" class="text-xs text-emerald-600 dark:text-emerald-400">
+                上次获得：{{ lastLabReward.rewardName }} ×{{ lastLabReward.count }}
+              </span>
+            </div>
+
+            <div
+              v-if="pendingPaidLabConfirm"
+              class="flex flex-wrap items-center justify-between gap-2 border border-amber-300 rounded bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-200"
+            >
+              <span>
+                免费次数已用完，本次培育将消耗
+                <strong>{{ lab.nextBuyPrice || 0 }} {{ lab.currencyLabel || (lab.useDiamond ? '钻石' : '金券') }}</strong>，确认继续？
+              </span>
+              <div class="flex items-center gap-2">
+                <button
+                  class="rounded bg-gray-200 px-2.5 py-1 text-gray-700 dark:bg-gray-700 hover:bg-gray-300 dark:text-gray-200"
+                  @click="pendingPaidLabConfirm = false"
+                >
+                  取消
+                </button>
+                <button
+                  class="rounded bg-amber-600 px-2.5 py-1 text-white hover:bg-amber-700"
+                  :disabled="labResearching"
+                  @click="executeLabResearch"
+                >
+                  确认付费培育
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
 
         <!-- 牧场任务 -->
         <section class="rounded-lg bg-gray-50 p-4 dark:bg-gray-900/50">

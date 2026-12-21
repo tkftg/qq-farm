@@ -29,8 +29,10 @@ const {
     getAnimalShop,
     buyGoods,
     isAnimalItemId,
+    getAnimalHusbandryType,
     FEED_MACHINE_FACILITY_ID,
     getBag: getPastureBag,
+    sellItems: sellPastureItems,
 } = require('./pasture-api');
 const { getBag, sellItems } = require('./warehouse');
 const { cannelNew } = require('./pasture-api');
@@ -152,35 +154,74 @@ function noteEvent(level, message) {
  * 产物列表直接取自 `HarvestRanchReply.produces`（这次实际拿到的），
  * 不去猜背包状态，避免本地与服务端短暂不同步时卖出不存在的东西。
  */
-async function sellHarvestProduce(reply) {
+async function sellHarvestProduce(reply, shared = null) {
     if (!isAutomationOn('pasture_sell_produce')) return 0;
-    // 注意：utils/proto 用 keepCase: true 加载，字段名保持 snake_case
-    //（item_id / ranch_inst_id），写成 camelCase 会一直拿到 undefined，
-    // 结果是「什么都没卖」却不报错。
-    const items = [];
-    for (const produce of (reply && reply.produces) || []) {
-        for (const it of produce.items || []) {
-            const id = toNum(it.item_id);
-            const count = toNum(it.count);
-            if (id > 0 && count > 0 && isPastureProduceItemId(id)) {
-                items.push({ id, count });
-            }
+    // 兼容两种回包结构：
+    // 1. 官方 HarvestRanchReply.op_results[].rewards（corepb.Item { id, count }）
+    // 2. 旧版抓包/测试夹具 reply.produces[].items（{ item_id, count }）
+    const merged = new Map();
+    const collectItem = (rawId, rawCount) => {
+        const id = toNum(rawId);
+        const count = toNum(rawCount);
+        if (id > 0 && count > 0 && isPastureProduceItemId(id)) {
+            merged.set(id, (merged.get(id) || 0) + count);
+        }
+    };
+    for (const opRes of (reply && reply.op_results) || []) {
+        for (const it of (opRes && opRes.rewards) || []) {
+            collectItem(it.id ?? it.item_id, it.count);
         }
     }
+    for (const produce of (reply && reply.produces) || []) {
+        for (const it of produce.items || []) {
+            collectItem(it.item_id ?? it.id, it.count);
+        }
+    }
+    const items = [...merged.entries()].map(([id, count]) => ({ id, count }));
     if (!items.length) return 0;
 
     // 抓包顺序：批量出售前先对每个产物调一次 CannelNew（清「新物品」红点）。
     // 失败不影响出售本身，所以放在独立的 try 里。
     for (const it of items) {
         try {
-            await cannelNew(it.id);
+            if (typeof cannelNew === 'function') await cannelNew(it.id);
         } catch {
             // 清标记失败无所谓，继续卖
         }
     }
 
+    // 优先查牧场背包（scene=2）匹配 uid 走 pasture-api.sellItems；
+    // 若测试环境未注入牧场背包物理条目，则回退 warehouse.sellItems 保持兼容。
+    let soldWithPastureApi = false;
     try {
-        await sellItems(items);
+        if (typeof sellPastureItems === 'function' && (typeof shared === 'function' || typeof getPastureBag === 'function')) {
+            const pBag = typeof shared === 'function'
+                ? ((await shared()) || {}).bag
+                : await getPastureBag();
+            const physical = (pBag && pBag.physical_items) || [];
+            if (physical.length > 0) {
+                const payload = [];
+                for (const wantItem of items) {
+                    let remain = wantItem.count;
+                    for (const lot of physical) {
+                        if (remain <= 0) break;
+                        if (toNum(lot.id) !== wantItem.id || lot.is_locked) continue;
+                        const avail = toNum(lot.count);
+                        if (avail <= 0) continue;
+                        const take = Math.min(remain, avail);
+                        payload.push({ id: wantItem.id, uid: toNum(lot.uid), count: take });
+                        remain -= take;
+                    }
+                }
+                if (payload.length > 0) {
+                    await sellPastureItems(payload);
+                    soldWithPastureApi = true;
+                }
+            }
+        }
+        if (!soldWithPastureApi) {
+            await sellItems(items);
+        }
     } catch (err) {
         if (!isTransientNetworkError(err)) {
             logWarn('牧场', `产物出售失败: ${err.message}`);
@@ -200,54 +241,56 @@ async function sellHarvestProduce(reply) {
     return total;
 }
 
-async function performHarvest(analysis, _shelvesOnly = false) {
+async function performHarvest(analysis, shared = null) {
     const harvestable = analysis.harvestable || [];
     const shelves = analysis.collectableShelves || [];
     const shelfLots = shelves.reduce((sum, x) => sum + x.lots.length, 0);
+    const hasAnimals = harvestable.length > 0;
+    const hasShelves = shelves.length > 0;
+    if (!hasAnimals && !hasShelves) return { reply: null, count: 0, shelfLots: 0 };
 
-    // 只收蛋，不把动物收出栏。
-    //
-    // `harvest_type = 1` 会把可收获的动物**收走**，栏位立刻变空，下一轮又得买 ——
-    // 而一键生产催过之后动物很快就变成可收获，于是 30 秒一圈：
-    // 补 3 只 → 催产 → 捡蛋 → 收走 3 只 → 补 3 只，表现就是「牧场一直没有动物」。
-    //
-    // 动物应当留在栏里持续「生产中」，这样才会持续产蛋。收出栏是玩家主动卖动物
-    // 的行为，不自动做；需要时用 `pasture_harvest_animals` 单独打开。
-    const harvestAnimals = isAutomationOn('pasture_harvest_animals');
-    const harvestType = (harvestAnimals && harvestable.length > 0 && shelfLots === 0) ? 1 : 2;
-    const targets = harvestType === 1 ? harvestable : shelves;
+    // 对齐农场自动收菜与官方 HarvestRanchOp：
+    //   - 动物只有在产完所有轮次进入 stage=5（can_harvest=true）后才可出栏，不会误收还在产蛋的动物
+    //   - 1 = HARVEST_RANCH_OP_ALL（货架 + 成熟动物一次全收）
+    //   - 2 = HARVEST_RANCH_OP_SHELVES（只收货架产物）
+    //   - 3 = HARVEST_RANCH_OP_ANIMALS（只收成熟动物出栏）
+    const harvestType = (hasAnimals && hasShelves) ? 1 : (hasAnimals ? 3 : 2);
+    const targets = harvestType === 1
+        ? [...harvestable, ...shelves]
+        : (harvestType === 3 ? harvestable : shelves);
     const ranchIds = [...new Set(targets.map(x => x.ranchInstId))];
-    if (!ranchIds.length) return 0;
+    if (!ranchIds.length) return { reply: null, count: 0, shelfLots: 0 };
 
     let reply;
     try {
         reply = await harvestRanch({ ranchIds, op: harvestType });
     } catch (err) {
-        if (/1045229/.test(String(err && err.message))) return 0;
+        if (/1045229/.test(String(err && err.message))) return { reply: null, count: 0, shelfLots: 0 };
         throw err;
     }
 
-    if (harvestType === 1) {
+    if (hasAnimals) {
         const gainedExp = analysis.expectedHarvestExpTotal;
-        logPasture(`收获 ${harvestable.length} 只出栏（预期 +${gainedExp} 经验）`, {
+        logPasture(`收获 ${harvestable.length} 只成熟动物出栏（预期 +${gainedExp} 经验）`, {
             event: '牧场收获',
             count: harvestable.length,
         });
-        noteEvent('info', `牧场收获 ${harvestable.length} 只动物产物，约 +${gainedExp} 经验`);
+        noteEvent('info', `牧场收获 ${harvestable.length} 只成熟动物出栏，约 +${gainedExp} 经验`);
         recordOperation('pastureHarvest', harvestable.length);
         recordHarvest(harvestable.map(a => a.animalInstId));
-    } else if (shelfLots > 0) {
-        logPasture(`捡蛋 ${shelfLots} 项（动物留栏）`, {
+    }
+    if (shelfLots > 0) {
+        logPasture(`收取货架产物 ${shelfLots} 项`, {
             event: '牧场捡蛋',
             lots: shelfLots,
         });
         recordOperation('pastureCollect', shelfLots);
     }
 
-    // 产物卖掉换牧场币：这是牧场唯一的收入来源
-    await sellHarvestProduce(reply);
+    // 产物卖掉换金券：牧场核心收入来源
+    await sellHarvestProduce(reply, shared);
 
-    return { reply, count: harvestType === 1 ? harvestable.length : 0, shelfLots };
+    return { reply, count: hasAnimals ? harvestable.length : 0, shelfLots };
 }
 
 /** 投喂：can_feed 的动物 */
@@ -333,26 +376,62 @@ async function performClean(analysis) {
  *
  * 买动物涉及余额，默认关闭。买入失败或余额不足后进入冷却，避免每轮重试。
  */
-async function performRefillSlots(analysis) {
+function animalMatchesSlot(animalId, slot) {
+    const slotType = toNum(slot && slot.husbandryType);
+    if (!slotType) return true;
+    const animalType = typeof getAnimalHusbandryType === 'function'
+        ? getAnimalHusbandryType(animalId)
+        : (toNum(animalId) >= 70000 ? 2 : 1);
+    return !animalType || animalType === slotType;
+}
+
+/** 统一从牧场背包（scene=2）提取道具列表，优先复用本轮 shared 快照，必要时回退农场仓库 */
+async function loadPastureInventoryForRefill(shared = null) {
+    let bagItems = [];
+    if (typeof shared === 'function' || typeof getPastureBag === 'function') {
+        try {
+            const pBag = typeof shared === 'function'
+                ? ((await shared()) || {}).bag
+                : await getPastureBag();
+            const merged = [
+                ...((pBag && pBag.physical_items) || []),
+                ...((pBag && pBag.virtual_items) || []),
+            ];
+            if (merged.length > 0) {
+                bagItems = merged;
+            }
+        } catch { /* 回退仓库读取 */ }
+    }
+    if (!bagItems.length) {
+        try {
+            const bag = await getBag();
+            bagItems = (bag && bag.item_bag && bag.item_bag.items) || [];
+        } catch {
+            return [];
+        }
+    }
+    return bagItems;
+}
+
+async function performRefillSlots(analysis, shared = null) {
     const empty = analysis.emptySlots || [];
     if (!empty.length) return 0;
 
-    let bagItems = [];
-    try {
-        const bag = await getBag();
-        bagItems = (bag && bag.item_bag && bag.item_bag.items) || [];
-    } catch {
-        return 0;
-    }
+    const bagItems = await loadPastureInventoryForRefill(shared);
     const animals = bagItems
-        .filter(it => isAnimalItemId(it.id) && toNum(it.count) > 0)
+        .filter(it => !it.is_locked && isAnimalItemId(it.id) && toNum(it.count) > 0)
         .map(it => ({ id: toNum(it.id), count: toNum(it.count) }));
 
-    // —— 第一步：先用背包里的 ——
+    // —— 第一步：先用背包里的（按窝/棚类型匹配空位） ——
     let placed = 0;
+    const remainingEmpty = [];
     for (const slot of empty) {
-        if (!animals.length) break;
-        const animal = animals[0];
+        const idx = animals.findIndex(a => a.count > 0 && animalMatchesSlot(a.id, slot));
+        if (idx < 0) {
+            remainingEmpty.push(slot);
+            continue;
+        }
+        const animal = animals[idx];
         try {
             const res = await placeAnimal(slot.ranchInstId, animal.id);
             try {
@@ -364,11 +443,12 @@ async function performRefillSlots(analysis) {
             } catch { /* 同上 */ }
             placed += 1;
             animal.count -= 1;
-            if (animal.count <= 0) animals.shift();
+            if (animal.count <= 0) animals.splice(idx, 1);
         } catch (err) {
             if (!isTransientNetworkError(err)) {
                 logWarn('牧场', `放入动物失败: ${err.message}`);
             }
+            remainingEmpty.push(slot);
             break;
         }
     }
@@ -387,41 +467,38 @@ async function performRefillSlots(analysis) {
 
     let balance = 0;
     for (const it of bagItems) {
-        if (toNum(it.id) === PASTURE_CURRENCY_ID) balance = toNum(it.count);
+        if (toNum(it.id) === PASTURE_CURRENCY_ID) balance += toNum(it.count);
     }
 
     try {
         const shop = await getAnimalShop();
-        // 购买策略：cheapest / max_exp / max_profit / preferred。
-        // max_exp 与 max_profit 依赖牧场动物档案（真实养殖数据），
-        // 没养过的动物查不到档案，会自动退回按价格挑 —— 不编造经验值。
         const preferred = Math.max(0, Number(getPasturePreferredAnimal()) || 0);
         const strategy = String(getPastureBuyStrategy() || 'cheapest');
-        const pickAffordable = () => rankAnimalGoods(
-            shop.goods.filter(g => g.unlocked && g.price > 0 && g.price <= balance),
+        const pickAffordableForSlot = (slot) => rankAnimalGoods(
+            shop.goods.filter(g => g.unlocked && g.price > 0 && g.price <= balance && animalMatchesSlot(g.animalId, slot)),
             strategy,
             preferred
         );
-        let affordable = pickAffordable();
-        if (!affordable.length) {
+        const targetSlots = remainingEmpty.length ? remainingEmpty : empty;
+        let hasAnyAffordable = targetSlots.some(slot => pickAffordableForSlot(slot).length > 0);
+        if (!hasAnyAffordable) {
             lastBuyAnimalFailAtMs = now;
             logPasture(`余额 ${balance} 买不到可用动物（商店 ${shop.goods.length} 种）`);
             return 0;
         }
 
-        // 一次把空栏位填满：买一只、放一只，余额递减后重新挑。
-        // 之前只买一只且成功也套 10 分钟冷却，三个空位要半小时才填满。
+        // 一次把匹配空栏位填满：买一只、放一只，余额递减后重新挑。
         let bought = 0;
-        for (let i = 0; i < empty.length; i++) {
-            affordable = pickAffordable();
-            if (!affordable.length) break;
+        for (let i = 0; i < targetSlots.length; i++) {
+            const slot = targetSlots[i];
+            const affordable = pickAffordableForSlot(slot);
+            if (!affordable.length) continue;
             const pick = affordable[0];
             try {
                 await buyGoods(pick.goodsId, 1, pick.price);
-                const placed = await placeAnimal(empty[i].ranchInstId, pick.animalId);
-                // 从回包里找出刚放进去的那只，记下放栏时刻
+                const placedRes = await placeAnimal(slot.ranchInstId, pick.animalId);
                 try {
-                    const fresh = ((placed && placed.ranches) || [])
+                    const fresh = ((placedRes && placedRes.ranches) || [])
                         .flatMap(r => r.animals || [])
                         .filter(a => toNum(a.animal_id) === pick.animalId)
                         .pop();
@@ -603,7 +680,7 @@ async function runPastureOperation(opType = 'all', options = {}) {
         const hasShelves = analysis.collectableShelves.length > 0;
         const hasAnimals = analysis.harvestable.length > 0;
         if (hasShelves || hasAnimals) {
-            const r = await performHarvest(analysis);
+            const r = await performHarvest(analysis, shared);
             if (r.shelfLots > 0) actions.push('collect_shelves');
             if (r.count > 0) actions.push('harvest');
         }
@@ -616,16 +693,20 @@ async function runPastureOperation(opType = 'all', options = {}) {
         const n = await performStroke(analysis);
         if (n) actions.push('stroke');
     }
-    if (want('feed', 'pasture_feed') && analysis.needFeed.length) {
-        // 分桶喂养（普通/有机）是新增细项，各自独立开关；两个都没开时
-        // 继续走旧的单一投喂路径，既有行为保持不变。
+    if (analysis.needFeed.length) {
         const feedAuto = getAutomation();
-        if (feedAuto.pasture_feed_normal || feedAuto.pasture_feed_organic) {
+        const useBucketFeed = !!(feedAuto.pasture_feed_normal || feedAuto.pasture_feed_organic);
+        if (opType === 'all' && useBucketFeed) {
             const n = await routines.runFeedBuckets(shared);
             if (n) actions.push('feed');
-        } else {
-            const r = await performFeed(analysis);
-            if (r) actions.push('feed');
+        } else if (opType === 'feed') {
+            if (useBucketFeed) {
+                const n = await routines.runFeedBuckets(shared);
+                if (n) actions.push('feed');
+            } else {
+                const r = await performFeed(analysis);
+                if (r) actions.push('feed');
+            }
         }
     }
     if (want('clean', 'pasture_clean') && analysis.needClean.length) {
@@ -650,7 +731,7 @@ async function runPastureOperation(opType = 'all', options = {}) {
         if (bookDone) actions.push('claim_illustrated');
     }
     if (want('refill', 'pasture_refill') && analysis.emptySlots.length) {
-        const r = await performRefillSlots(analysis);
+        const r = await performRefillSlots(analysis, shared);
         if (r) actions.push('refill_slots');
     }
     // 触发条件在 performRefillGrass 内部按牧草机存量百分比判断（阈值可配），
@@ -665,11 +746,15 @@ async function runPastureOperation(opType = 'all', options = {}) {
         const filled = await routines.runFillCans(shared);
         if (filled) actions.push('fill_cans');
 
-        // 每日分享礼包 / 罐头商城每日福利
+        // 每日分享礼包 / 罐头商城每日福利 / 育种室免费培育
         const shareDone = await routines.runDailyShare(shared);
         if (shareDone) actions.push('daily_share');
         const benefitDone = await routines.runDailyBenefit(shared);
         if (benefitDone) actions.push('daily_benefit');
+        if (typeof routines.runLabFreeResearch === 'function') {
+            const labDone = await routines.runLabFreeResearch(shared);
+            if (labDone) actions.push('lab_research');
+        }
 
         // 好友互动：放蚊子 / 帮清理（每轮最多 3 个好友，5 分钟冷却）
         const auto = getAutomation();

@@ -23,9 +23,7 @@ interface AutomationSettings {
     golden_bug_clear: boolean
     pasture: boolean
     pasture_harvest: boolean
-    pasture_harvest_animals: boolean
     pasture_produce: boolean
-    pasture_feed: boolean
     pasture_clean: boolean
     pasture_stroke: boolean
     pasture_refill: boolean
@@ -34,6 +32,7 @@ interface AutomationSettings {
     pasture_buy_animal: boolean
     pasture_steal: boolean
     pasture_task: boolean
+    pasture_lab_free?: boolean
     pasture_market_poop?: boolean
     pasture_market_pinecone?: boolean
     pasture_upgrade?: boolean
@@ -45,8 +44,6 @@ interface AutomationSettings {
     pasture_daily_benefit?: boolean
     pasture_friend_mosquito?: boolean
     pasture_friend_clean?: boolean
-    pasture_release?: boolean
-    pasture_use_scene?: boolean
     pet_travel: boolean
     pet_travel_auto_settle: boolean
     pet_travel_auto_letter: boolean
@@ -211,37 +208,33 @@ const mysteryShopSettingsVisible = ref(false)
         </div>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
           <BaseSwitch v-model="settings.automation.pasture" label="牧场巡查" />
-          <BaseSwitch v-model="settings.automation.pasture_harvest" label="自动收获（含货架）" />
-          <BaseSwitch v-model="settings.automation.pasture_harvest_animals" label="自动把动物收出栏（关掉才留栏持续产蛋）" />
-          <BaseSwitch v-model="settings.automation.pasture_feed" label="自动投喂（补牧草，不消耗罐头）" />
+          <BaseSwitch v-model="settings.automation.pasture_harvest" label="自动收获（货架与成熟出栏）" />
+          <BaseSwitch v-model="settings.automation.pasture_produce" label="自动一键生产（不消耗罐头）" />
           <BaseSwitch v-model="settings.automation.pasture_clean" label="自动清理灾害" />
-          <BaseSwitch v-model="settings.automation.pasture_produce" label="自动一键生产（下蛋前提，不消耗罐头）" />
-          <BaseSwitch v-model="settings.automation.pasture_stroke" label="自动抚摸（推进产出）" />
-          <BaseSwitch v-model="settings.automation.pasture_refill" label="自动补栏（用背包动物）" />
           <BaseSwitch v-model="settings.automation.pasture_grass" label="自动给牧草机补草" />
-          <BaseSwitch v-model="settings.automation.pasture_sell_produce" label="自动出售牧场产物（换牧场币）" />
-          <BaseSwitch v-model="settings.automation.pasture_buy_animal" label="自动买动物（花牧场币）" />
-          <BaseSwitch v-model="settings.automation.pasture_steal" label="偷好友牧场产物" />
+          <BaseSwitch v-model="settings.automation.pasture_refill" label="自动补栏（优先背包动物）" />
+          <BaseSwitch v-model="settings.automation.pasture_sell_produce" label="自动出售牧场产物（换金券）" />
+          <BaseSwitch v-model="settings.automation.pasture_buy_animal" label="自动买动物（花金券）" />
+          <BaseSwitch v-model="settings.automation.pasture_lab_free" label="育种室自动免费培育" />
           <BaseSwitch v-model="settings.automation.pasture_task" label="自动领牧场任务" />
-          <BaseSwitch v-model="settings.automation.pasture_market_poop" label="集市：便便换有机化肥" />
-          <BaseSwitch v-model="settings.automation.pasture_market_pinecone" label="集市：松果换有机化肥" />
-          <BaseSwitch v-model="settings.automation.pasture_upgrade" label="自动升级牧场设施（花金券）" />
-          <BaseSwitch v-model="settings.automation.pasture_fill_cans" label="自动把背包罐头搬进桶" />
-          <BaseSwitch v-model="settings.automation.pasture_feed_normal" label="普通罐头喂养（消耗道具）" />
-          <BaseSwitch v-model="settings.automation.pasture_feed_organic" label="有机罐头喂养（消耗道具）" />
           <BaseSwitch v-model="settings.automation.pasture_illustrated" label="自动领图鉴奖励" />
           <BaseSwitch v-model="settings.automation.pasture_share" label="每日首次分享礼包" />
           <BaseSwitch v-model="settings.automation.pasture_daily_benefit" label="罐头商城每日福利" />
+          <BaseSwitch v-model="settings.automation.pasture_fill_cans" label="自动把背包罐头搬进桶" />
+          <BaseSwitch v-model="settings.automation.pasture_feed_normal" label="普通罐头喂养（消耗道具）" />
+          <BaseSwitch v-model="settings.automation.pasture_feed_organic" label="有机罐头喂养（消耗道具）" />
+          <BaseSwitch v-model="settings.automation.pasture_market_poop" label="集市：便便换有机化肥" />
+          <BaseSwitch v-model="settings.automation.pasture_market_pinecone" label="集市：松果换有机化肥" />
+          <BaseSwitch v-model="settings.automation.pasture_upgrade" label="自动升级牧场设施（花金券）" />
+          <BaseSwitch v-model="settings.automation.pasture_stroke" label="好友牧场抚摸" />
+          <BaseSwitch v-model="settings.automation.pasture_steal" label="偷好友牧场产物" />
           <BaseSwitch v-model="settings.automation.pasture_friend_mosquito" label="给好友牧场放蚊子" />
           <BaseSwitch v-model="settings.automation.pasture_friend_clean" label="帮好友清理牧场" />
-          <BaseSwitch v-model="settings.automation.pasture_release" label="自动放生动物（会减少栏存）" />
-          <BaseSwitch v-model="settings.automation.pasture_use_scene" label="进牧场场景执行（每轮多两次场景登录）" />
         </div>
         <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
-          「自动买动物」默认关闭，开启后才会花牧场货币补充空栏；补栏始终优先用背包里已有的动物。
-          牧场任务与农场任务是两套进度（同一 TaskService，scene_id=2），可以独立开关。
-          集市兑换、设施升级、罐头喂养、放生都会花钱或消耗道具，默认全部关闭。
-          喂罐头与「一键生产」是两件事：真正消耗罐头的是喂养，一键生产本身不花道具。
+          「自动收获」对应农场自动收菜：统一收取货架副产品与产完到期（stage=5）的成熟动物，不会提前收走在产动物。
+          「育种室自动免费培育」只使用周期免费次数，绝不自动消耗金券或钻石；付费培育请前往「个人 → 我的牧场 → 育种室」手动确认。
+          「自动买动物」、集市兑换、设施升级与普通/有机罐头喂养均涉及消耗货币或道具，默认关闭。
         </p>
       </div>
 

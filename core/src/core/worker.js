@@ -2383,6 +2383,12 @@ async function handleApiCall(msg) {
             case 'getPastureLedger':
                 result = require('../services/pasture-operations').pending(process.env.FARM_ACCOUNT_ID || '');
                 break;
+            case 'getPastureLab':
+                result = await require('../services/pasture-routines').getLabPanelView();
+                break;
+            case 'researchPastureAnimal':
+                result = await require('../services/pasture-routines').manualResearchAnimal(args[0]);
+                break;
             case 'getPetTravel':
                 result = await require('../services/pet-travel').getPetTravelPanelView(args[0] === true);
                 break;

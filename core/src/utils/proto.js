@@ -62,6 +62,7 @@ async function performLoad() {
         getResourcePath('proto', 'globalscenepb.proto'),
         getResourcePath('proto', 'animalpb.proto'),
         getResourcePath('proto', 'ranchpb.proto'),
+        getResourcePath('proto', 'ranchlabpb.proto'),
         getResourcePath('proto', 'homesteadpb.proto'),
         getResourcePath('proto', 'travelpb.proto'),
         getResourcePath('proto', 'cardbookpb.proto'),
@@ -336,7 +337,7 @@ async function performLoad() {
     // 单测里的假 Root 只有 lookupType（没有 lookup），跳过批量注册即可：
     // 那里不校验牧场类型，静默跳过不影响断言。
     if (typeof newRoot.lookup === 'function') {
-        for (const ns of ['animalpb', 'homesteadpb', 'ranchpb']) {
+        for (const ns of ['animalpb', 'homesteadpb', 'ranchpb', 'ranchlabpb']) {
             const pkg = newRoot.lookup(`gamepb.${ns}`);
             for (const def of pkg.nestedArray) {
                 if (!def.name || !(def instanceof protobuf.Type)) continue;

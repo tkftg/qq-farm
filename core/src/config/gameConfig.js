@@ -736,12 +736,21 @@ function deriveGoldMutationItem(itemId) {
  * @returns {string} 映射里的名字；没配映射时返回 `动物 #<id>` 占位
  */
 /**
- * 全部牧场动物（按 ID 升序），供面板做「优先补栏」下拉。
- * @returns {Array<{id:number,name:string}>}
+ * 全部牧场基础动物（按 ID 升序），供面板「优先补栏」与「育种室」下拉。
+ * @returns {Array<{id:number,name:string,husbandryType:number,categoryLabel:string}>}
  */
 function listPastureAnimals() {
     return [...pastureAnimalNames.entries()]
-        .map(([id, name]) => ({ id: Number(id), name }))
+        .map(([id, name]) => {
+            const numId = Number(id);
+            const isShed = numId >= 70000;
+            return {
+                id: numId,
+                name,
+                husbandryType: isShed ? 2 : 1,
+                categoryLabel: isShed ? '棚类' : '窝类',
+            };
+        })
         .filter(it => Number.isFinite(it.id) && it.id > 0)
         .sort((a, b) => a.id - b.id);
 }
@@ -749,7 +758,13 @@ function listPastureAnimals() {
 function getPastureAnimalName(animalId) {
     const id = Number(animalId) || 0;
     const mapped = pastureAnimalNames.get(id);
-    return mapped || `动物 #${id}`;
+    if (mapped) return mapped;
+    // 兼容巨大幼崽（650xx / 750xx）与闪耀幼崽（670xx），从官方 ItemInfo.json 回退
+    const item = itemInfoMap.get(id);
+    if (item && Number(item.type) === 105 && item.name) {
+        return String(item.name);
+    }
+    return `动物 #${id}`;
 }
 
 /**
@@ -764,34 +779,45 @@ function getPastureFacilityName(facilityId) {
 }
 
 /**
- * 牧场产物 item_id ← 动物 id。
- *
- * 抓包（capture/收获鸡蛋-一键收获.har）确认：`HarvestRanchReply.5.f10` 里
- * `item_id = 1060001` 对应的动物是 `60001`（鸡）。同批抓包的另一处
- * `CannelNew` 出现 `1065002` / `1065003`，与棚类 `70002` / `70003` 对齐。
- *
- * 因此规律是「窝类 1060000 + 序号，棚类 1065000 + 序号」：
- *   60001 → 1060001，70002 → 1065002
- * 目前只在这几个 ID 上有直接样本，其余按同一规律推导。
+ * 牧场副产品 item_id ← 动物 id（已对齐官方 ItemInfo.json type=107）：
+ *   窝类普通：60001..60020 → 1060001..1060020
+ *   棚类普通：70001..70016 → 1070001..1070016
+ *   窝类巨大：65001..65020 → 1065001..1065020
+ *   棚类巨大：75001..75016 → 1075001..1075016
  */
 function getPastureProduceItemId(animalId) {
     const id = Number(animalId) || 0;
     if (id >= 60001 && id <= 60999) return 1060000 + (id - 60000);
-    if (id >= 70001 && id <= 70999) return 1065000 + (id - 70000);
+    if (id >= 65001 && id <= 65999) return 1065000 + (id - 65000);
+    if (id >= 70001 && id <= 70999) return 1070000 + (id - 70000);
+    if (id >= 75001 && id <= 75999) return 1075000 + (id - 75000);
     return 0;
 }
 
-/** 反向：产物 item_id → 动物 id。非牧场产物返回 0。 */
+/**
+ * 反向：牧场副产品（type=107）或出栏成体（type=106）item_id → 基础动物 id。
+ * 非牧场产物返回 0。
+ */
 function getPastureAnimalIdByProduceItem(itemId) {
     const id = Number(itemId) || 0;
+    // 副产品（蛋/奶/毛/崽）
     if (id >= 1060001 && id <= 1060999) return 60000 + (id - 1060000);
-    if (id >= 1065001 && id <= 1065999) return 70000 + (id - 1065000);
+    if (id >= 1065001 && id <= 1065999) return 60000 + (id - 1065000);
+    if (id >= 1070001 && id <= 1070999) return 70000 + (id - 1070000);
+    if (id >= 1075001 && id <= 1075999) return 70000 + (id - 1075000);
+    // 出栏成体（鸡/鸭/羊/牛/巨大成体）
+    if (id >= 2060001 && id <= 2060999) return 60000 + (id - 2060000);
+    if (id >= 2065001 && id <= 2065999) return 60000 + (id - 2065000);
+    if (id >= 2070001 && id <= 2070999) return 70000 + (id - 2070000);
+    if (id >= 2075001 && id <= 2075999) return 70000 + (id - 2075000);
     return 0;
 }
 
-/** 是否牧场产物（决定能不能进自动出售）。 */
+/** 是否牧场产物（副产品 + 出栏成体，决定能不能进自动出售）。 */
 function isPastureProduceItemId(itemId) {
-    return getPastureAnimalIdByProduceItem(itemId) > 0;
+    if (getPastureAnimalIdByProduceItem(itemId) > 0) return true;
+    const item = itemInfoMap.get(Number(itemId) || 0);
+    return !!(item && (Number(item.type) === 106 || Number(item.type) === 107));
 }
 
 function getItemById(itemId) {

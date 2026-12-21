@@ -84,6 +84,21 @@ function registerAdminPastureRoutes({
     res.json({ ok: true, data: await provider.getPastureLedger(accountId) });
   }));
 
+  // 育种室（动物研究所）：查看免费/付费培育次数与状态
+  app.get("/api/pasture/lab", withAccount(async (accountId, req, res) => {
+    res.json({ ok: true, data: await provider.getPastureLab(accountId) });
+  }));
+
+  // 育种室手动培育指定动物
+  app.post("/api/pasture/lab/research", withAccount(async (accountId, req, res) => {
+    const animalId = Number(req.body && req.body.animalId) || 0;
+    if (animalId <= 0) {
+      res.status(400).json({ ok: false, error: "缺少有效的 animalId" });
+      return;
+    }
+    res.json({ ok: true, data: await provider.researchPastureAnimal(accountId, animalId) });
+  }));
+
   app.post("/api/pasture/tasks/claim", withAccount(async (accountId, req, res) => {
     res.json({ ok: true, data: await provider.claimPastureTasks(accountId) });
   }));
@@ -107,7 +122,7 @@ function registerAdminPastureRoutes({
   // 两段式第二段：执行。必须放最后，避免截获上面的固定路径。
   app.post("/api/pasture/:action", withAccount(async (accountId, req, res) => {
     const action = String(req.params.action);
-    if (action === "operate" || action === "ledger") {
+    if (action === "operate" || action === "ledger" || action === "lab") {
       res.status(404).json({ ok: false, error: `未知牧场接口: ${action}` });
       return;
     }

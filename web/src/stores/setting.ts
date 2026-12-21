@@ -40,15 +40,26 @@ export interface AutomationConfig {
   pasture?: boolean
   pasture_harvest?: boolean
   pasture_produce?: boolean
-  pasture_feed?: boolean
   pasture_clean?: boolean
   pasture_stroke?: boolean
   pasture_refill?: boolean
   pasture_grass?: boolean
+  pasture_sell_produce?: boolean
   pasture_buy_animal?: boolean
-  // 场景模式：把动作执行放进牧场场景
   pasture_steal?: boolean
   pasture_task?: boolean
+  pasture_lab_free?: boolean
+  pasture_market_poop?: boolean
+  pasture_market_pinecone?: boolean
+  pasture_upgrade?: boolean
+  pasture_fill_cans?: boolean
+  pasture_feed_normal?: boolean
+  pasture_feed_organic?: boolean
+  pasture_illustrated?: boolean
+  pasture_share?: boolean
+  pasture_daily_benefit?: boolean
+  pasture_friend_mosquito?: boolean
+  pasture_friend_clean?: boolean
   // 限时活动：以薯换福
   maple_market_auto_claim_seed?: boolean
   maple_market_auto_share_boost?: boolean

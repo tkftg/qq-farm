@@ -1,0 +1,146 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const path = require('node:path');
+
+const SRC = path.join(__dirname, '..', 'src');
+
+function mockModule(relPath, exports) {
+    const id = require.resolve(path.join(SRC, relPath));
+    require.cache[id] = { id, filename: id, loaded: true, exports };
+    return id;
+}
+
+test('官方全部 36 种牧场动物、巨大/闪耀幼崽与产物映射齐全', () => {
+    const gameConfig = require(path.join(SRC, 'config', 'gameConfig'));
+    const pastureApi = require(path.join(SRC, 'services', 'pasture-api'));
+
+    const all = gameConfig.listPastureAnimals();
+    assert.equal(all.length, 36, '应包含 20 种窝类 + 16 种棚类共 36 种基础动物');
+    assert.equal(gameConfig.getPastureAnimalName(60017), '小熊猫');
+    assert.equal(gameConfig.getPastureAnimalName(60020), '安哥拉兔');
+    assert.equal(gameConfig.getPastureAnimalName(70013), '袋鼠');
+    assert.equal(gameConfig.getPastureAnimalName(70016), '羚羊');
+    // 巨大与闪耀幼崽回退 ItemInfo.json
+    assert.equal(gameConfig.getPastureAnimalName(65017), '巨大小熊猫幼崽');
+    assert.equal(gameConfig.getPastureAnimalName(75016), '巨大羚羊幼崽');
+    assert.equal(gameConfig.getPastureAnimalName(67002), '闪耀鸭幼崽');
+
+    // 窝/棚动物与产物判定
+    assert.equal(pastureApi.isAnimalItemId(60020), true);
+    assert.equal(pastureApi.isAnimalItemId(70016), true);
+    assert.equal(pastureApi.isAnimalItemId(75016), true);
+    assert.equal(pastureApi.isAnimalItemId(67002), true);
+    assert.equal(pastureApi.isAnimalItemId(7001001), false, '牧草机设施 ID 不得误判为动物');
+    assert.equal(pastureApi.getAnimalHusbandryType(60020), 1);
+    assert.equal(pastureApi.getAnimalHusbandryType(70016), 2);
+    assert.equal(gameConfig.isPastureProduceItemId(1060020), true);
+    assert.equal(gameConfig.isPastureProduceItemId(1070016), true);
+    assert.equal(gameConfig.isPastureProduceItemId(1075016), true);
+    assert.equal(gameConfig.isPastureProduceItemId(2060017), true);
+    assert.equal(gameConfig.isPastureProduceItemId(2075016), true);
+});
+
+test('pasture-analyzer：多轮生产遵循服务端 can_deliver，stage=4 展示成熟中且不误触发生产', () => {
+    const { analyzeRanches, buildPanelView } = require(path.join(SRC, 'services', 'pasture-analyzer'));
+    const analysis = analyzeRanches([{
+        ranch_inst_id: 10001,
+        husbandry_type: 1,
+        capacity: 4,
+        animals: [
+            // 已产 2 轮，但服务端下发 can_deliver=true → 必须进入 needsProduce
+            { ranch_inst_id: 10001, slot_index: 1, animal_inst_id: 1, animal_id: 60017, stage: 3, produce_count: 2, producing: false, can_deliver: true },
+            // 成熟倒计时（stage=4，已产完等待出栏）→ 不能进入 needsProduce
+            { ranch_inst_id: 10001, slot_index: 2, animal_inst_id: 2, animal_id: 60018, stage: 4, produce_count: 0, producing: false },
+        ],
+    }]);
+    assert.equal(analysis.needsProduce.length, 1);
+    assert.equal(analysis.needsProduce[0].animalInstId, 1);
+
+    const view = buildPanelView(analysis);
+    const a1 = view.animals.find(a => a.animalInstId === 1);
+    const a2 = view.animals.find(a => a.animalInstId === 2);
+    assert.equal(a1.canDeliver, true);
+    assert.equal(a2.stageName, '成熟中');
+});
+
+test('育种室自动免费培育：仅用免费次数，绝不自动消耗付费次数', async () => {
+    delete require.cache[require.resolve(path.join(SRC, 'services', 'pasture-routines'))];
+    const researched = [];
+    let freeUsed = 0;
+
+    mockModule('models/store', {
+        isAutomationOn: k => k === 'pasture_lab_free',
+        getAutomation: () => ({ pasture_lab_free: true }),
+        getPasturePreferredAnimal: () => 60017,
+    });
+    mockModule('services/daily-events', { recordEvent: () => {} });
+    mockModule('utils/network', { getUserState: () => ({ accountId: '1', gid: 10001 }) });
+    mockModule('services/pasture-api', {
+        BUCKET_NORMAL: 7003,
+        BUCKET_ORGANIC: 7004,
+        selfGid: () => 10001,
+        getLabInfo: async () => ({
+            state: {
+                period_free_used: freeUsed,
+                period_free_limit: 2,
+                period_buy_used: 0,
+                period_buy_limit: 5,
+                next_buy_price: 100,
+                use_diamond: true,
+                next_reset_at_ms: Date.now() + 3600_000,
+            },
+        }),
+        researchAnimal: async (animalId) => {
+            researched.push(animalId);
+            freeUsed += 1;
+            return {
+                reward_cub: { id: 65017, count: 1 },
+                state: {
+                    period_free_used: freeUsed,
+                    period_free_limit: 2,
+                    period_buy_used: 0,
+                    period_buy_limit: 5,
+                    next_buy_price: 100,
+                    use_diamond: true,
+                    next_reset_at_ms: Date.now() + 3600_000,
+                },
+            };
+        },
+    });
+
+    const routines = require(path.join(SRC, 'services', 'pasture-routines'));
+    routines.resetRoutineForTests();
+
+    const first = await routines.runLabFreeResearch();
+    assert.equal(first, 2, '应精确消耗 2 次免费次数');
+    assert.deepEqual(researched, [60017, 60017]);
+
+    // 免费次数用完后，即便还有 5 次可购买次数也绝不自动调用
+    const second = await routines.runLabFreeResearch();
+    assert.equal(second, 0);
+    assert.equal(researched.length, 2);
+});
+
+test('概览金豆会话增减统计：首次同步不产生假增量，后续增减精确显示正负值', () => {
+    delete require.cache[require.resolve(path.join(SRC, 'services', 'stats'))];
+    const stats = require(path.join(SRC, 'services', 'stats'));
+
+    stats.initStatsWithPersistence('test-goldbean-acc', 1000, 500, 10);
+    // 刚登录尚未同步背包金豆时，会话增减为 0
+    const beforeSync = stats.getStats({}, { gold: 1000, exp: 500, coupon: 10, goldBean: 0, goldBeanSynced: false }, true, {});
+    assert.equal(beforeSync.sessionGoldBeanGained, 0);
+
+    // 首次从背包同步到 1200 金豆：设为基准，不应误显示 +1200
+    stats.syncGoldBeanInitial(1200);
+    const afterSync = stats.getStats({}, { gold: 1000, exp: 500, coupon: 10, goldBean: 1200, goldBeanSynced: true }, true, {});
+    assert.equal(afterSync.status.goldBean, 1200);
+    assert.equal(afterSync.sessionGoldBeanGained, 0);
+
+    // 获得 350 金豆 → +350
+    const afterGain = stats.getStats({}, { gold: 1000, exp: 500, coupon: 10, goldBean: 1550, goldBeanSynced: true }, true, {});
+    assert.equal(afterGain.sessionGoldBeanGained, 350);
+
+    // 消费 600 金豆（余额 950） → -250
+    const afterSpend = stats.getStats({}, { gold: 1000, exp: 500, coupon: 10, goldBean: 950, goldBeanSynced: true }, true, {});
+    assert.equal(afterSpend.sessionGoldBeanGained, -250);
+});

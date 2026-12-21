@@ -11,7 +11,7 @@ const { AceService } = require('../services/ace-service');
 const { createDiamondBalance } = require('../services/diamond-balance');
 const { createScheduler } = require('../services/scheduler');
 const { updateStatusFromLogin, updateStatusGold, updateStatusLevel } = require('../services/status');
-const { recordOperation, recordTongQiGift, getTongQiGiftCount } = require('../services/stats');
+const { recordOperation, recordTongQiGift, getTongQiGiftCount, syncGoldBeanInitial } = require('../services/stats');
 const { types } = require('./proto');
 const { toLong, toNum, syncServerTime, log, logWarn } = require('./utils');
 const cryptoWasm = require('./crypto-wasm');
@@ -170,6 +170,7 @@ const userState = {
     diamond: null, // 官方余额，null 表示尚未同步
     bagDiamond: 0, // 保留稀有商店自动购买原有的背包校验口径
     goldBean: 0, // 金豆豆(ID:1005)
+    goldBeanSynced: false, // 是否已完成首次背包金豆同步（用于计算会话增减基准）
     openId: '',
     avatar: '',
     /** 当前所在游戏场景：1 = 农场，2 = 牧场 */
@@ -227,15 +228,19 @@ async function fetchGoldBeanFromBag() {
         const warehouse = getWarehouseModule();
         const bagReply = await warehouse.getBag();
         const items = warehouse.getBagItems(bagReply);
+        let goldBeanCount = 0;
         for (const item of (items || [])) {
             const id = toNum(item && item.id);
             const count = toNum(item && item.count);
             if (id === 1004) {
                 userState.bagDiamond = count;
             } else if (id === 1005 && count > 0) {
-                userState.goldBean = count;
+                goldBeanCount = count;
             }
         }
+        userState.goldBean = goldBeanCount;
+        userState.goldBeanSynced = true;
+        syncGoldBeanInitial(goldBeanCount);
     // eslint-disable-next-line unused-imports/no-unused-vars
     } catch (e) {
         // 忽略获取失败
@@ -699,7 +704,11 @@ function handleNotify(msg) {
                         }
                     } else if (id === 1005) {
                         // 金豆豆
-                        if (count > 0) {
+                        if (!userState.goldBeanSynced && count > 0 && delta !== 0) {
+                            syncGoldBeanInitial(Math.max(0, count - delta));
+                            userState.goldBeanSynced = true;
+                        }
+                        if (count > 0 || (delta < 0 && count === 0)) {
                             userState.goldBean = count;
                         } else if (delta !== 0) {
                             userState.goldBean = Math.max(0, Number(userState.goldBean || 0) + delta);
@@ -1036,6 +1045,7 @@ async function sendLogin(onLoginSuccess, deviceProtocol) {
                 userState.globalSceneId = 1;
                 userState.unlockedSceneIds = [];
                 userState.ranchSceneBlockedAt = 0;
+                userState.goldBeanSynced = false;
 
                 log('系统', `登录成功: ${userState.name} (Lv${userState.level})`);
 

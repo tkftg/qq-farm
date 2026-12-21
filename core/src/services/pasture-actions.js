@@ -266,11 +266,19 @@ function sellableLots(bag) {
     return out;
 }
 
+/** 背包里的罐头道具 ID（普通 80021~80024、有机 80031~80034，兼兼容旧桶 ID 7003/7004） */
+function isCanBagItemId(id) {
+    return id === ITEM_BUCKET_NORMAL
+        || id === ITEM_BUCKET_ORGANIC
+        || (id >= 80021 && id <= 80024)
+        || (id >= 80031 && id <= 80034);
+}
+
 /** 牧场背包里可入桶的罐头 */
 function canItems(bag) {
     return ((bag && bag.physical_items) || []).filter(item => {
         const id = idOf(item.id);
-        return (id === ITEM_BUCKET_NORMAL || id === ITEM_BUCKET_ORGANIC) && !item.is_locked;
+        return isCanBagItemId(id) && !item.is_locked;
     });
 }
 

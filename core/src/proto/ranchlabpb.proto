@@ -1,0 +1,45 @@
+syntax = "proto3";
+package gamepb.ranchlabpb;
+
+import "corepb.proto";
+
+// 牧场育种室（动物研究所）协议，来自 QQ 1.18.2.24 官方 ranchlabpb.ts。
+
+message RanchLabFacilityDetail {
+    bool has_new = 1;
+    int32 free_remain = 2;
+    int32 buy_remain = 3;
+    int64 next_reset_at_ms = 4;
+}
+
+message LabStateView {
+    int32 period_free_used = 1;
+    int32 period_free_limit = 2;
+    int32 period_buy_used = 3;
+    int32 period_buy_limit = 4;
+    int64 next_buy_price = 5;
+    int64 next_reset_at_ms = 6;
+    bool use_diamond = 9;
+    bool has_new = 10;
+}
+
+message RanchLabStateNotify {
+    LabStateView state = 1;
+    RanchLabFacilityDetail facility_detail = 2;
+}
+
+message GetLabInfoRequest {
+}
+
+message GetLabInfoReply {
+    LabStateView state = 1;
+}
+
+message ResearchAnimalRequest {
+    int64 animal_id = 1;
+}
+
+message ResearchAnimalReply {
+    corepb.Item reward_cub = 2;
+    LabStateView state = 3;
+}

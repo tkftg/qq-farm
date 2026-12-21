@@ -10,7 +10,8 @@
  */
 
 const { toNum, log } = require('../utils/utils');
-const { getAutomation, isAutomationOn } = require('../models/store');
+const { getAutomation, isAutomationOn, getPasturePreferredAnimal } = require('../models/store');
+const { getPastureAnimalName, getItemById, listPastureAnimals } = require('../config/gameConfig');
 const actions = require('./pasture-actions');
 const api = require('./pasture-api');
 const { recordEvent } = require('./daily-events');
@@ -232,6 +233,13 @@ async function runFacilityUpgrade(sharedRaw = null) {
 
 // ─── 罐头：填桶 + 分桶喂养 ───
 
+function isCanBagItemId(id) {
+    return id === api.BUCKET_NORMAL
+        || id === api.BUCKET_ORGANIC
+        || (id >= 80021 && id <= 80024)
+        || (id >= 80031 && id <= 80034);
+}
+
 /**
  * 把背包里的罐头搬进桶里。Use 不消耗物品，只是转移，所以默认也安全。
  */
@@ -240,7 +248,7 @@ async function runFillCans(sharedRaw = null) {
     const raw = await resolveRaw(sharedRaw);
     const cans = ((raw.bag && raw.bag.physical_items) || []).filter(item => {
         const id = toNum(item.id);
-        return (id === api.BUCKET_NORMAL || id === api.BUCKET_ORGANIC) && !item.is_locked;
+        return isCanBagItemId(id) && !item.is_locked;
     });
     let done = 0;
     for (const item of cans) {
@@ -500,11 +508,188 @@ async function runFriendInteraction(friends, sharedRaw = null) {
     return done;
 }
 
+// ─── 育种室（动物研究所 RanchLabService）───
+
+const LAB_CHECK_COOLDOWN_MS = 10 * 60_000;
+const LAB_MAX_FREE_PER_TICK = 5;
+let labNextCheckAtMs = 0;
+
+function formatLabState(state, now = Date.now()) {
+    const s = state || {};
+    const freeUsed = toNum(s.period_free_used);
+    const freeLimit = toNum(s.period_free_limit);
+    const buyUsed = toNum(s.period_buy_used);
+    const buyLimit = toNum(s.period_buy_limit);
+    const nextResetAtMs = toNum(s.next_reset_at_ms);
+    return {
+        available: true,
+        freeUsed,
+        freeLimit,
+        freeRemain: Math.max(0, freeLimit - freeUsed),
+        buyUsed,
+        buyLimit,
+        buyRemain: Math.max(0, buyLimit - buyUsed),
+        nextBuyPrice: toNum(s.next_buy_price),
+        useDiamond: !!s.use_diamond,
+        currencyLabel: s.use_diamond ? '钻石' : '金券',
+        hasNew: !!s.has_new,
+        nextResetAtMs,
+        nextResetInSec: nextResetAtMs > now ? Math.ceil((nextResetAtMs - now) / 1000) : 0,
+    };
+}
+
+/** 选择育种室自动免费培育的目标动物 ID */
+function pickLabTargetAnimalId(raw) {
+    const preferred = Number(typeof getPasturePreferredAnimal === 'function' ? getPasturePreferredAnimal() : 0) || 0;
+    if (preferred > 0) return preferred;
+    // 优先挑当前栏舍里编号最高（通常更高阶）的在养动物
+    const ownedIds = [];
+    for (const ranch of (raw && raw.ranches) || []) {
+        for (const animal of (ranch && ranch.animals) || []) {
+            const aid = toNum(animal && animal.animal_id);
+            if (aid > 0) ownedIds.push(aid);
+        }
+    }
+    if (ownedIds.length) {
+        ownedIds.sort((a, b) => b - a);
+        return ownedIds[0];
+    }
+    const all = listPastureAnimals();
+    return all.length ? all[0].id : 60001;
+}
+
+/** 面板读取育种室状态 */
+async function getLabPanelView() {
+    if (typeof api.getLabInfo !== 'function') {
+        return {
+            available: false,
+            error: '育种室接口未就绪',
+            animals: listPastureAnimals(),
+        };
+    }
+    try {
+        const reply = await api.getLabInfo();
+        return {
+            ...formatLabState(reply && reply.state),
+            animals: listPastureAnimals(),
+        };
+    } catch (err) {
+        return {
+            available: false,
+            error: (err && err.message) || '育种室暂未解锁或读取失败',
+            animals: listPastureAnimals(),
+        };
+    }
+}
+
+/** 面板手动培育（免费或付费，均由用户显式点击触发） */
+async function manualResearchAnimal(animalId) {
+    const targetId = Number(animalId) || 0;
+    if (targetId <= 0) {
+        throw Object.assign(new Error('请选择要培育的动物'), { code: 'INVALID_ARGUMENT' });
+    }
+    if (typeof api.researchAnimal !== 'function') {
+        throw new Error('育种室接口未就绪');
+    }
+    const reply = await api.researchAnimal(targetId);
+    const cub = reply && reply.reward_cub;
+    const rewardId = toNum(cub && cub.id);
+    const rewardCount = toNum(cub && cub.count) || (rewardId > 0 ? 1 : 0);
+    const itemMeta = rewardId > 0 ? getItemById(rewardId) : null;
+    const rewardName = (itemMeta && itemMeta.name) || (rewardId > 0 ? getPastureAnimalName(rewardId) : '');
+    const state = formatLabState(reply && reply.state);
+    if (rewardId > 0) {
+        logPasture(`育种室培育「${getPastureAnimalName(targetId)}」获得 ${rewardName} ×${rewardCount}`, {
+            event: '牧场育种室',
+            animalId: targetId,
+            rewardId,
+            rewardCount,
+        });
+        noteEvent('info', `牧场育种室获得 ${rewardName} ×${rewardCount}`);
+    }
+    return {
+        animalId: targetId,
+        animalName: getPastureAnimalName(targetId),
+        reward: rewardId > 0 ? { id: rewardId, name: rewardName, count: rewardCount } : null,
+        state,
+    };
+}
+
+/**
+ * 育种室自动免费培育。
+ * 严格约束：只消耗免费次数（period_free_used < period_free_limit），绝不自动花金券或钻石。
+ */
+async function runLabFreeResearch(sharedRaw = null) {
+    if (!isAutomationOn('pasture_lab_free')) return 0;
+    if (typeof api.getLabInfo !== 'function' || typeof api.researchAnimal !== 'function') return 0;
+    const now = Date.now();
+    if (now < labNextCheckAtMs) return 0;
+
+    let infoReply;
+    try {
+        infoReply = await api.getLabInfo();
+    } catch {
+        // 未建造/未开启/网络波动：10 分钟后再试，不刷屏
+        labNextCheckAtMs = now + LAB_CHECK_COOLDOWN_MS;
+        return 0;
+    }
+
+    const state = formatLabState(infoReply && infoReply.state, now);
+    if (state.freeRemain <= 0) {
+        labNextCheckAtMs = state.nextResetAtMs > now
+            ? Math.min(state.nextResetAtMs + 5000, now + 60 * 60_000)
+            : now + LAB_CHECK_COOLDOWN_MS;
+        return 0;
+    }
+
+    const raw = sharedRaw ? await resolveRaw(sharedRaw) : null;
+    const targetAnimalId = pickLabTargetAnimalId(raw);
+    const times = Math.min(state.freeRemain, LAB_MAX_FREE_PER_TICK);
+    let done = 0;
+    let latestState = state;
+
+    for (let i = 0; i < times; i += 1) {
+        try {
+            const reply = await api.researchAnimal(targetAnimalId);
+            done += 1;
+            const cub = reply && reply.reward_cub;
+            const rewardId = toNum(cub && cub.id);
+            const rewardCount = toNum(cub && cub.count) || 1;
+            const itemMeta = rewardId > 0 ? getItemById(rewardId) : null;
+            const rewardName = (itemMeta && itemMeta.name) || (rewardId > 0 ? getPastureAnimalName(rewardId) : '幼崽');
+            logPasture(`育种室免费培育「${getPastureAnimalName(targetAnimalId)}」→ ${rewardName} ×${rewardCount}`, {
+                event: '牧场育种室',
+                animalId: targetAnimalId,
+                rewardId,
+                rewardCount,
+            });
+            noteEvent('info', `牧场育种室免费培育获得 ${rewardName} ×${rewardCount}`);
+            if (reply && reply.state) {
+                latestState = formatLabState(reply.state, Date.now());
+                if (latestState.freeRemain <= 0) break;
+            }
+        } catch (err) {
+            logPasture(`育种室免费培育跳过：${err.message}`, { event: '牧场育种室跳过' });
+            labNextCheckAtMs = Date.now() + LAB_CHECK_COOLDOWN_MS;
+            break;
+        }
+    }
+
+    if (latestState.freeRemain <= 0) {
+        const ts = Date.now();
+        labNextCheckAtMs = latestState.nextResetAtMs > ts
+            ? Math.min(latestState.nextResetAtMs + 5000, ts + 60 * 60_000)
+            : ts + LAB_CHECK_COOLDOWN_MS;
+    }
+    return done;
+}
+
 /** 测试用：清掉每日例程状态 */
 function resetRoutineForTests() {
     daily.dateKey = '';
     daily.share = { done: false, nextAt: 0, result: '' };
     daily.benefit = { done: false, nextAt: 0, result: '' };
+    labNextCheckAtMs = 0;
 }
 
 module.exports = {
@@ -520,5 +705,9 @@ module.exports = {
     runDailyShare,
     runDailyBenefit,
     runFriendInteraction,
+    runLabFreeResearch,
+    getLabPanelView,
+    manualResearchAnimal,
+    formatLabState,
     resetRoutineForTests,
 };

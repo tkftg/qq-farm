@@ -168,6 +168,8 @@ function createDataProvider(deps) {
         planPastureAction: (ref, action, input) => callWorkerApi(resolveAccountId(ref), 'planPastureAction', action, input || {}),
         operatePastureAction: (ref, action, input) => callWorkerApi(resolveAccountId(ref), 'operatePastureAction', action, input || {}),
         getPastureLedger: (ref) => callWorkerApi(resolveAccountId(ref), 'getPastureLedger'),
+        getPastureLab: (ref) => callWorkerApi(resolveAccountId(ref), 'getPastureLab'),
+        researchPastureAnimal: (ref, animalId) => callWorkerApi(resolveAccountId(ref), 'researchPastureAnimal', animalId),
 
         // ========== Pet Travel API ==========
         getPetTravel: (ref, forceRefresh = false) => callWorkerApi(resolveAccountId(ref), 'getPetTravel', forceRefresh),

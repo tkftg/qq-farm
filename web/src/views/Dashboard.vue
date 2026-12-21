@@ -1104,6 +1104,13 @@ watch(realtimeConnected, (v) => {
             <div class="text-2xl text-amber-500 font-bold dark:text-amber-400">
               {{ formatGoldBeanAmount(status?.status?.goldBean || 0) }}
             </div>
+            <div
+              v-if="(status?.sessionGoldBeanGained || 0) !== 0"
+              class="text-[10px]"
+              :class="(status?.sessionGoldBeanGained || 0) > 0 ? 'text-green-500' : 'text-red-500'"
+            >
+              {{ (status?.sessionGoldBeanGained || 0) > 0 ? '+' : '' }}{{ formatGoldBeanAmount(status?.sessionGoldBeanGained || 0) }}
+            </div>
           </div>
         </div>
       </div>

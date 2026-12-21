@@ -271,53 +271,36 @@ const DEFAULT_AUTOMATION = {
     golden_bug_clear: true,
 
     // ─── 牧场（MC）───
-    // 数据源与协议见 docs/pasture-automation-plan.md。默认开总开关、
-    // 四个子项全开，与农场「farm + harvest/plant」的粒度保持一致。
+    // 与农场「farm + harvest/plant」保持一致的粒度：
+    // pasture_harvest 对应农场自动收菜，同时收取货架副产物与已成熟可出栏动物（can_harvest=true）。
     pasture: true,
     pasture_harvest: true,
-    // 是否自动把「可收获」的动物收出栏（默认关）。
-    // 收出栏会让栏位立刻空掉，下一轮又要买动物；一键生产催过之后动物很快就
-    // 可收获，于是变成「补 3 只 → 催产 → 捡蛋 → 收走 3 只」30 秒一圈，
-    // 表现出来就是「牧场一直没有动物」。
-    // 关掉后只收货架产物（捡蛋），动物留在栏里持续产出。
-    pasture_harvest_animals: false,
-    // 触发生产：让到了生产阶段的动物进入产出周期（实测动物会留在栏位）
-    // TriggerProduce 是催产，要消耗催产罐头 —— 默认不自动花，需要的人自己开
-    // TriggerProduce：一键生产。**下蛋的前提** —— 不调用它动物只成长不下产物，
-    // 也就没有副产品可捡、可卖。它本身不消耗罐头；消耗道具的是 FeedAnimal
-    // （`pasture_feed`），两者不要混为一谈。
+    // TriggerProduce：一键生产（不消耗罐头，让处于生产期的动物开工产蛋/奶）。
     pasture_produce: true,
-    // AnimalService.FeedAnimal 是「喂罐头」而不是免费投喂：真机回
-    // code=1045234「罐头桶已耗尽」，确实按桶扣罐头。免费的投喂路径是牧草机
-    // AddFeed，所以这一项现在等价于「动物饿了就补草」，不会烧罐头。
-    // 要主动喂罐头请用 pasture_feed_normal / pasture_feed_organic（会先查桶余量）。
-    pasture_feed: false,
     pasture_clean: true,
     pasture_stroke: true,
     pasture_refill: true,
     pasture_grass: true,
-    // 收获/捡蛋得到的产物（106xxxx）自动卖成牧场币（1007）。
-    // 抓包（出售鸡蛋.har）证实 ItemService.Sell 能把 1060001 → 1007；
-    // 不卖就是纯亏 —— 产物堆在背包里，买动物却一直在花牧场币。
+    // 收获/捡蛋得到的产物（106xxxx / 107xxxx / 206xxxx / 207xxxx）自动卖成金券（1007）。
     pasture_sell_produce: true,
-    // 买动物要花牧场货币（item 1007）。默认关闭，让用户显式开启。
+    // 买动物要花金券（item 1007）。默认关闭，让用户显式开启。
     pasture_buy_animal: false,
     // 好友牧场偷产物。默认关闭：会给每个好友多发一次请求，预算要先让农场。
     pasture_steal: false,
     // 牧场任务领取（同一套 TaskService，scene_id=2 / task_type 4·5·6）。
-    // 与农场的 task 完全独立：关掉农场任务不应连带停掉牧场。
     pasture_task: true,
+    // 育种室（动物研究所）自动免费培育：只使用周期免费次数，绝不自动消耗点券/钻石。
+    pasture_lab_free: true,
 
-    // ─── 扩展能力（2026-11-20 对齐上游 ranch 实现）───
-    // 集市兑换：两种货币分开关，默认关（花的是牧场币/道具）。
-    // 7002 便便 → 80012/80011 有机化肥；1008 松果 → 80013/80012/80011。
+    // ─── 扩展能力 ───
+    // 集市兑换：7002 便便 → 80012/80011 有机化肥；1008 松果 → 80013/80012/80011。
     pasture_market_poop: false,
     pasture_market_pinecone: false,
-    // 设施升级 / 棚激活 / 完成升级，都花金券，默认关。
+    // 设施升级 / 棚激活 / 完成升级，花金券，默认关。
     pasture_upgrade: false,
     // 背包里的罐头自动入桶（不消耗，只是搬到桶里）。
     pasture_fill_cans: false,
-    // 分桶喂养：真正消耗罐头。默认关，开了才花道具。
+    // 分桶喂养：真正消耗罐头，独立生效（不再受旧 pasture_feed 开关阻断）。
     pasture_feed_normal: false,
     pasture_feed_organic: false,
     // 收获后补领图鉴奖励（普通图鉴 + 巨大图鉴重量档）。
@@ -329,11 +312,7 @@ const DEFAULT_AUTOMATION = {
     // 好友互动扩展：放蚊子（11003）、帮忙清理（不消耗配额）。
     pasture_friend_mosquito: false,
     pasture_friend_clean: false,
-    // 放生动物（11008 配额）。默认关：会真的减少栏存。
-    pasture_release: false,
-    // 场景模式：把动作执行放进「牧场场景」（game_scene_id=2）里跑，
-    // 结束后切回原场景。默认关 —— 不进场景也能读能写（已实测），
-    // 开着只是多两次 PlayerSceneLogin/轮，换来确定拿到场景初始快照。
+    // 内部兼容：场景模式（默认直连即可读写，不额外展示多余开关）
     pasture_use_scene: false,
 
     // ─── 限时活动：以薯换福（MapleMarket）───
