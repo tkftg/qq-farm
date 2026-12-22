@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- LSPosed 经典靛蓝渐变底色，铺满 108dp 自适应画布无白边 -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="108"
+                android:endY="108"
+                android:startX="0"
+                android:startY="0"
+                android:type="linear">
+                <item
+                    android:color="#4C6EF5"
+                    android:offset="0.0" />
+                <item
+                    android:color="#3B5BDB"
+                    android:offset="0.55" />
+                <item
+                    android:color="#283F9E"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- 右上角柔和微光点缀 -->
+    <path
+        android:fillAlpha="0.14"
+        android:fillColor="#FFFFFF"
+        android:pathData="M86,22m-34,0a34,34 0,1 1,68 0a34,34 0,1 1,-68 0" />
+    <!-- 左下角深色层次暗角 -->
+    <path
+        android:fillAlpha="0.16"
+        android:fillColor="#111C4E"
+        android:pathData="M18,94m-32,0a32,32 0,1 1,64 0a32,32 0,1 1,-64 0" />
+</vector>
