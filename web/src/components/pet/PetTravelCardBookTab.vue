@@ -86,6 +86,8 @@ const sortedModalFriends = computed(() => {
   const mode = friendModal.value.mode
   return [...filtered].sort((a, b) => {
     if (mode === 'gift') {
+      if (b.canGiftTo !== a.canGiftTo)
+        return Number(b.canGiftTo) - Number(a.canGiftTo)
       const rank = (f: typeof a) => {
         if (f.cardCountValid && f.cardCount === 0)
           return 0
@@ -402,6 +404,9 @@ async function submitFriendAction(targetGid: number, targetName: string) {
               </span>
               <span class="rounded bg-emerald-100 px-2 py-0.5 text-xs text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
                 今日赠卡 {{ cardBook.quota.dailyGiftRemaining }}/{{ cardBook.quota.dailyGiftLimit }} · 索卡 {{ cardBook.quota.dailyRequestRemaining }}/{{ cardBook.quota.dailyRequestLimit }}
+              <template v-if="cardBook.quota.dailyClaimRemaining != null">
+                · 今日可收 {{ cardBook.quota.dailyClaimRemaining }}
+              </template>
               </span>
             </div>
             <div class="h-2 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
@@ -911,7 +916,12 @@ async function submitFriendAction(targetGid: number, targetName: string) {
               <div class="truncate text-sm text-gray-900 font-medium dark:text-gray-100">
                 {{ f.name }} <span class="text-xs text-gray-400 font-normal">({{ f.gid }})</span>
               </div>
-              <div class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+              <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-gray-500 dark:text-gray-400">
+                <template v-if="friendModal.mode === 'gift' && f.dailyClaimRemaining != null">
+                  <span :class="f.dailyClaimRemaining > 0 ? 'text-sky-600 dark:text-sky-400' : 'text-rose-500 dark:text-rose-400'">
+                    {{ f.dailyClaimRemaining > 0 ? `今日可收取次数：${f.dailyClaimRemaining}` : '今日收取次数已达上限' }}
+                  </span>
+                </template>
                 <span v-if="f.cardCountValid && f.cardCount === 0" class="text-emerald-600 dark:text-emerald-400">对方未拥有（推荐赠送）</span>
                 <span v-else-if="f.cardCountValid">对方持有 ×{{ f.cardCount }}</span>
                 <span v-else>对方持有数量未公开</span>
@@ -925,7 +935,7 @@ async function submitFriendAction(targetGid: number, targetName: string) {
               @click="submitFriendAction(f.gid, f.name)"
             >
               {{ friendModal.mode === 'gift'
-                ? (f.canGiftTo ? '赠送' : '不可赠送')
+                ? (f.canGiftTo ? '赠送' : (f.dailyClaimRemaining === 0 ? '收取已满' : '不可赠送'))
                 : (f.canRequestFrom ? '索要' : '无多余卡') }}
             </BaseButton>
           </div>

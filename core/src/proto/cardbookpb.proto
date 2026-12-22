@@ -104,6 +104,7 @@ message FriendCardCount {
     int64 card_count = 2;
     bool card_count_valid = 3;
     bool unlocked = 4;
+    int32 daily_claim_remaining = 5;
 }
 
 message GetFriendCardCountsReply {
@@ -116,6 +117,7 @@ message GetDailyQuotaRequest {}
 message GetDailyQuotaReply {
     int32 daily_gift_remaining = 1;
     int32 daily_request_remaining = 2;
+    int32 daily_claim_remaining = 3;
 }
 
 message GiftCardRequest {

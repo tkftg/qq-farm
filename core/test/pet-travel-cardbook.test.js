@@ -419,9 +419,9 @@ test('getCardFriendCountsView 即使服务端省略 unlocked(false) 仍允许赠
                     body: types.CardBookGetFriendCardCountsReply.encode({
                         self_card_count: 2,
                         friend_counts: [
-                            { gid: 101, card_count: 0, card_count_valid: true, unlocked: false },
-                            { gid: 102, card_count: 2, card_count_valid: true, unlocked: false },
-                            { gid: 103, card_count: 0, card_count_valid: false, unlocked: false },
+                            { gid: 101, card_count: 0, card_count_valid: true, unlocked: false, daily_claim_remaining: 3 },
+                            { gid: 102, card_count: 2, card_count_valid: true, unlocked: false, daily_claim_remaining: 1 },
+                            { gid: 103, card_count: 0, card_count_valid: false, unlocked: false, daily_claim_remaining: 0 },
                         ],
                     }).finish(),
                 };
@@ -451,12 +451,15 @@ test('getCardFriendCountsView 即使服务端省略 unlocked(false) 仍允许赠
     assert.equal(view.friends.length, 3);
 
     const byGid = new Map(view.friends.map(f => [f.gid, f]));
+    assert.equal(byGid.get(101).dailyClaimRemaining, 3);
     assert.equal(byGid.get(101).canGiftTo, true);
     assert.equal(byGid.get(101).canRequestFrom, false);
 
+    assert.equal(byGid.get(102).dailyClaimRemaining, 1);
     assert.equal(byGid.get(102).canGiftTo, true);
     assert.equal(byGid.get(102).canRequestFrom, true);
 
-    assert.equal(byGid.get(103).canGiftTo, true);
+    assert.equal(byGid.get(103).dailyClaimRemaining, 0);
+    assert.equal(byGid.get(103).canGiftTo, false);
     assert.equal(byGid.get(103).canRequestFrom, false);
 });

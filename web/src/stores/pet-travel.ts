@@ -256,6 +256,7 @@ export interface PetTravelCardBookView {
   quota: {
     dailyGiftRemaining: number
     dailyRequestRemaining: number
+    dailyClaimRemaining?: number | null
     dailyGiftLimit: number
     dailyRequestLimit: number
   }
@@ -282,6 +283,7 @@ export interface PetTravelCardFriendCount {
   cardCount: number
   cardCountValid: boolean
   unlocked: boolean
+  dailyClaimRemaining?: number | null
   canGiftTo: boolean
   canRequestFrom: boolean
 }

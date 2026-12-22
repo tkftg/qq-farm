@@ -33,16 +33,16 @@ function getBorderColor(type: string) {
 </script>
 
 <template>
-  <div class="pointer-events-none fixed right-3 top-20 z-[9997] max-w-[calc(100vw-1.5rem)] flex flex-col gap-2 md:right-4 md:top-24">
+  <div class="pointer-events-none fixed left-1/2 top-4 z-[9997] w-[min(28rem,calc(100vw-1.5rem))] -translate-x-1/2 flex flex-col items-center gap-2 md:top-6">
     <TransitionGroup name="toast">
       <div
         v-for="toast in toasts"
         :key="toast.id"
-        class="pointer-events-auto max-w-full w-80 flex items-start gap-3 rounded p-4 shadow-lg transition-all duration-300"
+        class="pointer-events-auto w-full flex items-start gap-3 rounded p-4 shadow-lg transition-all duration-300"
         :class="[getBgColor(toast.type), getBorderColor(toast.type)]"
       >
         <div :class="getIcon(toast.type)" class="mt-0.5 shrink-0 text-xl" />
-        <div class="flex-1 break-words text-sm text-gray-700 dark:text-gray-200">
+        <div class="min-w-0 flex-1 break-words text-sm text-gray-700 [overflow-wrap:anywhere] dark:text-gray-200">
           {{ toast.message }}
         </div>
         <button
@@ -64,11 +64,11 @@ function getBorderColor(type: string) {
 
 .toast-enter-from {
   opacity: 0;
-  transform: translateX(30px);
+  transform: translateY(-16px);
 }
 
 .toast-leave-to {
   opacity: 0;
-  transform: translateX(30px);
+  transform: translateY(-16px);
 }
 </style>

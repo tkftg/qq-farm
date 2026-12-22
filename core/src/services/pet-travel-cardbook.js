@@ -107,6 +107,9 @@ function buildCardBookView({
     const dailyRequestRemaining = quotaReply && quotaReply.daily_request_remaining !== undefined
         ? Math.max(0, toNum(quotaReply.daily_request_remaining))
         : 0;
+    const dailyClaimRemaining = quotaReply && quotaReply.daily_claim_remaining !== undefined
+        ? Math.max(0, toNum(quotaReply.daily_claim_remaining))
+        : null;
 
     const rawCards = Array.isArray(cardBookReply && cardBookReply.cards) ? cardBookReply.cards : [];
     const rawCardMap = new Map();
@@ -292,6 +295,7 @@ function buildCardBookView({
         quota: {
             dailyGiftRemaining,
             dailyRequestRemaining,
+            dailyClaimRemaining,
             dailyGiftLimit,
             dailyRequestLimit,
         },
@@ -433,6 +437,8 @@ async function getCardFriendCountsView(cardId) {
             const cardCount = Math.max(0, toNum(fc && fc.card_count));
             const cardCountValid = Boolean(fc && fc.card_count_valid);
             const unlocked = Boolean(fc && fc.unlocked);
+            const hasDailyClaim = fc && fc.daily_claim_remaining !== undefined && fc.daily_claim_remaining !== null;
+            const dailyClaimRemaining = hasDailyClaim ? Math.max(0, toNum(fc.daily_claim_remaining)) : null;
             return {
                 gid,
                 name: info.name,
@@ -441,8 +447,9 @@ async function getCardFriendCountsView(cardId) {
                 cardCount,
                 cardCountValid,
                 unlocked,
-                // 官方 TravelDataHelper.getCardFriends: 赠送不对 unlocked 或持有数设限，索要仅要求 valid && count > 1
-                canGiftTo: true,
+                dailyClaimRemaining,
+                // 官方 TravelCardFriendSelectItem: 赠送要求对方 daily_claim_remaining > 0，索要要求 valid && count > 1
+                canGiftTo: dailyClaimRemaining === null ? true : dailyClaimRemaining > 0,
                 canRequestFrom: cardCountValid && cardCount > 1,
             };
         })

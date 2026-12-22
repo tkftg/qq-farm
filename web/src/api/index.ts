@@ -64,7 +64,7 @@ api.interceptors.response.use((response) => {
       if (backendError === '账号未运行' || backendError === 'API Timeout' || backendError === 'Request Timeout') {
         return Promise.reject(error)
       }
-      toast.error(`服务器错误 ${error.response.status} ${error.response.statusText}`)
+      toast.error(backendError || `服务器错误 ${error.response.status} ${error.response.statusText}`)
     }
     else {
       toast.error(backendError || `请求失败（${error.response.status}）`)
