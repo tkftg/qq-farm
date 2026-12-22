@@ -1,14 +1,20 @@
 package com.qqfarm.codepusher
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
+import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 
@@ -18,10 +24,17 @@ class MainActivity : Activity() {
     private lateinit var enabledCheck: CheckBox
     private lateinit var endpointInput: EditText
     private lateinit var tokenInput: EditText
-    private lateinit var accountIdInput: EditText
+    private lateinit var accountSpinner: Spinner
+    private lateinit var accountSummaryText: TextView
+    private lateinit var editAccountBtn: Button
+    private lateinit var deleteAccountBtn: Button
     private lateinit var trustSelfSignedCheck: CheckBox
     private lateinit var toastCheck: CheckBox
     private lateinit var testOutput: TextView
+
+    private val savedAccounts = mutableListOf<AccountOption>()
+    private var selectedAccountId: String = ""
+    private var suppressSpinnerEvent: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,9 +102,101 @@ class MainActivity : Activity() {
             "粘贴后台生成的 48 位密钥",
             password = true,
         )
-        accountIdInput = addLabeledInput(
-            "默认账号 ID / 备注（可选，多账号建议填写）",
-            "例如：1（留空则仅 1 个账号时自动匹配）",
+
+        // 默认账号 / ID 选择与管理区
+        val accountLabel = TextView(this).apply {
+            text = "默认账号 / ID（选择已有账号或点击新增，切换即自动保存）"
+            textSize = 13f
+            setTextColor(Color.parseColor("#374151"))
+            setPadding(0, px(14), 0, px(6))
+        }
+        container.addView(accountLabel)
+
+        val spinnerBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(px(6), px(2), px(6), px(2))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F9FAFB"))
+                setStroke(px(1), Color.parseColor("#D1D5DB"))
+                cornerRadius = px(8).toFloat()
+            }
+        }
+        accountSpinner = Spinner(this).apply {
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    if (suppressSpinnerEvent) return
+                    val nextId = if (position <= 0) {
+                        ""
+                    } else {
+                        savedAccounts.getOrNull(position - 1)?.id.orEmpty()
+                    }
+                    if (nextId == selectedAccountId) {
+                        updateAccountActionState()
+                        return
+                    }
+                    selectedAccountId = nextId
+                    updateAccountActionState()
+                    persistAccountSelection("已切换默认账号：${currentAccountDisplayText()}")
+                }
+
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+            }
+        }
+        spinnerBox.addView(
+            accountSpinner,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        container.addView(
+            spinnerBox,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+
+        accountSummaryText = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.parseColor("#6B7280"))
+            setPadding(0, px(6), 0, px(4))
+        }
+        container.addView(accountSummaryText)
+
+        val accountBtnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val addAccountBtn = Button(this).apply {
+            text = "+ 新增账号"
+            setOnClickListener { showAccountEditorDialog(existingIndex = -1) }
+        }
+        editAccountBtn = Button(this).apply {
+            text = "编辑当前"
+            setOnClickListener {
+                val idx = findSelectedAccountIndex()
+                if (idx >= 0) {
+                    showAccountEditorDialog(existingIndex = idx)
+                }
+            }
+        }
+        deleteAccountBtn = Button(this).apply {
+            text = "删除当前"
+            setOnClickListener { confirmDeleteSelectedAccount() }
+        }
+        val rowBtnLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            rightMargin = px(6)
+        }
+        val rowLastBtnLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        accountBtnRow.addView(addAccountBtn, rowBtnLp)
+        accountBtnRow.addView(editAccountBtn, rowBtnLp)
+        accountBtnRow.addView(deleteAccountBtn, rowLastBtnLp)
+        container.addView(
+            accountBtnRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = px(4) },
         )
 
         trustSelfSignedCheck = CheckBox(this).apply {
@@ -154,9 +259,168 @@ class MainActivity : Activity() {
         enabledCheck.isChecked = current.enabled
         endpointInput.setText(current.endpoint)
         tokenInput.setText(current.token)
-        accountIdInput.setText(current.accountId)
+        savedAccounts.clear()
+        savedAccounts.addAll(current.savedAccounts)
+        selectedAccountId = current.accountId
+        refreshAccountSpinner()
         trustSelfSignedCheck.isChecked = current.trustSelfSigned
         toastCheck.isChecked = current.showToast
+    }
+
+    private fun findSelectedAccountIndex(): Int {
+        if (selectedAccountId.isBlank()) return -1
+        return savedAccounts.indexOfFirst { it.id == selectedAccountId }
+    }
+
+    private fun currentAccountDisplayText(): String {
+        val idx = findSelectedAccountIndex()
+        return if (idx >= 0) {
+            savedAccounts[idx].displayText()
+        } else {
+            "自动匹配（留空）"
+        }
+    }
+
+    private fun refreshAccountSpinner() {
+        val items = ArrayList<String>(savedAccounts.size + 1)
+        items.add("自动匹配（留空，仅单账号或走后台默认）")
+        for (item in savedAccounts) {
+            items.add(item.displayText())
+        }
+        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, items).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        suppressSpinnerEvent = true
+        accountSpinner.adapter = adapter
+        val idx = findSelectedAccountIndex()
+        val targetPos = if (idx >= 0) idx + 1 else 0
+        accountSpinner.setSelection(targetPos, false)
+        accountSpinner.post { suppressSpinnerEvent = false }
+        updateAccountActionState()
+    }
+
+    private fun updateAccountActionState() {
+        val idx = findSelectedAccountIndex()
+        val hasSelected = idx >= 0
+        editAccountBtn.isEnabled = hasSelected
+        deleteAccountBtn.isEnabled = hasSelected
+        accountSummaryText.text = if (hasSelected) {
+            val acc = savedAccounts[idx]
+            "当前推送目标：${acc.displayText()}（实际提交 accountId=${acc.id}，已保存 ${savedAccounts.size} 个）"
+        } else {
+            "当前推送目标：自动匹配（留空，已保存 ${savedAccounts.size} 个账号，可点「+ 新增账号」快速录入）"
+        }
+    }
+
+    private fun showAccountEditorDialog(existingIndex: Int) {
+        val isEdit = existingIndex in savedAccounts.indices
+        val existing = if (isEdit) savedAccounts[existingIndex] else null
+        val dp = resources.displayMetrics.density
+        fun px(v: Int): Int = (v * dp).toInt()
+
+        val dialogContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(20), px(12), px(20), px(4))
+        }
+
+        val idLabel = TextView(this).apply {
+            text = "账号 ID / 面板备注名（必填）"
+            textSize = 13f
+            setTextColor(Color.parseColor("#374151"))
+        }
+        val idInput = EditText(this).apply {
+            hint = "例如：1、2、1001 或面板里的账号备注"
+            setSingleLine(true)
+            if (existing != null) setText(existing.id)
+        }
+
+        val aliasLabel = TextView(this).apply {
+            text = "显示别名（选填，便于下拉区分）"
+            textSize = 13f
+            setTextColor(Color.parseColor("#374151"))
+            setPadding(0, px(10), 0, 0)
+        }
+        val aliasInput = EditText(this).apply {
+            hint = "例如：龙王、龙二、小号"
+            setSingleLine(true)
+            if (existing != null) setText(existing.label)
+        }
+
+        dialogContainer.addView(idLabel)
+        dialogContainer.addView(idInput)
+        dialogContainer.addView(aliasLabel)
+        dialogContainer.addView(aliasInput)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (isEdit) "编辑账号" else "新增账号")
+            .setView(dialogContainer)
+            .setNegativeButton("取消", null)
+            .setPositiveButton(if (isEdit) "保存修改" else "添加并选中", null)
+            .create()
+
+        dialog.setOnShowListener {
+            val confirmBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            confirmBtn.setOnClickListener {
+                val cleanId = idInput.text.toString().trim()
+                val cleanAlias = aliasInput.text.toString().trim()
+                if (cleanId.isEmpty()) {
+                    Toast.makeText(this, "请填写账号 ID 或备注名", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+
+                val newItem = AccountOption(cleanId, cleanAlias)
+                if (isEdit) {
+                    val dupIndex = savedAccounts.indexOfFirst { it.id == cleanId }
+                    if (dupIndex >= 0 && dupIndex != existingIndex) {
+                        savedAccounts[dupIndex] = newItem
+                        savedAccounts.removeAt(existingIndex)
+                    } else {
+                        savedAccounts[existingIndex] = newItem
+                    }
+                } else {
+                    val dupIndex = savedAccounts.indexOfFirst { it.id == cleanId }
+                    if (dupIndex >= 0) {
+                        savedAccounts[dupIndex] = newItem
+                    } else {
+                        savedAccounts.add(newItem)
+                    }
+                }
+
+                selectedAccountId = cleanId
+                refreshAccountSpinner()
+                persistAccountSelection(
+                    if (isEdit) "已更新并选中：${newItem.displayText()}" else "已新增并选中：${newItem.displayText()}",
+                )
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun confirmDeleteSelectedAccount() {
+        val idx = findSelectedAccountIndex()
+        if (idx !in savedAccounts.indices) return
+        val target = savedAccounts[idx]
+
+        AlertDialog.Builder(this)
+            .setTitle("删除已保存账号")
+            .setMessage("确认从本地列表中移除「${target.displayText()}」吗？（不影响服务器上的账号）")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("删除") { _, _ ->
+                savedAccounts.removeAt(idx)
+                selectedAccountId = savedAccounts.getOrNull(idx)?.id
+                    ?: savedAccounts.lastOrNull()?.id
+                    ?: ""
+                refreshAccountSpinner()
+                persistAccountSelection("已移除「${target.displayText()}」，当前：${currentAccountDisplayText()}")
+            }
+            .show()
+    }
+
+    private fun persistAccountSelection(toastText: String) {
+        val s = collectSettings()
+        Prefs.saveFromUi(this, s)
+        Toast.makeText(this, toastText, Toast.LENGTH_SHORT).show()
     }
 
     private fun collectSettings(): PushSettings {
@@ -164,9 +428,10 @@ class MainActivity : Activity() {
             enabled = enabledCheck.isChecked,
             endpoint = endpointInput.text.toString().trim(),
             token = tokenInput.text.toString().trim(),
-            accountId = accountIdInput.text.toString().trim(),
+            accountId = selectedAccountId.trim(),
             trustSelfSigned = trustSelfSignedCheck.isChecked,
             showToast = toastCheck.isChecked,
+            savedAccounts = savedAccounts.toList(),
         )
     }
 
@@ -174,7 +439,7 @@ class MainActivity : Activity() {
         val s = collectSettings()
         val okWorld = Prefs.saveFromUi(this, s)
         val msg = if (okWorld) {
-            "配置已保存，QQ/微信下次触发即可实时读取"
+            "配置已保存（目标：${currentAccountDisplayText()}），QQ/微信下次触发即可实时读取"
         } else {
             "配置已保存（私有模式）：请在 LSPosed 启用本模块后重新点一次保存"
         }

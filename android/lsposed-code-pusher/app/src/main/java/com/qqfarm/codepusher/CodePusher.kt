@@ -102,8 +102,9 @@ object CodePusher {
             val result = postJson(settings.endpoint, settings.token, payload, settings.trustSelfSigned)
             XposedBridge.log("[QqFarmCodePusher] 推送完成 ok=${result.ok} http=${result.statusCode} msg=${result.message}")
             if (settings.showToast) {
+                val targetTag = if (settings.accountId.isNotBlank()) "（账号 ${settings.accountId}）" else ""
                 showToastSafe(
-                    if (result.ok) "QQ农场 Code 已自动同步" else "QQ农场 Code 同步失败(${result.statusCode})",
+                    if (result.ok) "QQ农场 Code 已自动同步$targetTag" else "QQ农场 Code 同步失败$targetTag(${result.statusCode})",
                 )
             }
         }
