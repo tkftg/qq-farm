@@ -4,11 +4,13 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -56,7 +58,6 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         palette = UiStyle.palette(this)
-        UiStyle.applySystemBars(this, palette)
 
         val root = ScrollView(this).apply {
             setBackgroundColor(palette.pageBg)
@@ -64,9 +65,12 @@ class MainActivity : Activity() {
             overScrollMode = View.OVER_SCROLL_ALWAYS
         }
 
+        val basePadH = px(16)
+        val basePadTop = px(14)
+        val basePadBottom = px(32)
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(px(16), px(14), px(16), px(32))
+            setPadding(basePadH, basePadTop, basePadH, basePadBottom)
         }
         root.addView(container)
 
@@ -156,6 +160,36 @@ class MainActivity : Activity() {
         )
 
         setContentView(root)
+
+        // Android 15/16/17 强制 Edge-to-Edge 适配与安全区处理，并在 DecorView 就绪后再设置系统栏外观
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            val topInset: Int
+            val bottomInset: Int
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+                )
+                topInset = bars.top
+                bottomInset = bars.bottom
+            } else {
+                @Suppress("DEPRECATION")
+                topInset = insets.systemWindowInsetTop
+                @Suppress("DEPRECATION")
+                bottomInset = insets.systemWindowInsetBottom
+            }
+            container.setPadding(
+                basePadH,
+                basePadTop + topInset,
+                basePadH,
+                basePadBottom + bottomInset,
+            )
+            insets
+        }
+        root.post {
+            UiStyle.applySystemBars(this, palette)
+            root.requestApplyInsets()
+        }
+
         loadCurrentSettings()
     }
 

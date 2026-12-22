@@ -52,7 +52,7 @@ object Prefs {
     private fun openAppPrefs(context: Context): Pair<SharedPreferences, Boolean> {
         return try {
             context.getSharedPreferences(PREF_NAME, Context.MODE_WORLD_READABLE) to true
-        } catch (_: SecurityException) {
+        } catch (_: Throwable) {
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE) to false
         }
     }

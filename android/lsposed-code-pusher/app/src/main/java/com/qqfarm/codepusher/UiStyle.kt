@@ -116,29 +116,32 @@ object UiStyle {
 
     @Suppress("DEPRECATION")
     fun applySystemBars(activity: Activity, palette: UiPalette) {
-        val win = activity.window
-        win.statusBarColor = palette.pageBg
-        win.navigationBarColor = palette.pageBg
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val controller = win.insetsController ?: return
-            val flags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            controller.setSystemBarsAppearance(if (palette.isDark) 0 else flags, flags)
-        } else {
-            var vis = win.decorView.systemUiVisibility
-            vis = if (palette.isDark) {
-                vis and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+        runCatching {
+            val win = activity.window ?: return
+            val decor = win.decorView ?: return
+            win.statusBarColor = palette.pageBg
+            win.navigationBarColor = palette.pageBg
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val controller = decor.windowInsetsController ?: win.insetsController ?: return
+                val flags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                controller.setSystemBarsAppearance(if (palette.isDark) 0 else flags, flags)
             } else {
-                vis or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                var vis = decor.systemUiVisibility
                 vis = if (palette.isDark) {
-                    vis and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+                    vis and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
                 } else {
-                    vis or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                    vis or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                 }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vis = if (palette.isDark) {
+                        vis and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+                    } else {
+                        vis or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                    }
+                }
+                decor.systemUiVisibility = vis
             }
-            win.decorView.systemUiVisibility = vis
         }
     }
 
