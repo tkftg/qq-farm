@@ -144,3 +144,54 @@ test('概览金豆会话增减统计：首次同步不产生假增量，后续�
     const afterSpend = stats.getStats({}, { gold: 1000, exp: 500, coupon: 10, goldBean: 950, goldBeanSynced: true }, true, {});
     assert.equal(afterSpend.sessionGoldBeanGained, -250);
 });
+
+test('resolvePlaceAnimalTarget：巨大与闪耀幼崽正确拆解为 基础animal_id + cub_item_id', () => {
+    delete require.cache[require.resolve(path.join(SRC, 'services', 'pasture-api'))];
+    const pastureApi = require(path.join(SRC, 'services', 'pasture-api'));
+    assert.deepEqual(pastureApi.resolvePlaceAnimalTarget(60001), { animalId: 60001, cubItemId: 0 });
+    assert.deepEqual(pastureApi.resolvePlaceAnimalTarget(70016), { animalId: 70016, cubItemId: 0 });
+    assert.deepEqual(pastureApi.resolvePlaceAnimalTarget(65017), { animalId: 60017, cubItemId: 65017 });
+    assert.deepEqual(pastureApi.resolvePlaceAnimalTarget(75016), { animalId: 70016, cubItemId: 75016 });
+    assert.deepEqual(pastureApi.resolvePlaceAnimalTarget(67002), { animalId: 60002, cubItemId: 67002 });
+});
+
+test('PlaceAnimal 编码：巨大幼崽 65001 正确编码为 animal_id=60001 且 cub_item_id=65001', async () => {
+    const { loadProto, types } = require(path.join(SRC, 'utils', 'proto'));
+    await loadProto();
+    const encoded = types.RanchPlaceAnimalRequest.encode(types.RanchPlaceAnimalRequest.create({
+        items: [{ ranch_inst_id: 10001, animal_id: 60001, cub_item_id: 65001 }],
+    })).finish();
+    const decoded = types.RanchPlaceAnimalRequest.decode(encoded);
+    assert.equal(Number(decoded.items[0].animal_id), 60001);
+    assert.equal(Number(decoded.items[0].cub_item_id), 65001);
+});
+
+test('集市兑换：余额不足时不发 RotationShopInfo，且进入冷却不每轮刷接口', async () => {
+    delete require.cache[require.resolve(path.join(SRC, 'services', 'pasture-routines'))];
+    let rotationCalls = 0;
+
+    mockModule('models/store', {
+        isAutomationOn: () => false,
+        getAutomation: () => ({ pasture_market_poop: true, pasture_market_pinecone: true }),
+        getPasturePreferredAnimal: () => 0,
+    });
+    mockModule('services/daily-events', { recordEvent: () => {} });
+    mockModule('utils/network', { getUserState: () => ({ accountId: '1', gid: 10001 }) });
+    mockModule('services/pasture-api', {
+        BUCKET_NORMAL: 7003,
+        BUCKET_ORGANIC: 7004,
+        selfGid: () => 10001,
+        getRotationShopInfo: async () => {
+            rotationCalls += 1;
+            return { opened: true, present: true, goods: [] };
+        },
+    });
+
+    const routines = require(path.join(SRC, 'services', 'pasture-routines'));
+    routines.resetRoutineForTests();
+
+    const emptyRaw = { detail: {}, ranches: [], bag: { physical_items: [], virtual_items: [] }, hostGid: 0 };
+    assert.equal(await routines.runMarketExchange(emptyRaw), 0);
+    assert.equal(await routines.runMarketExchange(emptyRaw), 0);
+    assert.equal(rotationCalls, 0, '余额不足时不应调用 RotationShopInfo');
+});

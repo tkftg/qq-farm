@@ -97,6 +97,7 @@ message PlaceAnimalItem {
     int64 ranch_inst_id = 1;
     int64 animal_id = 2;
     int64 giant_cub_item_id = 3;
+    int64 cub_item_id = 4;
 }
 
 message PlaceAnimalRequest {

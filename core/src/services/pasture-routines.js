@@ -14,6 +14,7 @@ const { getAutomation, isAutomationOn, getPasturePreferredAnimal } = require('..
 const { getPastureAnimalName, getItemById, listPastureAnimals } = require('../config/gameConfig');
 const actions = require('./pasture-actions');
 const api = require('./pasture-api');
+const { inRanchScene } = require('./pasture-scene');
 const { recordEvent } = require('./daily-events');
 const { getUserState } = require('../utils/network');
 
@@ -41,6 +42,9 @@ const MODULE_SHED = 7;
 
 /** 重试间隔 */
 const RETRY_MS = 10 * 60_000;
+/** 集市兑换查询冷却（无余额或刚查过时 5 分钟内不再重复打 RotationShopInfo） */
+const MARKET_CHECK_COOLDOWN_MS = 5 * 60_000;
+let lastMarketCheckAtMs = 0;
 
 /** 2026-11-20 起按北京时间的日切 */
 function gameDateKey(now = Date.now()) {
@@ -120,6 +124,15 @@ async function runMarketExchange(sharedRaw = null) {
     const enabled = MARKET_EXCHANGES.filter(e => auto[e.key]);
     if (!enabled.length) return 0;
 
+    const now = Date.now();
+    if (now - lastMarketCheckAtMs < MARKET_CHECK_COOLDOWN_MS) return 0;
+
+    // 先检查本地背包余额是否达到任一兑换门槛，余额不够则不发 RotationShopInfo
+    const raw = await resolveRaw(sharedRaw);
+    const affordableExchanges = enabled.filter(e => actions.availableOf(raw, e.currencyId) >= e.minBalance);
+    lastMarketCheckAtMs = now;
+    if (!affordableExchanges.length) return 0;
+
     let rotation;
     try {
         rotation = await api.getRotationShopInfo();
@@ -128,9 +141,8 @@ async function runMarketExchange(sharedRaw = null) {
     }
     if (!rotation.opened || !rotation.present) return 0;
 
-    const raw = await resolveRaw(sharedRaw);
     let done = 0;
-    for (const exchange of enabled) {
+    for (const exchange of affordableExchanges) {
         const left = actions.availableOf(raw, exchange.currencyId);
         if (left < exchange.minBalance) continue;
         const goods = (rotation.goods || [])
@@ -435,75 +447,92 @@ async function runFriendInteraction(friends, sharedRaw = null) {
 
     const selfGid = String(api.selfGid());
     // 成本按自家背包算，栏舍快照按好友算：两者分开带，别混用
-    const selfBag = sharedRaw && sharedRaw.bag;
+    const selfBag = sharedRaw && typeof sharedRaw !== 'function' ? sharedRaw.bag : null;
+    // 整轮好友互动共用一份 opTimes 缓存，并把写操作合并进单次 inRanchScene，
+    // 避免 3 个好友 × 多次动作触发十余次 GetRanchOpTimes 和 PlayerSceneLogin。
+    let sharedOpTimes = null;
     let done = 0;
     let visited = 0;
-    for (const friend of friends) {
-        if (visited >= MAX_FRIENDS_PER_ROUND) break;
-        if (done >= MAX_FRIENDS_PER_ROUND * 2) break;
-        visited += 1;
-        let detail;
-        try {
-            detail = await api.getRanchDetail([], friend.gid);
-        } catch {
-            continue;
-        }
-        // 本好友的快照直接给 planAction 复用，省掉同一目标上的重复读取
-        const friendRaw = {
-            detail, ranches: detail.ranches || [], bag: selfBag, hostGid: toNum(friend.gid),
-        };
-        for (const ranch of detail.ranches || []) {
-            const ranchId = toNum(ranch.ranch_inst_id);
+    await inRanchScene(async () => {
+        for (const friend of friends) {
+            if (visited >= MAX_FRIENDS_PER_ROUND) break;
+            if (done >= MAX_FRIENDS_PER_ROUND * 2) break;
+            visited += 1;
+            let detail;
+            try {
+                detail = await api.getRanchDetail([], friend.gid);
+            } catch {
+                continue;
+            }
+            // 本好友的快照直接给 planAction / operate 复用，省掉同一目标上的重复读取
+            const friendRaw = {
+                detail,
+                ranches: detail.ranches || [],
+                bag: selfBag,
+                hostGid: toNum(friend.gid),
+                _opTimes: sharedOpTimes,
+            };
+            for (const ranch of detail.ranches || []) {
+                const ranchId = toNum(ranch.ranch_inst_id);
 
-            // 抚摸放在最前面：下面的清理成功后是 break，会跳过同好友其余栏舍
-            if (wantStroke) {
-                const animal = (ranch.animals || []).find(a => a.mutation && a.mutation.strokable
-                    && !(a.mutation.stroked_gids || []).some(g => String(g) === selfGid));
-                if (animal) {
-                    const animalId = toNum(animal.animal_inst_id);
+                // 抚摸放在最前面：下面的清理成功后是 break，会跳过同好友其余栏舍
+                if (wantStroke && (!sharedOpTimes || sharedOpTimes.stroke > 0)) {
+                    const animal = (ranch.animals || []).find(a => a.mutation && a.mutation.strokable
+                        && !(a.mutation.stroked_gids || []).some(g => String(g) === selfGid));
+                    if (animal) {
+                        const animalId = toNum(animal.animal_inst_id);
+                        try {
+                            const quote = await actions.planAction('stroke', {
+                                hostGid: friend.gid, ranchId, animalId,
+                            }, friendRaw);
+                            sharedOpTimes = friendRaw._opTimes || sharedOpTimes;
+                            if (!quote.skipped) {
+                                await actions.operate('stroke', {
+                                    hostGid: friend.gid, ranchId, animalId, expected: quote.expected,
+                                }, { raw: friendRaw });
+                                if (sharedOpTimes && sharedOpTimes.stroke > 0) sharedOpTimes.stroke -= 1;
+                                done += 1;
+                            }
+                        } catch (err) {
+                            sharedOpTimes = friendRaw._opTimes || sharedOpTimes;
+                            if (!isExpectedError(err) && !isUnknownOutcome(err)) throw err;
+                        }
+                    }
+                }
+
+                if (wantClean) {
                     try {
-                        const quote = await actions.planAction('stroke', {
-                            hostGid: friend.gid, ranchId, animalId,
-                        }, friendRaw);
+                        const quote = await actions.planAction('cleanFriend', { hostGid: friend.gid }, friendRaw);
                         if (!quote.skipped) {
-                            await actions.operate('stroke', {
-                                hostGid: friend.gid, ranchId, animalId, expected: quote.expected, raw: friendRaw,
-                            });
+                            await actions.operate('cleanFriend', {
+                                hostGid: friend.gid, expected: quote.expected,
+                            }, { raw: friendRaw });
                             done += 1;
+                            break;
                         }
                     } catch (err) {
                         if (!isExpectedError(err) && !isUnknownOutcome(err)) throw err;
                     }
                 }
-            }
-
-            if (wantClean) {
-                try {
-                    const quote = await actions.planAction('cleanFriend', { hostGid: friend.gid }, friendRaw);
-                    if (!quote.skipped) {
-                        await actions.operate('cleanFriend', { hostGid: friend.gid, expected: quote.expected, raw: friendRaw });
-                        done += 1;
-                        break;
+                if (wantMosquito && (!sharedOpTimes || sharedOpTimes.putMosquito > 0)) {
+                    try {
+                        const quote = await actions.planAction('putMosquito', { hostGid: friend.gid, ranchId }, friendRaw);
+                        sharedOpTimes = friendRaw._opTimes || sharedOpTimes;
+                        if (!quote.skipped) {
+                            await actions.operate('putMosquito', {
+                                hostGid: friend.gid, ranchId, expected: quote.expected,
+                            }, { raw: friendRaw });
+                            if (sharedOpTimes && sharedOpTimes.putMosquito > 0) sharedOpTimes.putMosquito -= 1;
+                            done += 1;
+                        }
+                    } catch (err) {
+                        sharedOpTimes = friendRaw._opTimes || sharedOpTimes;
+                        if (!isExpectedError(err) && !isUnknownOutcome(err)) throw err;
                     }
-                } catch (err) {
-                    if (!isExpectedError(err) && !isUnknownOutcome(err)) throw err;
-                }
-            }
-            if (wantMosquito) {
-                try {
-                    const quote = await actions.planAction('putMosquito', { hostGid: friend.gid, ranchId }, friendRaw);
-                    if (!quote.skipped) {
-                        await actions.operate('putMosquito', {
-                            hostGid: friend.gid, ranchId, expected: quote.expected, raw: friendRaw,
-                        });
-                        done += 1;
-                    }
-                } catch (err) {
-                    if (!isExpectedError(err) && !isUnknownOutcome(err)) throw err;
                 }
             }
         }
-    }
+    });
     if (done) noteEvent('info', `牧场好友互动 ${done} 次`);
     return done;
 }
@@ -690,6 +719,7 @@ function resetRoutineForTests() {
     daily.share = { done: false, nextAt: 0, result: '' };
     daily.benefit = { done: false, nextAt: 0, result: '' };
     labNextCheckAtMs = 0;
+    lastMarketCheckAtMs = 0;
 }
 
 module.exports = {

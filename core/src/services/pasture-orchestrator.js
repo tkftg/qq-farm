@@ -72,6 +72,12 @@ const PASTURE_CURRENCY_ID = 1007;
  */
 const BUY_ANIMAL_FAIL_COOLDOWN_MS = 10 * 60_000;
 let lastBuyAnimalFailAtMs = 0;
+/** 放养背包动物失败冷却：避免某只幼崽配置/状态异常时每 8 秒死循环刷 PlaceAnimal */
+const PLACE_ANIMAL_FAIL_COOLDOWN_MS = 3 * 60_000;
+let lastPlaceAnimalFailAtMs = 0;
+/** 未解锁牧场（ranches=[]）退避时长：避免每 8 秒刷 GetRanchDetail 和「没有牧场数据」日志 */
+const NO_RANCH_BACKOFF_MS = 10 * 60_000;
+let lastNoRanchLogAtMs = 0;
 /**
  * 一键生产（TriggerProduce）的冷却。
  *
@@ -425,8 +431,16 @@ async function performRefillSlots(analysis, shared = null) {
     // —— 第一步：先用背包里的（按窝/棚类型匹配空位） ——
     let placed = 0;
     const remainingEmpty = [];
+    const nowMs = Date.now();
+    const skipPlaceDueToCooldown = nowMs - lastPlaceAnimalFailAtMs < PLACE_ANIMAL_FAIL_COOLDOWN_MS;
+    const failedAnimalIds = new Set();
+    let placeHadFailure = false;
     for (const slot of empty) {
-        const idx = animals.findIndex(a => a.count > 0 && animalMatchesSlot(a.id, slot));
+        if (skipPlaceDueToCooldown) {
+            remainingEmpty.push(slot);
+            continue;
+        }
+        const idx = animals.findIndex(a => a.count > 0 && !failedAnimalIds.has(a.id) && animalMatchesSlot(a.id, slot));
         if (idx < 0) {
             remainingEmpty.push(slot);
             continue;
@@ -437,26 +451,34 @@ async function performRefillSlots(analysis, shared = null) {
             try {
                 const fresh = ((res && res.ranches) || [])
                     .flatMap(r => r.animals || [])
-                    .filter(a => toNum(a.animal_id) === animal.id)
                     .pop();
-                if (fresh) recordPlacement(toNum(fresh.animal_inst_id), animal.id, Date.now());
+                if (fresh) recordPlacement(toNum(fresh.animal_inst_id), toNum(fresh.animal_id) || animal.id, Date.now());
             } catch { /* 同上 */ }
             placed += 1;
             animal.count -= 1;
             if (animal.count <= 0) animals.splice(idx, 1);
         } catch (err) {
+            placeHadFailure = true;
+            failedAnimalIds.add(animal.id);
             if (!isTransientNetworkError(err)) {
                 logWarn('牧场', `放入动物失败: ${err.message}`);
             }
             remainingEmpty.push(slot);
-            break;
+            // 仅参数/配置不匹配（1045205/1045206）允许跳过该动物继续试其他库存；其余错误立即退出
+            if (!/1045205|1045206/.test(String(err && err.message))) {
+                break;
+            }
         }
     }
     if (placed > 0) {
+        lastPlaceAnimalFailAtMs = 0;
         logPasture(`补栏 ${placed} 只（用背包库存）`, { event: '牧场补栏', count: placed });
         recordOperation('pastureRefill', placed);
         noteEvent('info', `牧场补栏 ${placed} 只动物`);
         return placed;
+    }
+    if (placeHadFailure) {
+        lastPlaceAnimalFailAtMs = Date.now();
     }
 
     // —— 第二步：买动物（默认关闭）——
@@ -626,7 +648,12 @@ async function runPastureOperation(opType = 'all', options = {}) {
     const reply = options.preloaded ? options.preloaded.reply : await getRanchDetail();
     const ranches = (reply && reply.ranches) || [];
     if (!ranches.length) {
-        logPasture('没有牧场数据');
+        const nowMs = Date.now();
+        lastNextReadyAtMs = nowMs + NO_RANCH_BACKOFF_MS;
+        if (nowMs - lastNoRanchLogAtMs >= NO_RANCH_BACKOFF_MS) {
+            lastNoRanchLogAtMs = nowMs;
+            logPasture('没有牧场数据（10 分钟后再查）');
+        }
         return { hadWork: false, actions: [], analysis: null };
     }
 
@@ -843,6 +870,8 @@ function resetPastureStateForTests() {
     lastFeedMachineAtMs = 0;
     lastGrassCheckAtMs = 0;
     lastBuyAnimalFailAtMs = 0;
+    lastPlaceAnimalFailAtMs = 0;
+    lastNoRanchLogAtMs = 0;
     lastProduceAtMs = 0;
     lastFriendInteractAtMs = 0;
     resetSceneStateForTests();

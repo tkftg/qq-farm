@@ -83,6 +83,22 @@ function getAnimalHusbandryType(itemId) {
     return 0;
 }
 
+/**
+ * 解析背包幼崽 item_id 为官方 PlaceAnimalItem 所需的 { animalId, cubItemId }：
+ * - 普通幼崽（60001~60999 / 70001~70999）：animal_id = id, cub_item_id = 0
+ * - 巨大窝类幼崽（65001~65999）：animal_id = 60000 + n, cub_item_id = id
+ * - 闪耀窝类幼崽（67001~67999）：animal_id = 60000 + n, cub_item_id = id
+ * - 巨大棚类幼崽（75001~75999）：animal_id = 70000 + n, cub_item_id = id
+ * 直接把 65xxx/67xxx/75xxx 填进 animal_id 会被服务端拒绝（code=1045205 AnimalConfigNotFound）。
+ */
+function resolvePlaceAnimalTarget(itemId) {
+    const id = toNum(itemId);
+    if (id >= 65001 && id <= 65999) return { animalId: 60000 + (id - 65000), cubItemId: id };
+    if (id >= 67001 && id <= 67999) return { animalId: 60000 + (id - 67000), cubItemId: id };
+    if (id >= 75001 && id <= 75999) return { animalId: 70000 + (id - 75000), cubItemId: id };
+    return { animalId: id, cubItemId: 0 };
+}
+
 // ─── 内部辅助 ───
 
 async function sendPastureRequest(service, method, ReqType, ReplyType, payloadObj, options = {}) {
@@ -267,16 +283,24 @@ async function stealProduce(hostGid, targets, options = {}) {
 
 /**
  * 把背包里的动物放进栏舍。服务端自行分配 slot。
+ * 官方 1.18.2.24 编码规则：
+ *   - animal_id 必填基础动物种类号（60001~60020 / 70001~70016）
+ *   - 巨大/闪耀幼崽将原道具 ID 填入 cub_item_id（field 4），giant_cub_item_id 填 0
  * @param {number} ranchInstId
- * @param {number} animalId 动物种类号（60001），不是实例号
- * @param {number} [giantCubItemId] 巨大幼崽道具 ID（普通幼崽不传）
+ * @param {number} animalId 动物种类号或特殊幼崽 item_id（自动拆解）
+ * @param {number} [cubOrGiantItemId] 显式指定的幼崽道具 ID（兼容旧参数位）
  */
 async function placeAnimal(ranchInstId, animalId, giantCubItemId, options = {}) {
+    const resolved = resolvePlaceAnimalTarget(animalId);
     const item = {
         ranch_inst_id: toLong(ranchInstId),
-        animal_id: toLong(animalId),
+        animal_id: toLong(resolved.animalId),
     };
-    if (giantCubItemId) item.giant_cub_item_id = toLong(giantCubItemId);
+    if (toNum(giantCubItemId) > 0) {
+        item.giant_cub_item_id = toLong(giantCubItemId);
+    } else if (resolved.cubItemId > 0) {
+        item.cub_item_id = toLong(resolved.cubItemId);
+    }
     return sendPastureRequest(
         ANIMAL_SERVICE, 'PlaceAnimal',
         types.RanchPlaceAnimalRequest, types.RanchPlaceAnimalReply,
@@ -919,6 +943,7 @@ module.exports = {
     resetAnimalShopCacheForTests,
     isAnimalItemId,
     getAnimalHusbandryType,
+    resolvePlaceAnimalTarget,
     selfGid,
     sumCount,
     buyGoods,

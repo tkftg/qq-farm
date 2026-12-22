@@ -738,7 +738,7 @@ async function buildStroke(plan, input, state) {
     if (!animal || !animal.mutation || !animal.mutation.strokable || stroked) {
         throw errOf('RANCH_STATE_CHANGED', '这只动物已抚摸或当前不能抚摸');
     }
-    const times = await interactionTimes();
+    const times = await interactionTimes(state);
     if (times.stroke <= 0) throw errOf('RANCH_INTERACTION_LIMIT', '今日互动次数已用完');
     plan.payload = {
         host_gid: String(hostGid),
@@ -759,7 +759,7 @@ async function buildPutMosquito(plan, input, state) {
     const limit = idOf(ranch.husbandry_type) === 1 ? 3 : 3;
     const mosquitoes = (ranch.hazards || []).filter(h => idOf(h.hazard_type) === 1);
     if (mosquitoes.length >= limit) throw errOf('RANCH_HAZARD_FULL', `该栏舍已有 ${mosquitoes.length} 只蚊子`);
-    const times = await interactionTimes();
+    const times = await interactionTimes(state);
     if (times.putMosquito <= 0) throw errOf('RANCH_INTERACTION_LIMIT', '今日互动次数已用完');
     plan.payload = {
         host_gid: String(hostGid),
@@ -822,7 +822,8 @@ function isClientReportedTask(task) {
     return String(task.id) === '300008';
 }
 
-async function interactionTimes() {
+async function interactionTimes(state = null) {
+    if (state && state._opTimes) return state._opTimes;
     const reply = await api.getRanchOpTimes([]);
     const find = (opId) => {
         const row = (reply.ops || []).find(o => idOf(o.op_id) === opId);
@@ -833,11 +834,13 @@ async function interactionTimes() {
         }
         return left;
     };
-    return {
+    const result = {
         stroke: find(api.OP_STROKE),
         putMosquito: find(api.OP_PUT_MOSQUITO),
         release: find(api.OP_RELEASE),
     };
+    if (state) state._opTimes = result;
+    return result;
 }
 
 module.exports = {
@@ -875,9 +878,9 @@ async function operate(action, input = {}, options = {}) {
         return { status: 'confirmed', refreshRequired: true, costs: [], rewards: [] };
     }
 
-    // tick 已在本轮读过快照时直接复用，省掉一次 GetRanchDetail + GetBag；
+    // tick 已在本轮读过快照时直接复用（兼容 options.raw 与 input.raw），省掉一次 GetRanchDetail + GetBag；
     // 面板路径不传 raw，仍然重新读取，保持两段式报价的语义。
-    const raw = options.raw || await loadRaw(input.hostGid);
+    const raw = options.raw || input.raw || await loadRaw(input.hostGid);
     const quote = await planAction(action, input, raw);
     if (quote.skipped) {
         return { status: 'skipped', snapshot: null, costs: [], rewards: [], message: quote.message };
