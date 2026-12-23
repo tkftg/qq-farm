@@ -69,6 +69,12 @@ async function performLoad() {
         getResourcePath('proto', 'collectionpb.proto'),
         getResourcePath('proto', 'closefriendpb.proto'),
         getResourcePath('proto', 'iaapb.proto'),
+        getResourcePath('proto', 'achievepb.proto'),
+        getResourcePath('proto', 'solartermspb.proto'),
+        getResourcePath('proto', 'weatherpb.proto'),
+        getResourcePath('proto', 'giftcode.proto'),
+        getResourcePath('proto', 'orderpb.proto'),
+        getResourcePath('proto', 'msgboardpb.proto'),
     ], { keepCase: true });
 
     // 网关
@@ -288,6 +294,20 @@ async function performLoad() {
     resolved.DeployDogReply = newRoot.lookupType('gamepb.dogpb.DeployDogReply');
     resolved.WithdrawDogRequest = newRoot.lookupType('gamepb.dogpb.WithdrawDogRequest');
     resolved.WithdrawDogReply = newRoot.lookupType('gamepb.dogpb.WithdrawDogReply');
+    resolved.DogAddFoodRequest = newRoot.lookupType('gamepb.dogpb.AddFoodRequest');
+    resolved.DogAddFoodReply = newRoot.lookupType('gamepb.dogpb.AddFoodReply');
+    resolved.GetFriendFeedInfoRequest = newRoot.lookupType('gamepb.dogpb.GetFriendFeedInfoRequest');
+    resolved.GetFriendFeedInfoReply = newRoot.lookupType('gamepb.dogpb.GetFriendFeedInfoReply');
+    resolved.FeedFriendDogRequest = newRoot.lookupType('gamepb.dogpb.FeedFriendDogRequest');
+    resolved.FeedFriendDogReply = newRoot.lookupType('gamepb.dogpb.FeedFriendDogReply');
+    resolved.ActivateDogRequest = newRoot.lookupType('gamepb.dogpb.ActivateDogRequest');
+    resolved.ActivateDogReply = newRoot.lookupType('gamepb.dogpb.ActivateDogReply');
+    resolved.BuyAndActivateDogRequest = newRoot.lookupType('gamepb.dogpb.BuyAndActivateDogRequest');
+    resolved.BuyAndActivateDogReply = newRoot.lookupType('gamepb.dogpb.BuyAndActivateDogReply');
+    resolved.SetDogCustomNameRequest = newRoot.lookupType('gamepb.dogpb.SetDogCustomNameRequest');
+    resolved.SetDogCustomNameReply = newRoot.lookupType('gamepb.dogpb.SetDogCustomNameReply');
+    resolved.GetProtectLogsRequest = newRoot.lookupType('gamepb.dogpb.GetProtectLogsRequest');
+    resolved.GetProtectLogsReply = newRoot.lookupType('gamepb.dogpb.GetProtectLogsReply');
 
 
     // 任务
@@ -383,6 +403,54 @@ async function performLoad() {
             for (const def of iaaPkg.nestedArray) {
                 if (!def.name || !(def instanceof protobuf.Type)) continue;
                 resolved[`Iaa${def.name}`] = def;
+            }
+        }
+        // 成就系统（gamepb.achievepb）使用 `Achieve<Name>` 前缀
+        const achievePkg = newRoot.lookup('gamepb.achievepb');
+        if (achievePkg) {
+            for (const def of achievePkg.nestedArray) {
+                if (!def.name || !(def instanceof protobuf.Type)) continue;
+                resolved[`Achieve${def.name}`] = def;
+            }
+        }
+        // 节气 V2（gamepb.solartermspb）使用 `SolarTerms<Name>` 前缀
+        const solarPkg = newRoot.lookup('gamepb.solartermspb');
+        if (solarPkg) {
+            for (const def of solarPkg.nestedArray) {
+                if (!def.name || !(def instanceof protobuf.Type)) continue;
+                resolved[`SolarTerms${def.name}`] = def;
+            }
+        }
+        // 天气与天气采集瓶（gamepb.weatherpb）使用 `Weather<Name>` 前缀
+        const weatherPkg = newRoot.lookup('gamepb.weatherpb');
+        if (weatherPkg) {
+            for (const def of weatherPkg.nestedArray) {
+                if (!def.name || !(def instanceof protobuf.Type)) continue;
+                resolved[`Weather${def.name}`] = def;
+            }
+        }
+        // 兑换码（gamepb.giftcode）使用 `GiftCode<Name>` 前缀
+        const giftCodePkg = newRoot.lookup('gamepb.giftcode');
+        if (giftCodePkg) {
+            for (const def of giftCodePkg.nestedArray) {
+                if (!def.name || !(def instanceof protobuf.Type)) continue;
+                resolved[`GiftCode${def.name}`] = def;
+            }
+        }
+        // 订单系统（gamepb.orderpb）使用 `Order<Name>` 前缀
+        const orderPkg = newRoot.lookup('gamepb.orderpb');
+        if (orderPkg) {
+            for (const def of orderPkg.nestedArray) {
+                if (!def.name || !(def instanceof protobuf.Type)) continue;
+                resolved[`Order${def.name}`] = def;
+            }
+        }
+        // 留言板（msgboardpb，官方无 gamepb. 前缀）使用 `MsgBoard<Name>` 前缀
+        const msgBoardPkg = newRoot.lookup('msgboardpb');
+        if (msgBoardPkg) {
+            for (const def of msgBoardPkg.nestedArray) {
+                if (!def.name || !(def instanceof protobuf.Type)) continue;
+                resolved[`MsgBoard${def.name}`] = def;
             }
         }
     }

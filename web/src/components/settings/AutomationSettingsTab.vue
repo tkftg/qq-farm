@@ -63,8 +63,13 @@ interface AutomationSettings {
     rare_shop_allow_gold: boolean
     rare_shop_allow_diamond: boolean
     close_friend_auto_claim_reward: boolean
+    close_friend_auto_accept_apply?: boolean
     close_friend_auto_help_plant: boolean
     close_friend_auto_help_harvest: boolean
+    achieve_auto_claim?: boolean
+    solar_terms_v2_auto_claim?: boolean
+    weather_auto_collect?: boolean
+    order_auto_submit?: boolean
     fertilizer: string
     skip_own_weed_bug: boolean
     fertilizer_multi_season: boolean
@@ -289,6 +294,7 @@ const mysteryShopSettingsVisible = ref(false)
         </div>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
           <BaseSwitch v-model="settings.automation.close_friend_auto_claim_reward" label="自动领取密友等级奖励" />
+          <BaseSwitch v-model="settings.automation.close_friend_auto_accept_apply" label="自动同意密友建立申请" />
           <BaseSwitch v-model="settings.automation.close_friend_auto_help_plant" label="自动帮密友种地" />
           <BaseSwitch v-model="settings.automation.close_friend_auto_help_harvest" label="自动帮密友收获" />
         </div>
@@ -302,7 +308,26 @@ const mysteryShopSettingsVisible = ref(false)
           />
         </div>
         <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
-          自动帮密友种地会消耗自己背包里的种子（默认优先选低价普通单格种子，避开 2×2 和活动限定种子）；帮种/帮收仅在对方关系等级解锁且未禁用对应特权时生效。
+          自动同意申请仅处理“建立密友”申请，绝不会自动同意解除申请；自动帮密友种地会消耗自己背包里的种子（默认优先选低价普通单格种子，避开 2×2 和活动限定种子）。
+        </p>
+      </div>
+
+      <div class="border-t border-gray-100 pt-4 dark:border-gray-700">
+        <div class="mb-2 flex items-center gap-2">
+          <span class="i-carbon-trophy text-base text-amber-500" />
+          <h4 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+            成就 / 节气 V2 / 天气采集 / 订单自动化
+          </h4>
+          <span class="text-xs text-gray-400">日常零消耗奖励 + 订单自动提交</span>
+        </div>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <BaseSwitch v-model="settings.automation.achieve_auto_claim" label="自动领取成就奖励" />
+          <BaseSwitch v-model="settings.automation.solar_terms_v2_auto_claim" label="自动领取节气 V2 礼包" />
+          <BaseSwitch v-model="settings.automation.weather_auto_collect" label="天气可采集时自动免费采集" />
+          <BaseSwitch v-model="settings.automation.order_auto_submit" label="自动提交可完成订单（消耗作物）" />
+        </div>
+        <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          成就、节气 V2 与天气免费采集均不消耗付费道具，默认开启；订单自动提交会消耗背包里的对应作物，默认关闭，按需手动开启。
         </p>
       </div>
 

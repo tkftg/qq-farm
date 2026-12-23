@@ -344,8 +344,15 @@ const DEFAULT_AUTOMATION = {
 
     // ─── 密友系统（CloseFriendService）───
     close_friend_auto_claim_reward: true,
+    close_friend_auto_accept_apply: false,
     close_friend_auto_help_plant: false,
     close_friend_auto_help_harvest: false,
+
+    // ─── 成就 / 节气 V2 / 天气采集 / 订单 ───
+    achieve_auto_claim: true,
+    solar_terms_v2_auto_claim: true,
+    weather_auto_collect: true,
+    order_auto_submit: false,
 };
 
 /** 默认间隔配置（秒） */

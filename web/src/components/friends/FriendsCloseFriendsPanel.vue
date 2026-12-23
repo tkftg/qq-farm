@@ -608,9 +608,27 @@ async function handleHelpHarvest(cf: CloseFriendItem) {
 
       <!-- 待处理密友申请 -->
       <div v-if="applications.length > 0" class="rounded-xl bg-white p-4 shadow space-y-3 dark:bg-gray-800">
-        <div class="flex items-center gap-2 text-sm text-gray-900 font-semibold dark:text-gray-100">
-          <span class="i-carbon-notification text-pink-500" />
-          待处理申请 ({{ applications.length }})
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 text-sm text-gray-900 font-semibold dark:text-gray-100">
+            <span class="i-carbon-notification text-pink-500" />
+            待处理申请 ({{ applications.length }})
+          </div>
+          <div class="flex gap-2">
+            <button
+              v-if="applications.some(a => a.applyType === 1)"
+              type="button"
+              class="rounded bg-emerald-600 px-2.5 py-1 text-xs text-white transition hover:bg-emerald-700 disabled:opacity-50"
+              :disabled="!!busyKey"
+              @click="runAction('accept_all_establish', async () => {
+                for (const item of applications.filter(a => a.applyType === 1)) {
+                  await friendStore.acceptCloseFriend(accountId, item.gid, 1)
+                }
+                return { ok: true }
+              }, '已同意全部密友建立申请')"
+            >
+              一键同意建立申请
+            </button>
+          </div>
         </div>
         <div class="space-y-2">
           <div

@@ -372,6 +372,11 @@ async function runDailyRoutines(force = false) {
         await runDailyRoutineStep('maple_market_share_boost', performDailyMapleMarketShareBoost, getMapleMarketShareBoostDailyState, force);
         await runDailyRoutineStep('travel_battle_pass_claim', performDailyTravelBattlePassClaim, getTravelBattlePassClaimDailyState, force);
         await runDailyRoutineStep('plum_wine_claim_seed', performDailyPlumWineClaimSeed, getPlumWineClaimSeedDailyState, force);
+        // 成就奖励、节气 V2、天气免费采集、订单自动提交（各自内部按开关与冷却判定）
+        await require('../services/achieve').checkAndClaimAchieveRewards().catch(() => null);
+        await require('../services/solar-terms-v2').checkAndClaimSolarTermsV2().catch(() => null);
+        await require('../services/weather').checkAndAutoCollectWeather().catch(() => null);
+        await require('../services/order').checkAndAutoSubmitOrders().catch(() => null);
     } catch (err) {
         log('系统', `每日任务调度失败: ${  err.message}`, {
             module: 'system',
@@ -470,7 +475,10 @@ function stopCloseFriendTimer() {
 function runCloseFriendAutomation() {
     if (!loginReady || pauseRemainMsNow() > 0) return Promise.resolve();
     const { checkAndRunCloseFriendAutomation } = require('../services/close-friend');
-    return checkAndRunCloseFriendAutomation();
+    return checkAndRunCloseFriendAutomation()
+        .then(() => require('../services/achieve').checkAndClaimAchieveRewards().catch(() => null))
+        .then(() => require('../services/weather').checkAndAutoCollectWeather().catch(() => null))
+        .then(() => require('../services/order').checkAndAutoSubmitOrders().catch(() => null));
 }
 
 function startCloseFriendTimer() {
@@ -2577,6 +2585,113 @@ async function handleApiCall(msg) {
             case 'claimDogSkillGifts':
                 result = await require('../services/dog-skill-gifts').checkAndClaimDogSkillGifts();
                 require('../services/dog-skill-gifts').invalidatePanelDogInfoCache();
+                break;
+            case 'addOwnDogFood':
+                result = await require('../services/dog-skill-gifts').addOwnDogFood(args[0], args[1]);
+                break;
+            case 'getFriendDogFeedInfo':
+                result = await require('../services/dog-skill-gifts').getFriendDogFeedInfo(args[0]);
+                break;
+            case 'feedFriendDog':
+                result = await require('../services/dog-skill-gifts').feedFriendDog(args[0], args[1] || {});
+                break;
+            case 'activateDog':
+                result = await require('../services/dog-skill-gifts').activateDog(args[0]);
+                break;
+            case 'buyAndActivateDog':
+                result = await require('../services/dog-skill-gifts').buyAndActivateDog(args[0], args[1]);
+                break;
+            case 'setDogCustomName':
+                result = await require('../services/dog-skill-gifts').setDogCustomName(args[0], args[1]);
+                break;
+            case 'getDogProtectLogs':
+                result = await require('../services/dog-skill-gifts').getDogProtectLogs(args[0] || {});
+                break;
+            case 'markCloseFriendApplicationsViewed':
+                result = await require('../services/close-friend').markCloseFriendApplicationsViewed(args[0] || []);
+                break;
+            case 'getAchieveOverview':
+                result = await require('../services/achieve').getAchieveOverview(args[0] || {});
+                break;
+            case 'claimAchieveGoal': {
+                const opts = args[0] || {};
+                result = await require('../services/achieve').claimAchieveGoal(opts.goalId, opts);
+                break;
+            }
+            case 'claimAchieveLevel':
+                result = await require('../services/achieve').claimAchieveLevel(args[0] || {});
+                break;
+            case 'claimAllAchieveRewards':
+                result = await require('../services/achieve').claimAllAchieveRewards(args[0] || {});
+                break;
+            case 'getSolarTermsV2Overview':
+                result = await require('../services/solar-terms-v2').getSolarTermsV2Overview(args[0] || {});
+                break;
+            case 'claimSolarTermsV2':
+                result = await require('../services/solar-terms-v2').claimSolarTermsV2(args[0]);
+                break;
+            case 'answerSolarTermsV2':
+                result = await require('../services/solar-terms-v2').answerSolarTermsV2(args[0], args[1]);
+                break;
+            case 'claimSolarSeasonV2':
+                result = await require('../services/solar-terms-v2').claimSolarSeasonV2(args[0]);
+                break;
+            case 'claimAllSolarTermsV2Rewards':
+                result = await require('../services/solar-terms-v2').claimAllSolarTermsV2Rewards({ silent: false });
+                break;
+            case 'getWeatherOverview':
+                result = await require('../services/weather').getWeatherOverview(args[0] || {});
+                break;
+            case 'drawWeatherBottle':
+                result = await require('../services/weather').drawWeatherBottle(args[0] || {});
+                break;
+            case 'getGiftCodeHistory':
+                result = require('../services/giftcode').getGiftCodeHistory();
+                break;
+            case 'redeemGiftCode':
+                result = await require('../services/giftcode').redeemGiftCode(args[0]);
+                break;
+            case 'getOrderPanel':
+                result = await require('../services/order').getOrderPanel(args[0] || {});
+                break;
+            case 'submitOrder':
+                result = await require('../services/order').submitOrder(args[0], args[1]);
+                break;
+            case 'refreshOrder':
+                result = await require('../services/order').refreshOrder(args[0]);
+                break;
+            case 'submitAllSubmittableOrders':
+                result = await require('../services/order').submitAllSubmittableOrders({ silent: false });
+                break;
+            case 'getMsgBoardMessages':
+                result = await require('../services/msgboard').getMessageList(args[0] || {});
+                break;
+            case 'postMsgBoardMessage':
+                result = await require('../services/msgboard').postMessage(args[0] || {});
+                break;
+            case 'postMsgBoardReply':
+                result = await require('../services/msgboard').postReply(args[0] || {});
+                break;
+            case 'deleteMsgBoardEntry':
+                result = await require('../services/msgboard').deleteEntry(args[0]);
+                break;
+            case 'likeMsgBoardEntry':
+                result = await require('../services/msgboard').likeEntry(args[0] || {});
+                break;
+            case 'pinMsgBoardEntry':
+                result = await require('../services/msgboard').pinEntry(args[0] || {});
+                break;
+            case 'getMsgBoardInteractions':
+                result = await require('../services/msgboard').getInteractions(args[0] || {});
+                break;
+            case 'deleteMsgBoardInteractions':
+                result = await require('../services/msgboard').deleteInteractions(args[0] || []);
+                break;
+            case 'setMsgBoardProfile':
+                result = await require('../services/msgboard').setProfile(args[0] || {});
+                break;
+            case 'setMsgBoardClosed':
+                result = await require('../services/msgboard').setClosed(args[0] === true);
                 break;
             case 'useItem': {
                 const { useItem } = require('../services/warehouse');

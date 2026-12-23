@@ -72,3 +72,105 @@ message WithdrawDogRequest {}
 message WithdrawDogReply {
     int64 withdrawn_dog_id = 1;
 }
+
+message AddFoodRequest {
+    int64 food_id = 1;
+    int64 count = 2;
+}
+
+message AddFoodReply {
+    int64 food_last_sec = 1;
+}
+
+message GetFriendFeedInfoRequest {
+    int64 host_gid = 1;
+}
+
+message GetFriendFeedInfoReply {
+    int32 action = 1;
+    string friend_name = 2;
+    int64 food_last_sec = 3;
+    int64 max_food_last_sec = 4;
+    repeated DogFood food_list = 5;
+    int64 daily_feed_days = 6;
+    int64 daily_limit_days = 7;
+    repeated corepb.Item day_rewards = 8;
+    bool can_fill = 9;
+    repeated corepb.Item fill_items = 10;
+    string dog_custom_name = 11;
+    int64 remain_days = 12;
+}
+
+message FeedFriendDogRequest {
+    int64 host_gid = 1;
+    repeated corepb.Item foods = 2;
+    bool fill = 3;
+    string request_id = 4;
+}
+
+message FeedFriendDogReply {
+    int64 feed_days = 1;
+    int64 food_last_sec = 2;
+    repeated corepb.Item cost_items = 3;
+    repeated corepb.Item granted_items = 5;
+    int64 daily_feed_days = 7;
+}
+
+message ActivateDogRequest {
+    int64 dog_id = 1;
+}
+
+message ActivateDogReply {
+    DogInfo dog = 1;
+}
+
+message BuyAndActivateDogRequest {
+    int64 dog_id = 1;
+    int64 price = 2;
+}
+
+message BuyAndActivateDogReply {
+    DogInfo dog = 1;
+    repeated corepb.Item cost_items = 2;
+}
+
+message SetDogCustomNameRequest {
+    int64 dog_id = 1;
+    string name = 2;
+}
+
+message SetDogCustomNameReply {
+    DogInfo dog = 1;
+}
+
+message ProtectLog {
+    int64 role_level = 1;
+    string role_name = 2;
+    string role_avatar_url = 3;
+    bool role_online = 4;
+    int64 protect_timestamp = 5;
+    int64 protect_count = 6;
+    int64 reward_gold = 7;
+    int64 dog_id = 8;
+    string dog_name = 9;
+    int64 gid = 10;
+    int64 last_online_timestamp = 11;
+    bool is_read = 12;
+    int32 authorized_status = 13;
+    int64 record_type = 15;
+    int64 skill_id = 16;
+    string skill_name = 17;
+    int64 trigger_type = 18;
+    int64 param1 = 21;
+}
+
+message GetProtectLogsRequest {
+    int64 from = 1;
+    int64 count = 2;
+    int64 filter_type = 3;
+}
+
+message GetProtectLogsReply {
+    repeated ProtectLog logs = 1;
+    int64 total_count = 2;
+}

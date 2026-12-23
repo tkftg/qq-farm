@@ -23,8 +23,13 @@ export interface AutomationConfig {
   rare_shop_allow_gold?: boolean
   rare_shop_allow_diamond?: boolean
   close_friend_auto_claim_reward?: boolean
+  close_friend_auto_accept_apply?: boolean
   close_friend_auto_help_plant?: boolean
   close_friend_auto_help_harvest?: boolean
+  achieve_auto_claim?: boolean
+  solar_terms_v2_auto_claim?: boolean
+  weather_auto_collect?: boolean
+  order_auto_submit?: boolean
   fertilizer?: string
   fertilizer_multi_season?: boolean
   fertilizer_land_types?: string[]

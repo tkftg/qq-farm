@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package gamepb.orderpb;
+
+import "corepb.proto";
+
+enum OrderSubmitState {
+    ORDER_SUBMIT_STATE_UNKNOWN = 0;
+    ORDER_SUBMIT_STATE_SUBMITTABLE = 1;
+    ORDER_SUBMIT_STATE_ITEMS_LACK = 2;
+}
+
+message OrderBoardFacilityDetail {
+    int32 submittable_count = 1;
+    int32 slot_used = 2;
+}
+
+message OrderSlotView {
+    int32 slot_index = 1;
+    string instance_id = 2;
+    int64 template_id = 3;
+    int64 pool_id = 4;
+    int32 order_quality = 5;
+    repeated corepb.Item req_items = 6;
+    repeated corepb.Item reward_items = 7;
+    int64 created_at = 8;
+    int32 submit_state = 9;
+}
+
+message OrderPanelInfo {
+    int32 board_level = 1;
+    int32 slot_num = 2;
+    int32 submit_limit = 3;
+    int32 refresh_limit = 4;
+    int32 pity_count = 5;
+    repeated OrderSlotView slots = 6;
+    int32 submit_quota = 7;
+    int32 refresh_quota = 8;
+    int32 rare_pity = 9;
+}
+
+message GetOrderPanelRequest {}
+
+message GetOrderPanelReply {
+    OrderPanelInfo panel = 1;
+}
+
+message SubmitOrderRequest {
+    int32 slot_index = 1;
+    string instance_id = 2;
+}
+
+message SubmitOrderReply {
+    OrderSlotView new_slot = 1;
+    repeated corepb.Item rewards = 2;
+    int32 submit_quota = 3;
+    int32 rare_pity = 4;
+}
+
+message RefreshOrderRequest {
+    int32 slot_index = 1;
+}
+
+message RefreshOrderReply {
+    OrderSlotView new_slot = 1;
+    int32 refresh_quota = 2;
+    int32 rare_pity = 3;
+}

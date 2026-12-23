@@ -41,6 +41,7 @@ const { registerAdminCardRoutes } = require("./admin-card-routes");
 const { registerAdminCareerRoutes } = require("./admin-career-routes");
 const { registerAdminCaptureRoutes, setEmbeddedCapture } = require("./admin-capture-routes");
 const { registerAdminCloseFriendRoutes } = require("./admin-close-friend-routes");
+const { registerAdminExtraFeaturesRoutes } = require("./admin-extra-features-routes");
 const { registerAdminCodePushRoutes } = require("./admin-code-push-routes");
 const { createCaptureCore } = require("../capture/index");
 const { registerAdminCurrentUserRoutes } = require("./admin-current-user-routes");
@@ -458,6 +459,13 @@ function startAdminServer(dataProvider) {
     sendProviderError,
   });
   registerAdminCloseFriendRoutes({
+    app,
+    provider,
+    getAccountIdFromRequest,
+    canAccessAccount,
+    sendProviderError,
+  });
+  registerAdminExtraFeaturesRoutes({
     app,
     provider,
     getAccountIdFromRequest,

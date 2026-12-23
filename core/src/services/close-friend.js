@@ -829,14 +829,27 @@ async function helpHarvestFriend(hostGid, { landIds = null } = {}) {
     }
 }
 
+async function markCloseFriendApplicationsViewed(fromGids = []) {
+    const gids = (Array.isArray(fromGids) ? fromGids : []).map(toNum).filter(n => n > 0);
+    const req = types.CloseFriendMarkCloseFriendApplicationsViewedRequest.encode(
+        types.CloseFriendMarkCloseFriendApplicationsViewedRequest.create({
+            from_gids: gids.map(id => toLong(id)),
+        })
+    ).finish();
+    await sendMsgAsync(CLOSE_FRIEND_SERVICE, 'MarkCloseFriendApplicationsViewed', req);
+    invalidateCloseFriendCache();
+    return { ok: true, count: gids.length };
+}
+
 async function checkAndRunCloseFriendAutomation() {
     if (autoRunning) return { skipped: true, reason: 'in_flight' };
     const automation = getAutomation() || {};
     const autoClaim = automation.close_friend_auto_claim_reward === true;
+    const autoAcceptApply = automation.close_friend_auto_accept_apply === true;
     const autoPlant = automation.close_friend_auto_help_plant === true;
     const autoHarvest = automation.close_friend_auto_help_harvest === true;
 
-    if (!autoClaim && !autoPlant && !autoHarvest) {
+    if (!autoClaim && !autoAcceptApply && !autoPlant && !autoHarvest) {
         return { skipped: true, reason: 'disabled' };
     }
 
@@ -848,8 +861,29 @@ async function checkAndRunCloseFriendAutomation() {
             claimedCount = res.claimedCount || 0;
         }
 
+        // 自动审批建立密友申请（仅处理 applyType === 1 建立申请，绝不自动同意解除申请）
+        let acceptedCount = 0;
+        if (autoAcceptApply) {
+            const apps = await getCloseFriendApplications().catch(() => []);
+            for (const app of apps) {
+                if (app.applyType !== 1 || app.gid <= 0) continue;
+                try {
+                    await acceptCloseFriend(app.gid, 1);
+                    acceptedCount += 1;
+                    log('好友', `已自动同意「${app.name}」的${app.relationName || '密友'}申请`, {
+                        module: 'friend',
+                        event: '自动审批密友申请',
+                        friendGid: app.gid,
+                    });
+                    await sleep(250);
+                } catch (err) {
+                    logWarn('好友', `自动同意「${app.name}」密友申请失败: ${err?.message || err}`);
+                }
+            }
+        }
+
         if (!autoPlant && !autoHarvest) {
-            return { skipped: false, claimedCount, helpedCount: 0 };
+            return { skipped: false, claimedCount, acceptedCount, helpedCount: 0 };
         }
 
         const { closeFriends } = await getCloseFriends([]);
@@ -1138,6 +1172,7 @@ module.exports = {
     applyCloseFriend,
     acceptCloseFriend,
     rejectCloseFriend,
+    markCloseFriendApplicationsViewed,
     dissolveCloseFriend,
     setCloseFriendRemark,
     setCloseFriendPrivilege,

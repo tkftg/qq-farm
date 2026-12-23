@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import BagPanel from '@/components/BagPanel.vue'
+import ExtraFeaturesPanel from '@/components/ExtraFeaturesPanel.vue'
 import FarmPanel from '@/components/FarmPanel.vue'
 import PasturePanel from '@/components/PasturePanel.vue'
 import PetTravelPanel from '@/components/PetTravelPanel.vue'
 import TaskPanel from '@/components/TaskPanel.vue'
 
-const currentTab = ref<'farm' | 'pasture' | 'petTravel' | 'bag' | 'task'>('farm')
+const currentTab = ref<'farm' | 'pasture' | 'petTravel' | 'bag' | 'task' | 'extra'>('farm')
 
 // 用三元而不是查表：模板里对对象下标取动态 key 拿不稳组件引用，
 // 实测切 tab 后高亮变了但面板还是旧的。三元表达式和原来 3 个 tab 时一致。
@@ -21,7 +22,9 @@ const currentPanel = computed(() =>
         ? BagPanel
         : currentTab.value === 'task'
           ? TaskPanel
-          : FarmPanel,
+          : currentTab.value === 'extra'
+            ? ExtraFeaturesPanel
+            : FarmPanel,
 )
 </script>
 
@@ -72,6 +75,15 @@ const currentPanel = computed(() =>
         <div class="flex items-center space-x-2">
           <div class="i-carbon-task text-lg" />
           <span>我的任务</span>
+        </div>
+      </button>
+      <button
+        :aria-pressed="currentTab === 'extra'"
+        @click="currentTab = 'extra'"
+      >
+        <div class="flex items-center space-x-2">
+          <div class="i-carbon-apps text-lg" />
+          <span>扩展功能</span>
         </div>
       </button>
     </div>

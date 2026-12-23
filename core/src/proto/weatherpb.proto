@@ -1,0 +1,80 @@
+syntax = "proto3";
+
+package gamepb.weatherpb;
+
+import "corepb.proto";
+
+// 天气状态服务（gamepb.weatherpb.WeatherService）
+message GetWeatherStatusRequest {}
+
+message WeatherStatus {
+    int32 weather_type = 1;
+    int32 source = 2;
+    int64 begin_time = 3;
+    int64 end_time = 4;
+    bool is_active = 5;
+    int64 afterglow_time = 6;
+    int32 afterglow_weather_type = 7;
+    bool can_collect = 8;
+    int32 block_reason = 9;
+}
+
+message GetWeatherStatusReply {
+    WeatherStatus status = 1;
+}
+
+message WeatherChangeNotify {
+    WeatherStatus status = 1;
+    int64 host_gid = 2;
+}
+
+// 天气采集瓶活动操作（走 gamepb.activitypb.ActivityService.Operate，独立编码避免与 activitypb 既有字段名冲突）
+// 官方 cmd: LOTTERY_DRAW = 9, LOTTERY_GET_HISTORY = 10
+message LotteryDrawReq {
+    int64 free_count = 1;
+    int64 paid_count = 2;
+    int64 host_gid = 3;
+}
+
+message LotteryGetHistoryReq {}
+
+message WeatherLotteryOperateRequest {
+    int64 id = 1;
+    int64 cmd = 2;
+    LotteryDrawReq lottery_draw = 107;
+    LotteryGetHistoryReq lottery_get_history = 108;
+}
+
+message LotteryDrawResultItem {
+    int64 goods_id = 1;
+    repeated corepb.Item items = 2;
+    int64 quality = 3;
+    bool is_guarantee = 4;
+}
+
+message LotteryDrawRsp {
+    repeated LotteryDrawResultItem results = 1;
+    repeated corepb.Item total_rewards = 2;
+    repeated corepb.Item costs = 3;
+    bool partial_success = 4;
+    int64 error_code = 5;
+    string error_msg = 6;
+}
+
+message LotteryHistoryRecord {
+    int64 timestamp = 1;
+    repeated LotteryDrawResultItem results = 2;
+    int64 cost_type = 3;
+    int64 cost_count = 4;
+}
+
+message LotteryGetHistoryRsp {
+    repeated LotteryHistoryRecord records = 1;
+}
+
+message WeatherLotteryOperateReply {
+    int64 id = 1;
+    int64 cmd = 2;
+    LotteryDrawRsp lottery_draw = 108;
+    LotteryGetHistoryRsp lottery_get_history = 109;
+}

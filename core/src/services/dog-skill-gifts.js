@@ -1,12 +1,40 @@
+const crypto = require('node:crypto');
 const { getRewardSummary } = require('./reward-summary');
+const { getItemById, getItemImageById } = require('../config/gameConfig');
 const { sendMsgAsync } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { toNum, toLong } = require('../utils/utils');
 const { createModuleLogger } = require('./logger');
+const { invalidatePanelBagCache } = require('./warehouse');
 
+const DOG_SERVICE = 'gamepb.dogpb.DogService';
 const DOG_SKILL_GIFT_ITEM_ID = 101351;
 const logger = createModuleLogger('dog');
 let pendingClaim = null;
+
+function normalizeItem(raw) {
+  const id = toNum(raw?.id);
+  const count = toNum(raw?.count);
+  const info = getItemById(id);
+  return {
+    id,
+    count,
+    name: info?.name || `物品#${id}`,
+    image: getItemImageById(id) || '',
+  };
+}
+
+function normalizeFood(raw) {
+  const id = toNum(raw?.id);
+  const info = getItemById(id);
+  return {
+    id,
+    duration: toNum(raw?.duration ?? raw?.time),
+    count: toNum(raw?.count ?? raw?.own_count),
+    name: info?.name || `狗粮#${id}`,
+    image: getItemImageById(id) || '',
+  };
+}
 
 async function getDogInfo() {
   const payload = types.GetDogInfoRequest.encode(types.GetDogInfoRequest.create({})).finish();
@@ -139,6 +167,170 @@ async function checkAndClaimDogSkillGifts(pendingCountHint) {
   }
 }
 
+/** 给自己的看家犬补充狗粮 */
+async function addOwnDogFood(foodId, count = 1) {
+  const fid = toNum(foodId);
+  const cnt = Math.max(1, toNum(count) || 1);
+  if (fid <= 0) throw new Error('无效的狗粮 ID');
+  const payload = types.DogAddFoodRequest.encode(types.DogAddFoodRequest.create({
+    food_id: toLong(fid),
+    count: toLong(cnt),
+  })).finish();
+  const { body } = await sendMsgAsync(DOG_SERVICE, 'AddFood', payload);
+  invalidatePanelDogInfoCache();
+  invalidatePanelBagCache();
+  const reply = types.DogAddFoodReply.decode(body);
+  const foodLastSec = toNum(reply?.food_last_sec);
+  logger.info(`补充看家犬狗粮 #${fid} ×${cnt}，剩余粮时长 ${foodLastSec}s`);
+  return { ok: true, foodId: fid, count: cnt, foodLastSec };
+}
+
+/** 查询好友看家犬喂食信息 */
+async function getFriendDogFeedInfo(hostGid) {
+  const gid = toNum(hostGid);
+  if (gid <= 0) throw new Error('无效的好友 GID');
+  const payload = types.GetFriendFeedInfoRequest.encode(types.GetFriendFeedInfoRequest.create({
+    host_gid: toLong(gid),
+  })).finish();
+  const { body } = await sendMsgAsync(DOG_SERVICE, 'GetFriendFeedInfo', payload);
+  const reply = types.GetFriendFeedInfoReply.decode(body);
+  return {
+    hostGid: gid,
+    action: toNum(reply?.action),
+    friendName: String(reply?.friend_name || `GID:${gid}`),
+    dogCustomName: String(reply?.dog_custom_name || ''),
+    foodLastSec: toNum(reply?.food_last_sec),
+    maxFoodLastSec: toNum(reply?.max_food_last_sec),
+    foodList: (Array.isArray(reply?.food_list) ? reply.food_list : []).map(normalizeFood),
+    dailyFeedDays: toNum(reply?.daily_feed_days),
+    dailyLimitDays: toNum(reply?.daily_limit_days),
+    remainDays: toNum(reply?.remain_days),
+    canFill: !!reply?.can_fill,
+    dayRewards: (Array.isArray(reply?.day_rewards) ? reply.day_rewards : []).map(normalizeItem),
+    fillItems: (Array.isArray(reply?.fill_items) ? reply.fill_items : []).map(normalizeItem),
+  };
+}
+
+/** 帮好友喂看家犬（支持指定狗粮或一键喂满 fill=true） */
+async function feedFriendDog(hostGid, { foods = [], fill = false } = {}) {
+  const gid = toNum(hostGid);
+  if (gid <= 0) throw new Error('无效的好友 GID');
+  const normalizedFoods = (Array.isArray(foods) ? foods : [])
+    .map(f => ({ id: toLong(toNum(f?.id)), count: toLong(Math.max(1, toNum(f?.count) || 1)) }))
+    .filter(f => toNum(f.id) > 0);
+  if (!fill && normalizedFoods.length === 0) {
+    throw new Error('请选择要投喂的狗粮，或使用一键喂满');
+  }
+
+  const requestId = typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `feed-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+  const payload = types.FeedFriendDogRequest.encode(types.FeedFriendDogRequest.create({
+    host_gid: toLong(gid),
+    foods: normalizedFoods,
+    fill: !!fill,
+    request_id: requestId,
+  })).finish();
+  const { body } = await sendMsgAsync(DOG_SERVICE, 'FeedFriendDog', payload);
+  invalidatePanelBagCache();
+  const reply = types.FeedFriendDogReply.decode(body);
+  const rawGranted = Array.isArray(reply?.granted_items) ? reply.granted_items : [];
+  const rawCost = Array.isArray(reply?.cost_items) ? reply.cost_items : [];
+  const feedDays = toNum(reply?.feed_days);
+  logger.info(
+    `帮好友 GID:${gid} 喂狗 ${feedDays} 天${rawGranted.length ? `，获得 ${getRewardSummary(rawGranted)}` : ''}`,
+    { hostGid: gid, feedDays }
+  );
+  return {
+    ok: true,
+    hostGid: gid,
+    feedDays,
+    foodLastSec: toNum(reply?.food_last_sec),
+    dailyFeedDays: toNum(reply?.daily_feed_days),
+    costItems: rawCost.map(normalizeItem),
+    grantedItems: rawGranted.map(normalizeItem),
+  };
+}
+
+/** 激活已拥有的看家犬 */
+async function activateDog(dogId) {
+  const id = toNum(dogId);
+  if (id <= 0) throw new Error('无效的看家犬 ID');
+  const payload = types.ActivateDogRequest.encode(types.ActivateDogRequest.create({
+    dog_id: toLong(id),
+  })).finish();
+  const { body } = await sendMsgAsync(DOG_SERVICE, 'ActivateDog', payload);
+  invalidatePanelDogInfoCache();
+  const reply = types.ActivateDogReply.decode(body);
+  return { ok: true, dog: reply?.dog || null };
+}
+
+/** 购买并激活看家犬 */
+async function buyAndActivateDog(dogId, price = 0) {
+  const id = toNum(dogId);
+  if (id <= 0) throw new Error('无效的看家犬 ID');
+  const payload = types.BuyAndActivateDogRequest.encode(types.BuyAndActivateDogRequest.create({
+    dog_id: toLong(id),
+    price: toLong(Math.max(0, toNum(price))),
+  })).finish();
+  const { body } = await sendMsgAsync(DOG_SERVICE, 'BuyAndActivateDog', payload);
+  invalidatePanelDogInfoCache();
+  invalidatePanelBagCache();
+  const reply = types.BuyAndActivateDogReply.decode(body);
+  return {
+    ok: true,
+    dog: reply?.dog || null,
+    costItems: (Array.isArray(reply?.cost_items) ? reply.cost_items : []).map(normalizeItem),
+  };
+}
+
+/** 修改看家犬自定义昵称 */
+async function setDogCustomName(dogId, name) {
+  const id = toNum(dogId);
+  const customName = String(name || '').trim();
+  if (id <= 0) throw new Error('无效的看家犬 ID');
+  if (!customName || customName.length > 16) throw new Error('昵称长度需在 1~16 字之间');
+  const payload = types.SetDogCustomNameRequest.encode(types.SetDogCustomNameRequest.create({
+    dog_id: toLong(id),
+    name: customName,
+  })).finish();
+  const { body } = await sendMsgAsync(DOG_SERVICE, 'SetDogCustomName', payload);
+  invalidatePanelDogInfoCache();
+  const reply = types.SetDogCustomNameReply.decode(body);
+  return { ok: true, dog: reply?.dog || null };
+}
+
+/** 获取看家犬守护日志 */
+async function getDogProtectLogs({ from = 0, count = 20, filterType = 0 } = {}) {
+  const payload = types.GetProtectLogsRequest.encode(types.GetProtectLogsRequest.create({
+    from: toLong(Math.max(0, toNum(from))),
+    count: toLong(Math.min(50, Math.max(1, toNum(count) || 20))),
+    filter_type: toLong(Math.max(0, toNum(filterType))),
+  })).finish();
+  const { body } = await sendMsgAsync(DOG_SERVICE, 'GetProtectLogs', payload);
+  const reply = types.GetProtectLogsReply.decode(body);
+  const logs = (Array.isArray(reply?.logs) ? reply.logs : []).map((l) => ({
+    gid: toNum(l.gid),
+    roleName: String(l.role_name || ''),
+    roleLevel: toNum(l.role_level),
+    roleAvatarUrl: String(l.role_avatar_url || ''),
+    protectTimestamp: toNum(l.protect_timestamp),
+    protectCount: toNum(l.protect_count),
+    rewardGold: toNum(l.reward_gold),
+    dogId: toNum(l.dog_id),
+    dogName: String(l.dog_name || ''),
+    recordType: toNum(l.record_type),
+    skillId: toNum(l.skill_id),
+    skillName: String(l.skill_name || ''),
+    isRead: !!l.is_read,
+  }));
+  return {
+    logs,
+    totalCount: toNum(reply?.total_count),
+  };
+}
+
 module.exports = {
   DOG_SKILL_GIFT_ITEM_ID,
   getDogInfo,
@@ -147,6 +339,13 @@ module.exports = {
   claimSkillGifts,
   deployDog,
   withdrawDog,
+  addOwnDogFood,
+  getFriendDogFeedInfo,
+  feedFriendDog,
+  activateDog,
+  buyAndActivateDog,
+  setDogCustomName,
+  getDogProtectLogs,
   getPendingGiftCount,
   checkAndClaimDogSkillGifts
 };

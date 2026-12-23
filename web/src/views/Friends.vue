@@ -7,6 +7,7 @@ import api from '@/api'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import FriendsCloseFriendsPanel from '@/components/friends/FriendsCloseFriendsPanel.vue'
 import FriendsFriendList from '@/components/friends/FriendsFriendList.vue'
+import FriendsMsgBoardPanel from '@/components/friends/FriendsMsgBoardPanel.vue'
 import FriendsPageHeader from '@/components/friends/FriendsPageHeader.vue'
 import FriendsSyncSettings from '@/components/friends/FriendsSyncSettings.vue'
 import FriendsTabs from '@/components/friends/FriendsTabs.vue'
@@ -53,6 +54,7 @@ const { status, loading: statusLoading, realtimeConnected, currentStatusReady } 
 const TABS = [
   { key: 'friends', label: '好友列表', icon: 'i-carbon-user-multiple' },
   { key: 'closeFriends', label: '密友关系', icon: 'i-carbon-friendship' },
+  { key: 'msgBoard', label: '留言板', icon: 'i-carbon-chat' },
   { key: 'blacklist', label: '好友黑名单', icon: 'i-carbon-list-blocked' },
   { key: 'visitors', label: '最近访客', icon: 'i-carbon-user-activity' },
 ] as const
@@ -1063,6 +1065,13 @@ async function handleDiscoverFriendGids() {
           :running="!!currentAccount?.running"
           :preselect-friend-gid="preselectFriendGid"
           :preselect-item-id="preselectItemId"
+        />
+      </div>
+
+      <div v-else-if="activeTab === 'msgBoard'">
+        <FriendsMsgBoardPanel
+          :account-id="String(currentAccountId || '')"
+          :friends="friends"
         />
       </div>
 

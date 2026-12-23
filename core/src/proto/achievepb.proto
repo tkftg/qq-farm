@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package gamepb.achievepb;
+
+import "corepb.proto";
+
+enum ScopeKind {
+    SCOPEKIND_UNKNOWN = 0;
+    SEASON = 1;
+}
+
+message GoalView {
+    int64 goal_id = 1;
+    int32 cond_type = 2;
+    int64 progress = 3;
+    int64 total_progress = 4;
+    bool claimed = 5;
+    int64 unlock_time = 6;
+    int32 category_id = 7;
+    int64 scope_exp = 8;
+    int64 sort_id = 9;
+    repeated corepb.Item need_items = 10;
+    string desc = 11;
+}
+
+message ScopeLevelView {
+    int32 level = 1;
+    int64 need_exp = 2;
+    repeated corepb.Item rewards = 3;
+    bool claimed = 4;
+}
+
+message ScopeView {
+    int32 scope_kind = 1;
+    int64 scope_id = 2;
+    int32 current_level = 3;
+    int64 current_exp = 4;
+    int64 next_level_need = 5;
+    repeated GoalView goals = 6;
+    repeated ScopeLevelView levels = 7;
+    int32 claimed_level = 8;
+}
+
+message GetScopeViewRequest {
+    int32 scope_kind = 1;
+    int64 scope_id = 2;
+}
+
+message GetScopeViewReply {
+    ScopeView scope = 1;
+}
+
+message ClaimScopeLevelRequest {
+    int32 scope_kind = 1;
+    int64 scope_id = 2;
+}
+
+message ClaimScopeLevelReply {
+    repeated corepb.Item awards = 1;
+    repeated corepb.Item compensated = 2;
+}
+
+message ClaimGoalRewardRequest {
+    int64 goal_id = 1;
+    int32 scope_kind = 2;
+    int64 scope_id = 3;
+}
+
+message ClaimGoalRewardReply {
+    int64 scope_exp_gained = 1;
+    int32 scope_level_before = 2;
+    int32 scope_level_after = 3;
+    ScopeView scope = 4;
+}
+
+message AchieveScopeRedDotSnapshot {
+    int32 scope_kind = 1;
+    int64 scope_id = 2;
+    repeated uint32 claimable_levels = 3;
+    repeated uint32 claimable_goals = 4;
+}
+
+message AchieveRedDotNotify {
+    repeated AchieveScopeRedDotSnapshot scopes = 1;
+}
