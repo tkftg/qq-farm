@@ -40,6 +40,7 @@ interface StrategySettings {
   bagSeedPriority: number[]
   bagSeedFallbackStrategy: string
   stealDelaySeconds: number
+  stealDelayMaxSeconds: number
   plantOrderRandom: boolean
   plantDelaySeconds: number
   intervals: {

@@ -66,6 +66,7 @@ function createStrategySettings() {
     bagSeedPriority: [] as number[],
     bagSeedFallbackStrategy: 'level',
     stealDelaySeconds: 0,
+    stealDelayMaxSeconds: 0,
     plantOrderRandom: true,
     plantDelaySeconds: 2,
     intervals: { farmMin: 8, farmMax: 12, helpMin: 30, helpMax: 35, stealMin: 300, stealMax: 480, pastureMin: 7, pastureMax: 10 },

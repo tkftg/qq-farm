@@ -124,7 +124,15 @@ function setupMocks(options = {}) {
             const current = options.grassCurrent === undefined ? 20 : options.grassCurrent;
             return { info: { capacity: 100, feed_machine: { feed_count: current } } };
         },
-        addFeed: async () => { calls.push('addFeed'); return { state: { current: 6 } }; },
+        addFeed: async (_id, count) => { calls.push('addFeed'); calls.push(`addFeed:${count}`); return { state: { current: 100 } }; },
+        getRanchShop: async (shopId) => {
+            calls.push(`getRanchShop:${shopId}`);
+            return { goods_list: options.feedShopGoods || [] };
+        },
+        buyRanchGoods: async (goodsId, count, price) => {
+            calls.push(`buyRanchGoods:${goodsId}:${count}:${price}`);
+            return { goods: { id: goodsId } };
+        },
         getBuildingList: async () => { calls.push('getBuildingList'); return { items: [] }; },
         triggerProduce: async () => { calls.push('triggerProduce'); return { ranches: [] }; },
         stealProduce: async () => { calls.push('stealProduce'); return { ranches: [] }; },
@@ -929,3 +937,41 @@ test('一轮只读一次自家详情，动作共用同一份快照', async () =>
     assert.ok(calls.filter(c => c === 'getPastureBag').length <= 1,
         '牧场背包一轮最多读一次');
 });
+
+test('补草：背包牧草不足时先补背包再金券买草补齐，避免 1045105 报错', async () => {
+    const { orchestrator, calls } = setupMocks({
+        grassCurrent: 20,
+        grassThreshold: 30,
+        bag: {
+            global_scene_id: 2,
+            physical_items: [{ id: 7001, count: 15 }],
+            virtual_items: [{ id: 1007, count: 500 }],
+        },
+        feedShopGoods: [
+            { id: 6001, item_id: 7001, item_count: 1, price: 5, limit_count: 0, bought_num: 0, unlocked: true },
+        ],
+    });
+    await orchestrator.runPastureOperation('grass');
+    assert.ok(calls.includes('addFeed:15'), '应先补背包已有的 15 份牧草');
+    assert.ok(calls.includes('getRanchShop:6'), '应查牧场饲料商店 (shop 6)');
+    assert.ok(calls.includes('buyRanchGoods:6001:65:5'), '应按缺口 65 份用金券购草');
+    assert.ok(calls.includes('addFeed:65'), '购草后应把 65 份补进牧草机');
+});
+
+test('补草：背包无牧草且金券不足时优雅跳过并进入冷却，不再盲发 AddFeed', async () => {
+    const { orchestrator, calls } = setupMocks({
+        grassCurrent: 10,
+        grassThreshold: 30,
+        bag: {
+            global_scene_id: 2,
+            physical_items: [],
+            virtual_items: [{ id: 1007, count: 2 }],
+        },
+        feedShopGoods: [
+            { id: 6001, item_id: 7001, item_count: 1, price: 5, limit_count: 0, bought_num: 0, unlocked: true },
+        ],
+    });
+    await orchestrator.runPastureOperation('grass');
+    assert.ok(!calls.includes('addFeed'), '牧草为 0 且买不起时不应该盲发 AddFeed 撞 1045105');
+});
+

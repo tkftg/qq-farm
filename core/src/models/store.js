@@ -508,6 +508,7 @@ const DEFAULT_ACCOUNT_CONFIG = {
     stealWhitelist: [],
     // 默认 0：与接线前的真实行为一致（偷菜动作前不额外等待），用户主动改才生效。
     stealDelaySeconds: 0,
+    stealDelayMaxSeconds: 0,
     plantOrderRandom: true,
     plantDelaySeconds: 2,
     fertilizerBuyOrganicCount: 1,
@@ -654,14 +655,27 @@ function normalizeTimeString(raw, fallback) {
     return `${String(hour).padStart(2, '0')  }:${  String(minute).padStart(2, '0')}`;
 }
 
+/** 偷菜延迟允许的最大秒数（60 分钟） */
+const MAX_STEAL_DELAY_SECONDS = 3600;
+
 /**
- * 偷菜延迟秒数（对每个好友发起偷菜动作前的等待）：0 合法，表示不额外等待。
+ * 偷菜延迟秒数（作物成熟后的等待时长）：0 合法，表示不额外等待。
  * 旧写法 `Number(v) || 1` 会把用户主动设置的 0 吞成 1，必须按有限数判断。
  */
 function normalizeStealDelaySeconds(value, fallback = 0) {
     const n = Number(value);
     if (!Number.isFinite(n)) return fallback;
-    return Math.max(0, Math.min(60, Math.trunc(n)));
+    return Math.max(0, Math.min(MAX_STEAL_DELAY_SECONDS, Math.trunc(n)));
+}
+
+/** 规范化偷菜最大延迟秒数：0 或小于等于 min 时视为不启用额外上限（保持单值模式）。 */
+function normalizeStealDelayMaxSeconds(value, minSeconds = 0, fallback = 0) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    const clamped = Math.max(0, Math.min(MAX_STEAL_DELAY_SECONDS, Math.trunc(n)));
+    const min = normalizeStealDelaySeconds(minSeconds, 0);
+    if (clamped <= 0) return 0;
+    return Math.max(min, clamped);
 }
 
 function normalizeIntervals(raw) {
@@ -777,6 +791,11 @@ function cloneAccountConfig(config = DEFAULT_ACCOUNT_CONFIG) {
         plantBlacklist: plantBlacklist.map(Number).filter(n => Number.isFinite(n) && n > 0),
         stealWhitelist: stealWhitelist.map(Number).filter(n => Number.isFinite(n) && n > 0),
         stealDelaySeconds: normalizeStealDelaySeconds(config.stealDelaySeconds, 0),
+        stealDelayMaxSeconds: normalizeStealDelayMaxSeconds(
+            config.stealDelayMaxSeconds,
+            normalizeStealDelaySeconds(config.stealDelaySeconds, 0),
+            0
+        ),
         plantOrderRandom: !!config.plantOrderRandom,
         plantDelaySeconds: Math.max(0, Math.min(60, Number(config.plantDelaySeconds) || 2)),
         fertilizerBuyOrganicCount: Math.max(0, Math.min(999, Number(config.fertilizerBuyOrganicCount) || 1)),
@@ -1001,9 +1020,18 @@ function normalizeAccountConfig(raw, fallbackConfig = accountFallbackConfig) {
         cfg.stealWhitelist = input.stealWhitelist.map(Number).filter(n => Number.isFinite(n) && n > 0);
     }
 
-    // 偷菜延迟
+    // 偷菜延迟（支持单值或 [stealDelaySeconds, stealDelayMaxSeconds] 自定义随机区间）
     if (input.stealDelaySeconds !== undefined && input.stealDelaySeconds !== null) {
         cfg.stealDelaySeconds = normalizeStealDelaySeconds(input.stealDelaySeconds, 0);
+    }
+    if (input.stealDelayMaxSeconds !== undefined && input.stealDelayMaxSeconds !== null) {
+        cfg.stealDelayMaxSeconds = normalizeStealDelayMaxSeconds(
+            input.stealDelayMaxSeconds,
+            cfg.stealDelaySeconds,
+            0
+        );
+    } else if (cfg.stealDelayMaxSeconds > 0 && cfg.stealDelayMaxSeconds < cfg.stealDelaySeconds) {
+        cfg.stealDelayMaxSeconds = cfg.stealDelaySeconds;
     }
 
     // 种植顺序随机
@@ -1082,6 +1110,7 @@ function pickDefaultPlanConfig(raw) {
         intervals: { ...cfg.intervals },
         friendQuietHours: { ...cfg.friendQuietHours },
         stealDelaySeconds: cfg.stealDelaySeconds,
+        stealDelayMaxSeconds: cfg.stealDelayMaxSeconds || 0,
         plantOrderRandom: cfg.plantOrderRandom,
         plantDelaySeconds: cfg.plantDelaySeconds,
         fertilizerBuyOrganicCount: cfg.fertilizerBuyOrganicCount,
@@ -1492,7 +1521,7 @@ function sanitizeGlobalConfigBeforeSave() {
 // 面板拥有的字段。账号线程和主进程各有一份内存，但共用 store.json。
 // 线程回写时如果带着自己启动时的旧值，会把主进程刚保存的偷菜延迟盖回 0。
 const PANEL_OWNED_FIELDS = [
-    'stealDelaySeconds', 'plantOrderRandom', 'plantDelaySeconds', 'intervals',
+    'stealDelaySeconds', 'stealDelayMaxSeconds', 'plantOrderRandom', 'plantDelaySeconds', 'intervals',
     'plantingStrategy', 'preferredSeedId', 'prioritize2x2Crops', 'autoCodeRefresh',
     'pastureBuyStrategy', 'pasturePreferredAnimal', 'pastureStealWhitelist',
     'petTravelDogStrategy', 'petTravelPreferredDog', 'petTravelFoodStrategy', 'petTravelPreferredFood', 'petTravelPreferredFoodLevel',
@@ -1623,6 +1652,11 @@ function getConfigSnapshot(accountId) {
         plantBlacklist: [...cfg.plantBlacklist || []],
         stealWhitelist: [...cfg.stealWhitelist || []],
         stealDelaySeconds: normalizeStealDelaySeconds(cfg.stealDelaySeconds, 0),
+        stealDelayMaxSeconds: normalizeStealDelayMaxSeconds(
+            cfg.stealDelayMaxSeconds,
+            normalizeStealDelaySeconds(cfg.stealDelaySeconds, 0),
+            0
+        ),
         plantOrderRandom: !!cfg.plantOrderRandom,
         plantDelaySeconds: Math.max(0, Math.min(60, Number(cfg.plantDelaySeconds) || 2)),
         fertilizerBuyOrganicCount: Math.max(0, Math.min(999, Number(cfg.fertilizerBuyOrganicCount) || 1)),
@@ -1751,6 +1785,15 @@ function applyConfigSnapshot(patch = {}, opts = {}) {
     }
     if (patch.stealDelaySeconds !== undefined && patch.stealDelaySeconds !== null) {
         cfg.stealDelaySeconds = normalizeStealDelaySeconds(patch.stealDelaySeconds, 0);
+    }
+    if (patch.stealDelayMaxSeconds !== undefined && patch.stealDelayMaxSeconds !== null) {
+        cfg.stealDelayMaxSeconds = normalizeStealDelayMaxSeconds(
+            patch.stealDelayMaxSeconds,
+            cfg.stealDelaySeconds,
+            0
+        );
+    } else if (cfg.stealDelayMaxSeconds > 0 && cfg.stealDelayMaxSeconds < cfg.stealDelaySeconds) {
+        cfg.stealDelayMaxSeconds = cfg.stealDelaySeconds;
     }
     if (patch.plantOrderRandom !== undefined && patch.plantOrderRandom !== null) {
         cfg.plantOrderRandom = !!patch.plantOrderRandom;
@@ -2014,6 +2057,20 @@ function setAutoBadFriendGids(accountId, gids) {
 
 function getStealDelaySeconds(accountId) {
     return normalizeStealDelaySeconds(getAccountConfigSnapshot(accountId).stealDelaySeconds, 0);
+}
+
+function getStealDelayMaxSeconds(accountId) {
+    const snap = getAccountConfigSnapshot(accountId);
+    const min = normalizeStealDelaySeconds(snap.stealDelaySeconds, 0);
+    return normalizeStealDelayMaxSeconds(snap.stealDelayMaxSeconds, min, 0);
+}
+
+function getStealDelayRange(accountId) {
+    const snap = getAccountConfigSnapshot(accountId);
+    const min = normalizeStealDelaySeconds(snap.stealDelaySeconds, 0);
+    const rawMax = normalizeStealDelayMaxSeconds(snap.stealDelayMaxSeconds, min, 0);
+    const max = rawMax > min ? rawMax : min;
+    return { min, max };
 }
 
 function getPlantOrderRandom(accountId) {
@@ -2755,6 +2812,9 @@ module.exports = {
     getAutoBadFriendGids,
     setAutoBadFriendGids,
     getStealDelaySeconds,
+    getStealDelayMaxSeconds,
+    getStealDelayRange,
+    MAX_STEAL_DELAY_SECONDS,
     retainPanelOwnedFields,
     getPlantOrderRandom,
     getPlantDelaySeconds,

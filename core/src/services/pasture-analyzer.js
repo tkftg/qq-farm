@@ -59,6 +59,7 @@ function normalizeAnimal(animal, ranchInstId, husbandryType = 0) {
         canDonate: !!animal.can_donate,
         grassBlocked: !!animal.grass_blocked,
         producing: !!animal.producing,
+        infantReadyAtMs: toNum(animal.infant_ready_at_ms),
         growReadyAtMs: toNum(animal.grow_ready_at_ms),
         produceReadyAtMs: toNum(animal.produce_ready_at_ms),
         matureReadyAtMs: toNum(animal.mature_ready_at_ms),
@@ -89,6 +90,7 @@ function normalizeShelf(shelf, ranchInstId) {
             stolenNum: toNum(lot.stolen_num),
             animalId: toNum(lot.animal_id),
             canSteal: !!lot.can_steal,
+            stealers: asArray(lot.stealers).map(s => toNum(s)).filter(Boolean),
             stealerCount: asArray(lot.stealers).length,
         })),
     };
@@ -298,7 +300,11 @@ function buildPanelView(analysis, now = Date.now()) {
         : [].concat(a.harvestable || [], a.needFeed || [], a.producing || []);
     {
         for (const animal of panelSource) {
-            const readyAt = animal.produceReadyAtMs || animal.matureReadyAtMs || 0;
+            const readyAt = animal.stage === STAGE_INFANT
+                ? (animal.infantReadyAtMs || animal.growReadyAtMs || animal.produceReadyAtMs || animal.matureReadyAtMs || 0)
+                : animal.stage === STAGE_GROWING
+                    ? (animal.growReadyAtMs || animal.produceReadyAtMs || animal.matureReadyAtMs || 0)
+                    : (animal.produceReadyAtMs || animal.matureReadyAtMs || animal.growReadyAtMs || animal.infantReadyAtMs || 0);
             animals.push({
                 ranchInstId: animal.ranchInstId,
                 husbandryType: animal.husbandryType,

@@ -27,6 +27,8 @@ const {
     getFacilityDetail,
     addFeed,
     getAnimalShop,
+    getRanchShop,
+    buyRanchGoods,
     buyGoods,
     isAnimalItemId,
     getAnimalHusbandryType,
@@ -64,6 +66,9 @@ const GRASS_CHECK_INTERVAL_MS = 60_000;
 let lastGrassCheckAtMs = 0;
 /** 牧场货币（卖产物的结算单位，抓包实测 expected_*_sells 的 id） */
 const PASTURE_CURRENCY_ID = 1007;
+/** 牧草道具 ID（饲料商店 shop_id = 6，金券 1007 计价） */
+const PASTURE_GRASS_ITEM_ID = 7001;
+const PASTURE_FEED_SHOP_ID = 6;
 /**
  * 买动物冷却，只用于**失败**（含余额不足）场景，避免反复撞同一条错误。
  *
@@ -329,7 +334,7 @@ async function performTriggerProduce(analysis) {
     }
 }
 
-async function performFeed(analysis) {
+async function performFeed(analysis, shared = null) {
     // AnimalService.FeedAnimal 是「喂罐头」，不是投喂：它会真的从罐头桶里扣罐头
     //（真机回 code=1045234「罐头桶已耗尽」就是这么撞出来的，还白烧了 4 个）。
     // 免费投喂的路径是牧草机 AddFeed，所以这里交给补草逻辑统一处理，
@@ -337,7 +342,7 @@ async function performFeed(analysis) {
     // 主动喂罐头请用 pasture_feed_normal / pasture_feed_organic：
     // 那条路径会先查桶余量，桶是空的不提交。
     if (!analysis.needFeed.length) return 0;
-    return performRefillGrass(analysis);
+    return performRefillGrass(analysis, shared);
 }
 
 /**
@@ -563,15 +568,70 @@ async function performRefillSlots(analysis, shared = null) {
 }
 
 /**
+ * 从牧场饲料商店（shop_id = 6）用金券（1007）补买牧草（7001）。
+ * 只花金券，绝不消耗金币或钻石；返回实际新买入的牧草份数（0 表示买不到或余额不足）。
+ */
+async function tryBuyGrassFromShop(needGrass, ranchGold) {
+    if (needGrass <= 0) return { boughtGrass: 0, spentGold: 0, reason: '' };
+    if (typeof getRanchShop !== 'function' || typeof buyRanchGoods !== 'function') {
+        return { boughtGrass: 0, spentGold: 0, reason: '商店接口不可用' };
+    }
+    let shop;
+    try {
+        shop = await getRanchShop(PASTURE_FEED_SHOP_ID);
+    } catch (err) {
+        return { boughtGrass: 0, spentGold: 0, reason: `读取饲料商店失败(${err.message})` };
+    }
+    const goodsList = (shop && shop.goods_list) || [];
+    const good = goodsList.find(g => g && g.unlocked && toNum(g.item_id) === PASTURE_GRASS_ITEM_ID);
+    if (!good) {
+        return { boughtGrass: 0, spentGold: 0, reason: '饲料商店未找到已解锁牧草商品' };
+    }
+    const unitPrice = toNum(good.price);
+    const unitItemCount = Math.max(1, toNum(good.item_count) || 1);
+    const limitCount = toNum(good.limit_count);
+    const boughtNum = toNum(good.bought_num);
+    const limitLeft = limitCount > 0 ? Math.max(0, limitCount - boughtNum) : Infinity;
+    if (limitLeft <= 0) {
+        return { boughtGrass: 0, spentGold: 0, reason: '牧草今日限购已用完' };
+    }
+    const wantPacks = Math.ceil(needGrass / unitItemCount);
+    const maxAffordablePacks = unitPrice > 0 ? Math.floor(ranchGold / unitPrice) : wantPacks;
+    const buyPacks = Math.min(wantPacks, limitLeft, maxAffordablePacks);
+    if (buyPacks <= 0) {
+        return { boughtGrass: 0, spentGold: 0, reason: `金券不足（当前 ${ranchGold}，单价 ${unitPrice}）` };
+    }
+    try {
+        await buyRanchGoods(toNum(good.id), buyPacks, unitPrice, false);
+        const boughtGrass = buyPacks * unitItemCount;
+        const spentGold = buyPacks * unitPrice;
+        logPasture(`饲料商店购入牧草 ${boughtGrass} 份（花费 ${spentGold} 金券）`, {
+            event: '牧场买牧草',
+            goodsId: toNum(good.id),
+            packs: buyPacks,
+            grass: boughtGrass,
+            spentGold,
+        });
+        return { boughtGrass, spentGold, reason: '' };
+    } catch (err) {
+        return { boughtGrass: 0, spentGold: 0, reason: `购入牧草失败(${err.message})` };
+    }
+}
+
+/**
  * 补草：牧草量低于阈值时给牧草机加料。
  *
  * 牧草机是 homestead 设施，加料走 FeedMachineService.AddFeed。
- * 分两步：先确认设施实例（拿当前草量），再按缺口补。
+ * 先检查牧场背包内牧草（7001）存量：
+ *   1. 背包牧草够用 → 直接零花费加满；
+ *   2. 背包牧草不足 → 先把背包剩余加进去，再用金券（1007）去饲料商店（shop 6）购草补齐；
+ *   3. 实在买不到或触发 1045105 道具不足 → 进入 5 分钟冷却退避，避免每分钟刷报错。
  */
-async function performRefillGrass(_analysis) {
+async function performRefillGrass(_analysis, shared = null, opts = {}) {
+    const force = !!(opts && opts.force);
     const now = Date.now();
-    if (now - lastGrassCheckAtMs < GRASS_CHECK_INTERVAL_MS) return 0;
-    if (now - lastFeedMachineAtMs < FEED_MACHINE_COOLDOWN_MS) return 0;
+    if (!force && now - lastGrassCheckAtMs < GRASS_CHECK_INTERVAL_MS) return 0;
+    if (!force && now - lastFeedMachineAtMs < FEED_MACHINE_COOLDOWN_MS) return 0;
     lastGrassCheckAtMs = now;
 
     // 第一次不知道实例 ID 时，从建筑列表里找
@@ -599,22 +659,93 @@ async function performRefillGrass(_analysis) {
         const gap = Math.max(0, capacity - current);
         if (gap <= 0) return 0;
 
-        // 阈值：存量百分比高于阈值就不补，避免一有缺口就加料
+        // 阈值：存量百分比高于阈值就不补，避免一有缺口就加料（手动点补草除外）
         const threshold = getPastureGrassThreshold();
         const percent = capacity > 0 ? Math.round((current / capacity) * 100) : 0;
-        if (percent > threshold) return 0;
+        if (!force && percent > threshold) return 0;
 
-        // 补满：AddFeed 的 count 是份数（抓包 count=1 → +1），一次补齐缺口
-        await addFeed(feedMachineInstId, gap);
+        // 查询牧场背包确认牧草存量与金券余额（复用本轮 shared 快照；若测试夹具未提供背包则保持兼容直发）
+        let bagKnown = false;
+        let grassInBag = 0;
+        let ranchGold = 0;
+        if (typeof shared === 'function' || typeof getPastureBag === 'function') {
+            try {
+                const pBag = typeof shared === 'function'
+                    ? ((await shared()) || {}).bag
+                    : await getPastureBag();
+                if (pBag && (Array.isArray(pBag.physical_items) || Array.isArray(pBag.virtual_items))) {
+                    const merged = [
+                        ...(pBag.physical_items || []),
+                        ...(pBag.virtual_items || []),
+                    ];
+                    // 仅当背包快照有效（非空，或外部明确返回完整背包结构）时按库存分流
+                    if (merged.length > 0 || pBag.global_scene_id === 2) {
+                        bagKnown = true;
+                        for (const it of merged) {
+                            if (it.is_locked) continue;
+                            const id = toNum(it.id);
+                            const cnt = toNum(it.count);
+                            if (id === PASTURE_GRASS_ITEM_ID) grassInBag += cnt;
+                            else if (id === PASTURE_CURRENCY_ID) ranchGold += cnt;
+                        }
+                    }
+                }
+            } catch { /* 读背包失败时回退直发，由服务端兜底 */ }
+        }
+
+        let totalAdded = 0;
+        if (!bagKnown || grassInBag >= gap) {
+            try {
+                await addFeed(feedMachineInstId, gap);
+                totalAdded = gap;
+            } catch (err) {
+                if (/1045105/.test(String(err && err.message))) {
+                    lastFeedMachineAtMs = now;
+                    logPasture('牧草库存不足，暂缓补草（5 分钟后再试）', { event: '牧场补草跳过', reason: 'insufficient_grass' });
+                    return 0;
+                }
+                throw err;
+            }
+        } else {
+            let remainGap = gap;
+            if (grassInBag > 0) {
+                const useBagCount = Math.min(remainGap, grassInBag);
+                await addFeed(feedMachineInstId, useBagCount);
+                totalAdded += useBagCount;
+                remainGap -= useBagCount;
+            }
+            if (remainGap > 0) {
+                const bought = await tryBuyGrassFromShop(remainGap, ranchGold);
+                if (bought.boughtGrass > 0) {
+                    const addBought = Math.min(remainGap, bought.boughtGrass);
+                    await addFeed(feedMachineInstId, addBought);
+                    totalAdded += addBought;
+                    remainGap -= addBought;
+                } else if (totalAdded === 0) {
+                    lastFeedMachineAtMs = now;
+                    logPasture(
+                        `补草跳过：背包牧草不足（库存 ${grassInBag}，缺口 ${gap}），${bought.reason}，5 分钟后再试`,
+                        { event: '牧场补草跳过', grassInBag, gap, ranchGold, reason: bought.reason }
+                    );
+                    return 0;
+                }
+            }
+        }
+
+        if (totalAdded <= 0) return 0;
         lastFeedMachineAtMs = now;
+        const after = Math.min(capacity, current + totalAdded);
         logPasture(
-            `牧草机补草 ${gap} 份（${current}/${capacity} = ${percent}%，阈值 ${threshold}%）`,
-            { event: '牧场补草', current, capacity, gap, percent, threshold }
+            `牧草机补草 ${totalAdded} 份（${current} → ${after}/${capacity}，阈值 ${threshold}%）`,
+            { event: '牧场补草', current, after, capacity, gap: totalAdded, percent, threshold }
         );
-        noteEvent('info', `牧场牧草机补草 ${gap} 份（${percent}% → 满）`);
-        recordOperation('pastureGrass', gap);
-        return gap;
+        noteEvent('info', `牧场牧草机补草 ${totalAdded} 份（${current} → ${after}/${capacity}）`);
+        recordOperation('pastureGrass', totalAdded);
+        return totalAdded;
     } catch (err) {
+        if (/1045105/.test(String(err && err.message))) {
+            lastFeedMachineAtMs = now;
+        }
         if (!isTransientNetworkError(err)) {
             logWarn('牧场', `补草失败: ${err.message}`);
         }
@@ -731,7 +862,7 @@ async function runPastureOperation(opType = 'all', options = {}) {
                 const n = await routines.runFeedBuckets(shared);
                 if (n) actions.push('feed');
             } else {
-                const r = await performFeed(analysis);
+                const r = await performFeed(analysis, shared);
                 if (r) actions.push('feed');
             }
         }
@@ -764,7 +895,7 @@ async function runPastureOperation(opType = 'all', options = {}) {
     // 触发条件在 performRefillGrass 内部按牧草机存量百分比判断（阈值可配），
     // 不能再用 analysis.grassLow —— 那是牧场草量，不是牧草机库存。
     if (want('grass', 'pasture_grass')) {
-        const r = await performRefillGrass(analysis);
+        const r = await performRefillGrass(analysis, shared, { force: !!options.force });
         if (r) actions.push('refill_grass');
     }
 

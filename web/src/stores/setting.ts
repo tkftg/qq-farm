@@ -169,6 +169,7 @@ export interface SettingsState {
   ui: UIConfig
   offlineReminder: OfflineConfig
   stealDelaySeconds: number
+  stealDelayMaxSeconds?: number
   plantOrderRandom: boolean
   plantDelaySeconds: number
   fertilizerBuyOrganicCount: number
@@ -248,6 +249,7 @@ export const useSettingStore = defineStore('setting', () => {
     ui: {},
     offlineReminder: createDefaultOfflineReminder(),
     stealDelaySeconds: 0,
+    stealDelayMaxSeconds: 0,
     plantOrderRandom: false,
     plantDelaySeconds: 0,
     fertilizerBuyOrganicCount: 10,
@@ -294,6 +296,7 @@ export const useSettingStore = defineStore('setting', () => {
       ui: {},
       offlineReminder: createDefaultOfflineReminder(),
       stealDelaySeconds: 0,
+      stealDelayMaxSeconds: 0,
       plantOrderRandom: false,
       plantDelaySeconds: 0,
       fertilizerBuyOrganicCount: 10,
@@ -350,6 +353,7 @@ export const useSettingStore = defineStore('setting', () => {
         settings.value.autoAcceptFriendMinLevel = d.autoAcceptFriendMinLevel ?? 0
         settings.value.offlineReminder = normalizeOfflineReminder(d.offlineReminder)
         settings.value.stealDelaySeconds = d.stealDelaySeconds ?? 0
+        settings.value.stealDelayMaxSeconds = d.stealDelayMaxSeconds ?? 0
         settings.value.plantOrderRandom = d.plantOrderRandom ?? false
         settings.value.plantDelaySeconds = d.plantDelaySeconds ?? 0
         settings.value.fertilizerBuyOrganicCount = d.fertilizerBuyOrganicCount ?? 10
@@ -397,6 +401,9 @@ export const useSettingStore = defineStore('setting', () => {
         kickoutRelogin: newSettings.kickoutRelogin,
         ...(newSettings.stealDelaySeconds !== undefined && newSettings.stealDelaySeconds !== null
           ? { stealDelaySeconds: newSettings.stealDelaySeconds }
+          : {}),
+        ...(newSettings.stealDelayMaxSeconds !== undefined && newSettings.stealDelayMaxSeconds !== null
+          ? { stealDelayMaxSeconds: newSettings.stealDelayMaxSeconds }
           : {}),
         plantOrderRandom: newSettings.plantOrderRandom ?? false,
         plantDelaySeconds: newSettings.plantDelaySeconds ?? 0,

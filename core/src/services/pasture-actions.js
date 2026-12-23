@@ -308,14 +308,14 @@ async function planAction(action, input = {}, raw = null) {
         case 'sell': buildSell(plan, input, state); break;
         case 'feed': buildFeed(plan, input, state); break;
         case 'place': buildPlace(plan, input, state); break;
-        case 'addGrass': buildAddGrass(plan, input, state); break;
+        case 'addGrass': await buildAddGrass(plan, input, state); break;
         case 'useCan': buildUseCan(plan, input, state); break;
         case 'buy': await buildBuy(plan, input); break;
         case 'exchange': await buildExchange(plan, input); break;
         case 'buyCan': await buildBuyCan(plan, input, state); break;
         case 'upgrade': await buildUpgrade(plan, input, state); break;
-        case 'completeUpgrade': buildCompleteUpgrade(plan, input, state); break;
-        case 'activateShed': buildActivateShed(plan, input, state); break;
+        case 'completeUpgrade': await buildCompleteUpgrade(plan, input, state); break;
+        case 'activateShed': await buildActivateShed(plan, input, state); break;
         case 'claimTasks': await buildClaimTasks(plan, input, state); break;
         case 'reportEntry': await buildReportEntry(plan, input, state); break;
         case 'claimIllustrated': await buildClaimIllustrated(plan, input); break;
@@ -473,6 +473,13 @@ function buildPlace(plan, input, state) {
     if (!ranchId || !itemId || want <= 0) throw errOf('INVALID_ARGUMENT', '数量超出范围');
     const ranch = state.ranches.find(r => idOf(r.ranch_inst_id) === ranchId);
     if (!ranch) throw errOf('RANCH_STATE_CHANGED', '动物状态已变化，请刷新后重新操作');
+    const ranchType = idOf(ranch.husbandry_type);
+    const animalType = typeof api.getAnimalHusbandryType === 'function'
+        ? api.getAnimalHusbandryType(itemId)
+        : 0;
+    if (ranchType > 0 && animalType > 0 && ranchType !== animalType) {
+        throw errOf('INVALID_ARGUMENT', ranchType === 1 ? '窝类栏舍不能放养棚类动物' : '棚类栏舍不能放养窝类动物');
+    }
     const room = Math.max(0, idOf(ranch.capacity) - idOf(ranch.animal_count));
     if (room <= 0) throw errOf('RANCH_FULL', '窝或棚的空位不足');
     const owned = availableOf(state, itemId, accountIdOf());
@@ -485,9 +492,10 @@ function buildPlace(plan, input, state) {
     plan.count = count;
 }
 
-function buildAddGrass(plan, input, state) {
+async function buildAddGrass(plan, input, state) {
     const facilityId = idOf(input.facilityId);
     const want = Number(input.count) || 0;
+    await ensureFacilities(state);
     const facility = findFacility(state, facilityId);
     if (!facility) throw errOf('RANCH_FACILITY_NOT_FOUND', '牧场设施尚未建造或未就绪');
     const capacity = idOf(facility.capacity);
@@ -566,6 +574,29 @@ async function buildExchange(plan, input) {
     plan.count = 1;
 }
 
+/** 解码 MallGoods.limit（序列化 bytes 或已解码对象） */
+function decodeMallLimit(rawLimit) {
+    if (!rawLimit) return { limitType: 0, boughtCount: 0, limitCount: 0 };
+    if (typeof rawLimit === 'object' && !Buffer.isBuffer(rawLimit) && !(rawLimit instanceof Uint8Array)) {
+        return {
+            limitType: idOf(rawLimit.limit_type ?? rawLimit.type),
+            boughtCount: idOf(rawLimit.bought_count ?? rawLimit.current_count),
+            limitCount: idOf(rawLimit.limit_count ?? rawLimit.max_count),
+        };
+    }
+    try {
+        if (types.PurchaseLimit) {
+            const decoded = types.PurchaseLimit.decode(rawLimit);
+            return {
+                limitType: idOf(decoded.limit_type),
+                boughtCount: idOf(decoded.bought_count),
+                limitCount: idOf(decoded.limit_count),
+            };
+        }
+    } catch { /* ignore */ }
+    return { limitType: 0, boughtCount: 0, limitCount: 0 };
+}
+
 async function buildBuyCan(plan, input) {
     const slotType = Number(input.slotType) === 7 ? 7 : 6;
     const goodsId = idOf(input.goodsId);
@@ -573,6 +604,10 @@ async function buildBuyCan(plan, input) {
     const list = await api.getCanMallList(slotType);
     const good = (list.goods || []).find(g => idOf(g.goods_id) === goodsId);
     if (!good) throw errOf('GOODS_UNAVAILABLE', '罐头商品不可购买或超过限购数量');
+    const limit = decodeMallLimit(good.limit);
+    if (limit.limitCount > 0 && limit.boughtCount + want > limit.limitCount) {
+        throw errOf('PURCHASE_LIMIT_EXCEEDED', '该罐头商品今日限购已用完');
+    }
     plan.payload = { goods_id: String(goodsId), count: String(want) };
     // MallGoods.price 是序列化的 Item（1=货币 id，2=数量），免费商品为空
     const price = parseMallPrice(good.price);
@@ -593,6 +628,7 @@ async function buildBuyCan(plan, input) {
 
 async function buildUpgrade(plan, input, state) {
     const facilityId = idOf(input.facilityId);
+    await ensureFacilities(state);
     const facility = findFacility(state, facilityId);
     if (!facility) throw errOf('RANCH_FACILITY_NOT_FOUND', '牧场设施尚未建造或未就绪');
     if (idOf(facility.state) !== 1 || idOf(facility.upgrade_state) !== 0) {
@@ -609,8 +645,9 @@ async function buildUpgrade(plan, input, state) {
     plan.count = 1;
 }
 
-function buildCompleteUpgrade(plan, input, state) {
+async function buildCompleteUpgrade(plan, input, state) {
     const facilityId = idOf(input.facilityId);
+    await ensureFacilities(state);
     const facility = findFacility(state, facilityId);
     if (!facility) throw errOf('RANCH_FACILITY_NOT_FOUND', '牧场设施尚未建造或未就绪');
     if (idOf(facility.upgrade_state) === 0) { plan.count = 0; return; }
@@ -619,8 +656,9 @@ function buildCompleteUpgrade(plan, input, state) {
     plan.count = 1;
 }
 
-function buildActivateShed(plan, input, state) {
+async function buildActivateShed(plan, input, state) {
     const facilityId = idOf(input.facilityId);
+    await ensureFacilities(state);
     const facility = findFacility(state, facilityId);
     if (!facility) throw errOf('RANCH_FACILITY_NOT_FOUND', '牧场设施尚未建造或未就绪');
     if (idOf(facility.module_type) !== 7) throw errOf('RANCH_STATE_CHANGED', '建筑等级已变化');
@@ -794,8 +832,34 @@ async function buildCleanFriend(plan, input, state) {
 
 // ─── 查询辅助 ───
 
+/**
+ * 确保 state.facilities 已加载：GetRanchDetailReply 不含 facilities 字段，
+ * 官方设施列表位于 HomesteadService.AllCells（AllCellsReply.facilities）。
+ */
+async function ensureFacilities(state) {
+    if (!state) return [];
+    if (Array.isArray(state.facilities)) return state.facilities;
+    if (state.detail && Array.isArray(state.detail.facilities) && state.detail.facilities.length) {
+        state.facilities = state.detail.facilities;
+        return state.facilities;
+    }
+    if (typeof api.getAllCells === 'function') {
+        try {
+            const cellsReply = await api.getAllCells();
+            state.facilities = (cellsReply && Array.isArray(cellsReply.facilities)) ? cellsReply.facilities : [];
+            return state.facilities;
+        } catch {
+            // 场景未就绪或接口异常时退回空表，不阻断其它动作
+        }
+    }
+    state.facilities = [];
+    return state.facilities;
+}
+
 function findFacility(state, facilityId) {
-    const list = (state.detail && state.detail.facilities) || [];
+    const list = (state && Array.isArray(state.facilities) ? state.facilities : null)
+        || (state && state.detail && state.detail.facilities)
+        || [];
     return list.find(f => idOf(f.instance_id) === facilityId) || null;
 }
 
@@ -983,9 +1047,16 @@ async function dispatch(action, plan, input, options) {
         }
         case 'place': {
             const item = plan.payload.items[0];
-            const reply = await api.placeAnimal(idOf(item.ranch_inst_id), idOf(item.animal_id), 0, options);
-            if ((reply.op_results || []).length !== plan.count) throw unknown('放养数量不匹配');
-            return finish(plan, reply, { unknown, action, input });
+            const totalWanted = Math.max(1, Number(plan.count) || 1);
+            const allOpResults = [];
+            let lastReply = null;
+            for (let i = 0; i < totalWanted; i += 1) {
+                const reply = await api.placeAnimal(idOf(item.ranch_inst_id), idOf(item.animal_id), 0, options);
+                lastReply = reply;
+                allOpResults.push(...((reply && reply.op_results) || []));
+            }
+            if (allOpResults.length !== totalWanted) throw unknown('放养数量不匹配');
+            return finish(plan, { ...(lastReply || {}), op_results: allOpResults }, { unknown, action, input });
         }
         case 'addGrass': {
             const reply = await api.addFeed(idOf(plan.payload.instance_id), idOf(plan.payload.add_count), options);
@@ -1021,8 +1092,17 @@ async function dispatch(action, plan, input, options) {
         }
         case 'buyCan': {
             const reply = await api.purchaseCan(idOf(plan.payload.goods_id), idOf(plan.payload.count), options);
-            if (!reply.success) throw unknown('罐头购买未成功');
-            return { status: 'confirmed', costs: plan.costItems, rewards: [], completed: 1 };
+            const ok = reply && (
+                reply.success === true
+                || (reply.success !== false && idOf(reply.goods_id) === idOf(plan.payload.goods_id))
+            );
+            if (!ok) throw unknown('罐头购买未成功');
+            return {
+                status: 'confirmed',
+                costs: plan.costItems,
+                rewards: itemEntries(reply.reward_items || []),
+                completed: 1,
+            };
         }
         case 'upgrade': {
             const reply = await api.upgradeBuilding(idOf(plan.payload.inst_id), options);

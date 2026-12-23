@@ -45,11 +45,20 @@ test('steal delay accepts an explicit zero instead of forcing the old default of
   store.applyConfigSnapshot({ stealDelaySeconds: 7 }, { accountId: 'synthetic-seven' });
   assert.equal(store.getStealDelaySeconds('synthetic-seven'), 7);
 
-  // 非法与越界值仍被夹回契约范围（0-60 整数）。
+  // 非法与越界值仍被夹回契约范围（0-3600 整数）。
   store.applyConfigSnapshot({ stealDelaySeconds: -5 }, { accountId: 'synthetic-clamp-low' });
   assert.equal(store.getStealDelaySeconds('synthetic-clamp-low'), 0);
-  store.applyConfigSnapshot({ stealDelaySeconds: 999 }, { accountId: 'synthetic-clamp-high' });
-  assert.equal(store.getStealDelaySeconds('synthetic-clamp-high'), 60);
+  store.applyConfigSnapshot({ stealDelaySeconds: 9999 }, { accountId: 'synthetic-clamp-high' });
+  assert.equal(store.getStealDelaySeconds('synthetic-clamp-high'), 3600);
+
+  // 自定义随机区间（如 180~240 秒 = 3~4 分钟）
+  store.applyConfigSnapshot({ stealDelaySeconds: 180, stealDelayMaxSeconds: 240 }, { accountId: 'synthetic-range' });
+  assert.deepEqual(store.getStealDelayRange('synthetic-range'), { min: 180, max: 240 });
+  // max 小于 min 时自动抬平为 min；max=0 表示单值模式
+  store.applyConfigSnapshot({ stealDelaySeconds: 180, stealDelayMaxSeconds: 120 }, { accountId: 'synthetic-range-fix' });
+  assert.deepEqual(store.getStealDelayRange('synthetic-range-fix'), { min: 180, max: 180 });
+  store.applyConfigSnapshot({ stealDelaySeconds: 180, stealDelayMaxSeconds: 0 }, { accountId: 'synthetic-range-single' });
+  assert.deepEqual(store.getStealDelayRange('synthetic-range-single'), { min: 180, max: 180 });
 });
 
 test('a worker write keeps the panel steal delay that is already on disk', () => {
@@ -669,4 +678,54 @@ test('an inverted interval is ordered rather than sampled backwards', () => {
   vm.createContext(ctx);
   vm.runInContext(sourceFunction(workerSrc, 'stealRediscoveryDelayMs'), ctx);
   assert.equal(ctx.stealRediscoveryDelayMs(), 30_000, 'explicit values win over the fallback');
+});
+
+// ==================== 自定义随机延迟区间 [min, max] ====================
+
+test('custom random steal delay range [180, 240] samples stably within bounds and keeps watch alive', () => {
+  const fertilizerWatch = require('../src/services/fertilizer-watch');
+  const friendVisit = require('../src/services/friend-visit');
+  fertilizerWatch.resetFertilizerWatchForTests();
+  store.applyConfigSnapshot(
+    { stealDelaySeconds: 180, stealDelayMaxSeconds: 240 },
+    { accountId: 'synthetic-steal-timing' }
+  );
+
+  // 1) worker 偏移采样应落在 [180s, 240s] 且同一到期时间稳定
+  const wCtx = {
+    process: { env: { FARM_ACCOUNT_ID: 'synthetic-steal-timing' } },
+    getStealDelayRange: (id) => store.getStealDelayRange(id),
+    getStealDelaySeconds: (id) => store.getStealDelaySeconds(id),
+    STEAL_DELAY_JITTER_RATIO: 0.05,
+    stealDelayOffsetCache: { dueAt: 0, offsetMs: 0 },
+    gaussianInt: (min, max) => Math.floor((min + max) / 2),
+    randInt: (min, max) => min + Math.floor((max - min) * 0.4),
+  };
+  vm.createContext(wCtx);
+  vm.runInContext(sourceFunction(workerSrc, 'stealDelayOffsetMsFor'), wCtx);
+  const offsetA = wCtx.stealDelayOffsetMsFor(1_760_000_000_000);
+  const offsetB = wCtx.stealDelayOffsetMsFor(1_760_000_000_000);
+  assert.equal(offsetA, offsetB, 'same dueAt should reuse sampled offset');
+  assert.ok(offsetA >= 180_000 && offsetA <= 240_000, `offset ${offsetA} must stay within [180000, 240000]`);
+
+  // 2) friend-visit 成熟闸门：刚熟 120s 必拦，熟透 300s 必放
+  const nowSec = Math.floor(Date.now() / 1000);
+  const lands = [
+    { id: 1, plant: { id: 1, phases: [{ phase: 5, begin_time: nowSec - 600 }, { phase: 6, begin_time: nowSec - 300 }] } },
+    { id: 2, plant: { id: 1, phases: [{ phase: 5, begin_time: nowSec - 600 }, { phase: 6, begin_time: nowSec - 120 }] } },
+  ];
+  const analysis = { stealable: [1, 2], stealableInfo: [{ landId: 1 }, { landId: 2 }] };
+  friendVisit.gateStealByMaturityForTests(987654, '随机延迟测试好友', analysis, lands);
+  assert.deepEqual(analysis.stealable, [1], 'land mature 300s ago passes, land mature 120s ago is held back');
+
+  // 3) fertilizer-watch 宽限窗覆盖最大随机延迟，不会在 200s 处提前过期
+  const state = fertilizerWatch.getWatchStateForTests(987654, (nowSec - 120 + 210) * 1000);
+  assert.ok(state, 'watch must remain active during 210s random delay window');
+
+  // 恢复默认，避免污染后续测试
+  store.applyConfigSnapshot(
+    { stealDelaySeconds: 0, stealDelayMaxSeconds: 0 },
+    { accountId: 'synthetic-steal-timing' }
+  );
+  fertilizerWatch.resetFertilizerWatchForTests();
 });

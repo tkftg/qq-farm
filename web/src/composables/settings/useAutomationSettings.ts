@@ -183,7 +183,11 @@ export function useAutomationSettings({
       localAutoCodeRefresh.value.intervalMinutes = normalizeAutoCodeRefreshInterval(localAutoCodeRefresh.value.intervalMinutes)
       // 自动控制页不编辑偷菜延迟。旧页面内存里常常还是 0，整份提交会把
       // 已经保存的延迟盖掉，所以这里明确不带这个字段。
-      const { stealDelaySeconds: _stealDelaySeconds, ...settingsWithoutDelay } = settings.value || {}
+      const {
+        stealDelaySeconds: _stealDelaySeconds,
+        stealDelayMaxSeconds: _stealDelayMaxSeconds,
+        ...settingsWithoutDelay
+      } = settings.value || {}
       const fullSettings = {
         ...settingsWithoutDelay,
         automation: localAutomationSettings.value.automation,

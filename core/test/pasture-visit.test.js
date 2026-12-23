@@ -289,3 +289,49 @@ test('门票回「不是好友」时直接划掉，不再走直连兜底', async
         '第二轮完全跳过这个 gid');
     assert.ok(calls.some(c => String(c).includes('20002')), '真好友照常巡查');
 });
+
+test('跳过自己已偷过的货架 lot，避免反复触发 code=1045220', async () => {
+    const { visit, calls } = setup({
+        selfGid: 10001,
+        friends: [{ gid: 20002, name: '好友A' }],
+        detailsByGid: {
+            20002: {
+                ranches: [{
+                    ranch_inst_id: 5001,
+                    shelves: [{
+                        slot_index: 1,
+                        can_steal: true,
+                        lots: [{
+                            item_id: 1060001,
+                            animal_id: 60001,
+                            remain_num: 3,
+                            can_steal: true,
+                            stealers: [10001], // 自己已经偷过
+                        }],
+                    }],
+                }],
+            },
+        },
+    });
+    const r = await visit.checkFriendPastures();
+    assert.equal(r.stolen, 0, '自己已经偷过的 lot 不应再次发 StealProduce');
+    assert.equal(calls.some(c => String(c).startsWith('steal:')), false);
+});
+
+test('全好友游标轮询：连续两轮应覆盖后续好友而非总看前 5 位', async () => {
+    const sevenFriends = Array.from({ length: 7 }, (_, i) => ({ gid: 30001 + i, name: `好友${i + 1}` }));
+    const { visit, calls } = setup({ friends: sevenFriends });
+    const t0 = 1_800_000_000_000;
+    await visit.checkFriendPastures({ now: t0, maxFriends: 5 });
+    const round1Details = calls.filter(c => String(c).startsWith('detail:'));
+    assert.equal(round1Details.length, 5);
+    assert.ok(round1Details.includes('detail:30001'));
+    assert.ok(!round1Details.includes('detail:30006'));
+
+    calls.length = 0;
+    await visit.checkFriendPastures({ now: t0 + 10 * 60_000, maxFriends: 5 });
+    const round2Details = calls.filter(c => String(c).startsWith('detail:'));
+    assert.ok(round2Details.includes('detail:30006'), '第二轮应覆盖第 6 位好友');
+    assert.ok(round2Details.includes('detail:30007'), '第二轮应覆盖第 7 位好友');
+});
+

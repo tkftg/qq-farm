@@ -145,6 +145,10 @@ function buildSettingsPayload(store, accountId, currentUser) {
       accountId && typeof store.getStealDelaySeconds === "function"
         ? store.getStealDelaySeconds(accountId)
         : 0,
+    stealDelayMaxSeconds:
+      accountId && typeof store.getStealDelayMaxSeconds === "function"
+        ? store.getStealDelayMaxSeconds(accountId)
+        : 0,
     plantOrderRandom:
       accountId && typeof store.getPlantOrderRandom === "function"
         ? store.getPlantOrderRandom(accountId)

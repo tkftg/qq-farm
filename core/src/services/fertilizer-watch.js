@@ -11,7 +11,7 @@ const { toNum, toTimeSec, getServerTimeSec, log } = require('../utils/utils');
 const { gaussianInt } = require('../utils/behavior');
 const { ripeDueAtMs } = require('./steal-schedule');
 const friendActivity = require('./friend-activity');
-const { getStealDelaySeconds } = require('../models/store');
+const { getStealDelaySeconds, getStealDelayRange } = require('../models/store');
 
 const WATCH_STATUS = Object.freeze({
   HOT: 'HOT',
@@ -48,16 +48,36 @@ const PREARM_GRACE_MS = 90_000;
 
 /**
  * 面板「偷菜延迟 (秒)」在盯梢状态机里的取值：成熟后等 N 秒才允许出手。
- * 只取 ±5% 抖动的下限（与 friend-visit 的推送快车道同口径）：这是「不得早于」
- * 的下界，真实出手时刻由 worker 的 effectiveStealDueAt 抽同一档抖动决定。
- * 读取失败按 0 处理，绝不阻断偷菜。
+ * - 自定义随机区间（max > min）：下限取 min * 1000，上限取 max * 1000；
+ * - 单值模式（max === min）：下限取 ±5% 抖动的下界，上限取 min * 1000。
  */
-function stealDelayFloorMs() {
-  let sec = 0;
+function stealDelayBoundsMs() {
+  const accId = process.env.FARM_ACCOUNT_ID || '';
   try {
-    sec = Math.max(0, Number(getStealDelaySeconds(process.env.FARM_ACCOUNT_ID || '')) || 0);
-  } catch { sec = 0; }
-  return Math.max(0, Math.floor(sec * 0.95)) * 1000;
+    if (typeof getStealDelayRange === 'function') {
+      const r = getStealDelayRange(accId) || {};
+      const min = Math.max(0, Number(r.min) || 0);
+      const max = Math.max(min, Number(r.max) || 0);
+      if (min <= 0 && max <= 0) return { floorMs: 0, maxMs: 0 };
+      const floorMs = max > min ? min * 1000 : Math.max(0, Math.floor(min * 0.95)) * 1000;
+      return { floorMs, maxMs: max * 1000 };
+    }
+    const sec = Math.max(0, Number(getStealDelaySeconds(accId)) || 0);
+    return {
+      floorMs: Math.max(0, Math.floor(sec * 0.95)) * 1000,
+      maxMs: sec * 1000,
+    };
+  } catch {
+    return { floorMs: 0, maxMs: 0 };
+  }
+}
+
+function stealDelayFloorMs() {
+  return stealDelayBoundsMs().floorMs;
+}
+
+function stealDelayMaxMs() {
+  return stealDelayBoundsMs().maxMs;
 }
 
 /**
@@ -212,7 +232,7 @@ function armPreRipe(gid, name, options = {}) {
     // effectiveStealDueAt 对过去的 due 同样只加一次偏移，语义仍然正确。
     nextVisitAt: ripeAt,
     ripeAt,
-    hardUntil: Math.max(now, ripeAt) + PREARM_GRACE_MS,
+    hardUntil: Math.max(now, ripeAt + stealDelayMaxMs()) + PREARM_GRACE_MS,
     lastVisitAt: 0,
     lastEvidenceAt: 0,
   });
@@ -700,7 +720,7 @@ function getMaturityCacheForTests(gid) {
 
 function getFriendRipeSnapshot(gid, now = Date.now()) {
   const snapshot = ripeSnapshots.get(toNum(gid));
-  if (!snapshot || !snapshot.dueAt || snapshot.dueAt < now - PREARM_GRACE_MS) return null;
+  if (!snapshot || !snapshot.dueAt || snapshot.dueAt < now - (PREARM_GRACE_MS + stealDelayMaxMs())) return null;
   return { ...snapshot };
 }
 

@@ -33,6 +33,8 @@ const FRIEND_CHECK_BUDGET_HEADROOM = MAX_FRIENDS_PER_ROUND + 2;
 
 let lastRunAtMs = 0;
 let running = false;
+/** 全好友轮询游标：每轮顺次检查 MAX_FRIENDS_PER_ROUND 位，避免永远只查前 5 位 */
+let friendStealCursor = 0;
 
 function isTransientNetworkError(err) {
     const msg = String((err && err.message) || '');
@@ -60,9 +62,30 @@ function pickFriends(reply) {
  */
 const NOT_FRIEND_CODES = new Set([1045216, 1002002]);
 const notFriendGids = new Set();
+/** 偷产物正常预期拒绝码（1045220 已偷过，1045221 留点吧），无需刷告警 */
+const EXPECTED_STEAL_CODES = new Set([1045220, 1045221]);
 
 function isNotFriendError(err) {
     return NOT_FRIEND_CODES.has(Number(err && (err.code || err.serverErrorCode)));
+}
+
+function isExpectedStealError(err) {
+    const code = Number(err && (err.code || err.serverErrorCode));
+    if (EXPECTED_STEAL_CODES.has(code)) return true;
+    return /1045220|1045221/.test(String((err && err.message) || ''));
+}
+
+/** 从有序好友列表中按轮询游标抽取本轮待查片段 */
+function sliceFriendsRoundRobin(list, maxCount) {
+    if (!Array.isArray(list) || !list.length) return [];
+    const count = Math.min(list.length, Math.max(1, Number(maxCount) || MAX_FRIENDS_PER_ROUND));
+    const start = friendStealCursor % list.length;
+    const picked = [];
+    for (let i = 0; i < count; i += 1) {
+        picked.push(list[(start + i) % list.length]);
+    }
+    friendStealCursor = (start + count) % list.length;
+    return picked;
 }
 
 /**
@@ -95,10 +118,13 @@ async function checkFriendPastures(options = {}) {
 
     try {
         // getFriendsList 已经是 {gid,name,...} 数组，且过滤掉了自己
-        const friends = (await getFriendsList())
+        const eligibleFriends = (await getFriendsList())
             .filter(f => f.gid !== toNum(userState.gid))
-            .filter(f => !notFriendGids.has(f.gid))
-            .slice(0, Number(options.maxFriends) || MAX_FRIENDS_PER_ROUND);
+            .filter(f => !notFriendGids.has(f.gid));
+        const friends = sliceFriendsRoundRobin(
+            eligibleFriends,
+            Number(options.maxFriends) || MAX_FRIENDS_PER_ROUND,
+        );
 
         // 好友牧场是牧场场景里的子场景：整轮进一次牧场场景，逐个好友
         // EnterHomestead → 读详情/偷取 → LeaveHomestead。
@@ -141,18 +167,37 @@ async function checkFriendPastures(options = {}) {
                 const analysis = analyzeRanches((detail && detail.ranches) || [], { now });
                 if (!analysis.stealableShelves.length) continue;
 
-                // 偷产物白名单：按货架 lot 里的 animal_id 判断，空数组 = 不限制。
-                // 与农场偷菜白名单语义保持一致（空=全偷，非空=只偷名单内）。
+                const selfId = toNum(userState.gid);
                 const whitelist = getPastureStealWhitelist();
-                if (whitelist.length > 0) {
-                    const wanted = new Set(whitelist);
-                    const hits = analysis.stealableShelves.some(shelf =>
-                        (shelf.lots || []).some(lot => wanted.has(toNum(lot.animalId))));
-                    if (!hits) continue;
+                const wanted = whitelist.length > 0 ? new Set(whitelist) : null;
+
+                // 精确过滤：排除自己已偷过的 lot（stealers 含 selfId）与剩量为 0 的 lot，
+                // 避免每 5 分钟撞 code=1045220「这份产物你已经偷过啦」/ 1045221「别拿啦」。
+                const stealTargets = [];
+                for (const shelf of analysis.stealableShelves) {
+                    const lots = Array.isArray(shelf.lots) ? shelf.lots : [];
+                    if (lots.length === 0) {
+                        // 兼容极简测试夹具（仅设 shelf.can_steal=true 未填 lots）
+                        if (!wanted) {
+                            stealTargets.push({ ranchInstId: shelf.ranchInstId, slotIndex: shelf.slotIndex });
+                        }
+                        continue;
+                    }
+                    const validLots = lots.filter(lot => {
+                        if (!lot.canSteal) return false;
+                        if (lot.remainNum <= 0) return false;
+                        if (selfId > 0 && Array.isArray(lot.stealers) && lot.stealers.includes(selfId)) return false;
+                        if (wanted && !wanted.has(toNum(lot.animalId))) return false;
+                        return true;
+                    });
+                    if (validLots.length > 0) {
+                        stealTargets.push({ ranchInstId: shelf.ranchInstId, slotIndex: shelf.slotIndex });
+                    }
                 }
+                if (!stealTargets.length) continue;
 
                 try {
-                    await stealProduce(friend.gid);
+                    await stealProduce(friend.gid, stealTargets);
                     stolen += 1;
                     recordOperation('pastureSteal', 1);
                     log('牧场', `偷取好友 ${friend.name || friend.gid} 的产物`, {
@@ -161,7 +206,7 @@ async function checkFriendPastures(options = {}) {
                         gid: friend.gid,
                     });
                 } catch (err) {
-                    if (!isTransientNetworkError(err)) {
+                    if (!isTransientNetworkError(err) && !isExpectedStealError(err)) {
                         logWarn('牧场', `偷取好友 ${friend.gid} 失败: ${err.message}`);
                     }
                 }
@@ -202,6 +247,7 @@ async function leaveFriendQuietly(gid) {
 function resetFriendPastureStateForTests() {
     lastRunAtMs = 0;
     running = false;
+    friendStealCursor = 0;
 }
 
 /** 测试用：清掉「不是好友」黑名单 */

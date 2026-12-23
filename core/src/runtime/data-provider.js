@@ -305,6 +305,7 @@ function createDataProvider(deps) {
                 kickoutRelogin: s.kickoutRelogin,
                 autoCodeRefresh: s.autoCodeRefresh,
                 stealDelaySeconds: s.stealDelaySeconds,
+                stealDelayMaxSeconds: s.stealDelayMaxSeconds,
                 plantOrderRandom: s.plantOrderRandom,
                 plantDelaySeconds: s.plantDelaySeconds,
                 fertilizerBuyOrganicCount: s.fertilizerBuyOrganicCount,
@@ -345,6 +346,9 @@ function createDataProvider(deps) {
                 kickoutRelogin: store.getKickoutRelogin(id),
                 autoCodeRefresh: store.getAutoCodeRefresh(id),
                 stealDelaySeconds: store.getStealDelaySeconds(id),
+                stealDelayMaxSeconds: typeof store.getStealDelayMaxSeconds === 'function'
+                    ? store.getStealDelayMaxSeconds(id)
+                    : 0,
                 plantOrderRandom: store.getPlantOrderRandom(id),
                 plantDelaySeconds: store.getPlantDelaySeconds(id),
                 fertilizerBuyOrganicCount: store.getFertilizerBuyOrganicCount(id),

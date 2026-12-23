@@ -28,6 +28,7 @@ const {
     getFriendQuietHours,
     getPauseRemainMs,
     getStealDelaySeconds,
+    getStealDelayRange,
 } = require('../models/store');
 const {
     checkAndClaimEmails,
@@ -1038,11 +1039,13 @@ async function runOwnHarvestStrike() {
     }
 }
 
-// 面板「偷菜延迟 (秒)」的抖动系数：成熟后等 N 秒 ±5%（60 秒 → ±3 秒）。
+// 面板「偷菜延迟 (秒)」单值模式下的抖动系数：成熟后等 N 秒 ±5%（60 秒 → ±3 秒）。
+// 当用户配置了自定义随机区间（stealDelayMaxSeconds > stealDelaySeconds）时，
+// 直接在 [min, max] 秒之间随机抽取延迟（例如 180~240 秒 → 成熟后随机延迟 3~4 分钟）。
 const STEAL_DELAY_JITTER_RATIO = 0.05;
-// 同一成熟时刻复用同一个抖动值：armStealWake 会反复重排，每次重抽会让
-// 唤醒时刻与哨兵武装时刻彼此漂移。
-let stealDelayOffsetCache = { dueAt: 0, offsetMs: 0 };
+// 同一成熟时刻与同一配置区间复用同一个随机偏移值：armStealWake 会反复重排，
+// 每次重抽会让唤醒时刻与哨兵武装时刻彼此漂移。
+let stealDelayOffsetCache = { dueAt: 0, rangeKey: '', offsetMs: 0 };
 
 /**
  * 成熟时刻 → 实际出手时刻的偏移量。
@@ -1051,16 +1054,36 @@ let stealDelayOffsetCache = { dueAt: 0, offsetMs: 0 };
 function stealDelayOffsetMsFor(dueAt) {
     const due = Number(dueAt) || 0;
     if (due <= 0) return 0;
-    let sec = 0;
+    let minSec = 0;
+    let maxSec = 0;
+    const accId = process.env.FARM_ACCOUNT_ID || '';
     try {
-        sec = Math.max(0, Number(getStealDelaySeconds(process.env.FARM_ACCOUNT_ID || '')) || 0);
-    } catch { sec = 0; }
-    if (sec <= 0) return 0;
-    if (stealDelayOffsetCache.dueAt === due) return stealDelayOffsetCache.offsetMs;
-    const base = sec * 1000;
-    const spread = Math.max(1, Math.floor(base * STEAL_DELAY_JITTER_RATIO));
-    const offsetMs = gaussianInt(base - spread, base + spread);
-    stealDelayOffsetCache = { dueAt: due, offsetMs };
+        if (typeof getStealDelayRange === 'function') {
+            const r = getStealDelayRange(accId) || {};
+            minSec = Math.max(0, Number(r.min) || 0);
+            maxSec = Math.max(minSec, Number(r.max) || 0);
+        } else {
+            minSec = Math.max(0, Number(getStealDelaySeconds(accId)) || 0);
+            maxSec = minSec;
+        }
+    } catch {
+        minSec = 0;
+        maxSec = 0;
+    }
+    if (minSec <= 0 && maxSec <= 0) return 0;
+    const rangeKey = `${minSec}:${maxSec}`;
+    if (stealDelayOffsetCache.dueAt === due && stealDelayOffsetCache.rangeKey === rangeKey) {
+        return stealDelayOffsetCache.offsetMs;
+    }
+    let offsetMs = 0;
+    if (maxSec > minSec) {
+        offsetMs = randInt(minSec * 1000, maxSec * 1000);
+    } else {
+        const base = minSec * 1000;
+        const spread = Math.max(1, Math.floor(base * STEAL_DELAY_JITTER_RATIO));
+        offsetMs = gaussianInt(base - spread, base + spread);
+    }
+    stealDelayOffsetCache = { dueAt: due, rangeKey, offsetMs };
     return offsetMs;
 }
 

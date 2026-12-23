@@ -177,6 +177,7 @@ async function performLoad() {
     resolved.GetMallListBySlotTypeRequest = newRoot.lookupType('gamepb.mallpb.GetMallListBySlotTypeRequest');
     resolved.GetMallListBySlotTypeResponse = newRoot.lookupType('gamepb.mallpb.GetMallListBySlotTypeResponse');
     resolved.MallGoods = newRoot.lookupType('gamepb.mallpb.MallGoods');
+    resolved.PurchaseLimit = newRoot.lookupType('gamepb.mallpb.PurchaseLimit');
     resolved.PurchaseRequest = newRoot.lookupType('gamepb.mallpb.PurchaseRequest');
     resolved.PurchaseResponse = newRoot.lookupType('gamepb.mallpb.PurchaseResponse');
     resolved.GetActiveMysteryNPCRequest = newRoot.lookupType('gamepb.mysteryshoppb.GetActiveNPCRequest');

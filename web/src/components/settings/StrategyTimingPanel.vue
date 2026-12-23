@@ -7,6 +7,7 @@ interface StrategyTimingSettings {
   plantOrderRandom: boolean
   plantDelaySeconds: number
   stealDelaySeconds: number
+  stealDelayMaxSeconds: number
   intervals: {
     farmMin: number
     farmMax: number
@@ -116,6 +117,23 @@ async function restartAccount() {
   }
   catch { /* 账号未运行时 404 可忽略 */ }
 }
+const stealDelayPreviewText = computed(() => {
+  const min = Math.max(0, Math.min(3600, Math.trunc(Number(settings.value.stealDelaySeconds) || 0)))
+  const rawMax = Math.max(0, Math.min(3600, Math.trunc(Number(settings.value.stealDelayMaxSeconds) || 0)))
+  const fmt = (sec: number) => {
+    if (sec < 60)
+      return `${sec}秒`
+    const m = Math.floor(sec / 60)
+    const s = sec % 60
+    return s > 0 ? `${m}分${s}秒` : `${m}分钟`
+  }
+  if (min <= 0 && rawMax <= 0)
+    return '当前生效：作物成熟即出手（不额外延迟）。'
+  if (rawMax > min)
+    return `当前生效：作物成熟后在 ${min} ~ ${rawMax} 秒（${fmt(min)} ~ ${fmt(rawMax)}）间随机延迟再偷。`
+  const spread = Math.max(1, Math.floor(min * 0.05))
+  return `当前生效：作物成熟后延迟约 ${min} 秒（${fmt(min)}，小幅抖动 ±${spread} 秒）；填更大的“最大秒数”可启用自定义随机区间。`
+})
 </script>
 
 <template>
@@ -295,7 +313,7 @@ async function restartAccount() {
       <h4 class="text-sm text-gray-700 font-medium dark:text-gray-300">
         种植与偷菜延迟设置
       </h4>
-      <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
         <BaseSwitch
           v-model="settings.plantOrderRandom"
           label="种植顺序随机"
@@ -305,18 +323,31 @@ async function restartAccount() {
           label="种植延迟 (秒)"
           type="number"
           min="0"
+          max="60"
         />
         <BaseInput
           v-model.number="settings.stealDelaySeconds"
-          label="偷菜延迟 (秒)"
+          label="偷菜延迟最小 (秒)"
           type="number"
           min="0"
+          max="3600"
+          placeholder="例如 180（3分钟）"
+        />
+        <BaseInput
+          v-model.number="settings.stealDelayMaxSeconds"
+          label="偷菜延迟最大 (秒)"
+          type="number"
+          min="0"
+          max="3600"
+          placeholder="例如 240（4分钟）"
         />
       </div>
+      <p class="text-xs text-blue-600 font-medium dark:text-blue-400">
+        {{ stealDelayPreviewText }}
+      </p>
       <p class="text-xs text-gray-500 dark:text-gray-400">
-        好友作物成熟后的等待时长：10:00 成熟 + 60 秒 = 10:01 前后出手（±5%）。0 = 成熟即出手。
-        仅作用于“已知道精确成熟时刻”的到点抢收（哨兵/预进门/推送快车道）；
-        巡田或巡查当下发现“已经能偷”时仍立即出手，不会因为该设置白送。
+        支持 0 ~ 3600 秒自定义随机区间（如最小 180、最大 240，即作物成熟后随机等 3～4 分钟再偷；最大留 0 或与最小相等则按单值 ±5% 抖动）。
+        成熟且已过随机延迟期的地块仍立即出手，未过延迟期的刚熟地块会由闸门拦截并在到点后自动补偷。
       </p>
     </div>
   </div>

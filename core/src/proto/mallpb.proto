@@ -54,12 +54,13 @@ message PurchaseRequest {
   int32 count = 2;     // 购买数量
 }
 
-// 购买响应
+// 购买响应（对齐官方 mallpb.PurchaseResponse）
 message PurchaseResponse {
-  int32 goods_id = 1;     // 商品ID
-  int32 count = 2;        // 购买数量
-  bytes reward_info = 3;  // 奖励信息
-  bytes result = 5;       // 购买结果
+  int32 goods_id = 1;                    // 商品ID
+  bool success = 2;                      // 是否购买成功
+  repeated corepb.Item reward_items = 3; // 奖励物品
+  bool is_first_buy = 4;                 // 是否首次购买
+  PurchaseLimit restriction = 5;         // 最新限购计数
 }
 
 // 月卡信息

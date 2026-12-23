@@ -62,8 +62,8 @@ const RANCH_EXP_ITEM_ID = 1102;
 const ANIMAL_ITEM_ID_MIN = 60000;
 const ANIMAL_ITEM_ID_MAX = 60999;
 
-/** 候选动物商店 shop_id：抓包里出现过 2/4/5，实测动物在其中一个 */
-const ANIMAL_SHOP_CANDIDATES = [2, 4, 5];
+/** 候选动物商店 shop_id：官方幼崽店固定为 5，放首位避免无效探测 */
+const ANIMAL_SHOP_CANDIDATES = [5, 4, 2];
 
 function isAnimalItemId(itemId) {
     // protobufjs 解 int64 给的是 Long 对象，Number(Long) 不可靠，统一走 toNum
@@ -744,12 +744,14 @@ async function activateFacility(facilityInstId, options = {}) {
  * 牧草机加料。
  * @param {number} facilityInstId
  * @param {number} [count] 份数（抓包 count=1 → 草量 +1）
+ * @param {{useGold?:boolean}} [options]
  */
 async function addFeed(facilityInstId, count = 1, options = {}) {
+    const useGold = !!(options && options.useGold);
     return sendPastureRequest(
         FEED_MACHINE_SERVICE, 'AddFeed',
         types.RanchAddFeedRequest, types.RanchAddFeedReply,
-        { instance_id: toLong(facilityInstId), add_count: Number(count) || 1, use_gold: false },
+        { instance_id: toLong(facilityInstId), add_count: Number(count) || 1, use_gold: useGold },
         options
     );
 }
@@ -814,8 +816,8 @@ async function getAnimalShop(force = false) {
             return animalShopCache;
         }
     }
-    animalShopCache = { shopId: 0, goods: [] };
-    return animalShopCache;
+    // 探测失败或空表不写入永久缓存，避免单次网络波动导致整个进程周期无法买动物
+    return { shopId: 0, goods: [] };
 }
 
 /** 供测试重置商店缓存 */

@@ -1,5 +1,5 @@
 const { getPlantById } = require('../config/gameConfig');
-const { getPlantBlacklist, getStealWhitelist, isAutomationOn, getPauseRemainMs, getStealDelaySeconds } = require('../models/store');
+const { getPlantBlacklist, getStealWhitelist, isAutomationOn, getPauseRemainMs, getStealDelaySeconds, getStealDelayRange } = require('../models/store');
 const { getUserState } = require('../utils/network');
 const { toNum, toTimeSec, log, logWarn, randomDelay, sleep } = require('../utils/utils');
 const {
@@ -645,12 +645,48 @@ function stealDelayFloorSec(delaySec) {
   return Math.max(0, Math.floor(Number(delaySec) * 0.95) || 0);
 }
 
-/** 面板配置的偷菜延迟秒数；读取失败按 0，绝不阻断偷菜。 */
+/** 面板配置的偷菜延迟区间；兼容旧单值模式与自定义 [min, max] 随机区间。 */
+function configuredStealDelayRange() {
+  const accId = process.env.FARM_ACCOUNT_ID || '';
+  try {
+    if (typeof getStealDelayRange === 'function') {
+      const r = getStealDelayRange(accId) || {};
+      const min = Math.max(0, Number(r.min) || 0);
+      const max = Math.max(min, Number(r.max) || 0);
+      return { min, max };
+    }
+    if (typeof getStealDelaySeconds === 'function') {
+      const sec = Math.max(0, Number(getStealDelaySeconds(accId)) || 0);
+      return { min: sec, max: sec };
+    }
+  } catch { /* fallback 0 */ }
+  return { min: 0, max: 0 };
+}
+
+/** 面板配置的偷菜延迟下限秒数；读取失败按 0，绝不阻断偷菜。 */
 function configuredStealDelaySec() {
   if (typeof getStealDelaySeconds !== 'function') return 0;
   try {
     return Math.max(0, Number(getStealDelaySeconds(process.env.FARM_ACCOUNT_ID || '')) || 0);
   } catch { return 0; }
+}
+
+/** 针对指定成熟时刻的稳定随机延迟缓存（[min, max] 区间模式），避免巡田重复抽值 */
+const gateRandomDelayCache = new Map();
+function pickGateDelaySecForMatureAt(matureAtSec, range) {
+  const min = Math.max(0, Number(range && range.min) || 0);
+  const max = Math.max(min, Number(range && range.max) || 0);
+  if (min <= 0 && max <= 0) return 0;
+  if (max <= min) return stealDelayFloorSec(min);
+  const key = `${min}:${max}:${matureAtSec}`;
+  if (gateRandomDelayCache.has(key)) return gateRandomDelayCache.get(key);
+  const picked = min + Math.floor(Math.random() * (max - min + 1));
+  if (gateRandomDelayCache.size >= 256) {
+    const firstKey = gateRandomDelayCache.keys().next().value;
+    gateRandomDelayCache.delete(firstKey);
+  }
+  gateRandomDelayCache.set(key, picked);
+  return picked;
 }
 
 /**
@@ -680,9 +716,18 @@ function landMatureAtSec(land) {
 function applyStealDelayGate(analysis, lands, options = {}) {
   const gate = { delayedLands: 0, earliestDelayedMatureAtMs: 0 };
   if (!analysis || !Array.isArray(analysis.stealable) || analysis.stealable.length === 0) return gate;
-  const delaySec = options.delaySec != null ? options.delaySec : configuredStealDelaySec();
-  const floorSec = stealDelayFloorSec(delaySec);
-  if (floorSec <= 0) return gate;
+  let range;
+  if (options.delaySec != null) {
+    const min = Math.max(0, Number(options.delaySec) || 0);
+    const max = Math.max(min, Number(options.delayMaxSec != null ? options.delayMaxSec : min) || 0);
+    range = { min, max };
+  } else if (typeof configuredStealDelayRange === 'function') {
+    range = configuredStealDelayRange();
+  } else {
+    const sec = configuredStealDelaySec();
+    range = { min: sec, max: sec };
+  }
+  if (range.min <= 0 && range.max <= 0) return gate;
   const serverSec = Math.floor((Number(options.now) || Date.now()) / 1000);
   // 只看本轮真正打算偷的地块：还没熟的地块本来就不在 stealable 里，
   // 把它们算进“被延迟挡下”会凭空布控。
@@ -693,7 +738,11 @@ function applyStealDelayGate(analysis, lands, options = {}) {
     const landId = toNum(land && land.id);
     if (!landId || !wanted.has(landId)) continue;
     const matureAt = landMatureAtSec(land);
-    if (matureAt <= 0 || matureAt + floorSec <= serverSec) continue;
+    if (matureAt <= 0) continue;
+    const requiredDelaySec = typeof pickGateDelaySecForMatureAt === 'function'
+      ? pickGateDelaySecForMatureAt(matureAt, range)
+      : stealDelayFloorSec(range.min);
+    if (requiredDelaySec <= 0 || matureAt + requiredDelaySec <= serverSec) continue;
     delayed.add(landId);
     if (!earliestSec || matureAt < earliestSec) earliestSec = matureAt;
   }

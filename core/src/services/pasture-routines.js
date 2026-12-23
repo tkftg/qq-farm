@@ -10,6 +10,7 @@
  */
 
 const { toNum, log } = require('../utils/utils');
+const { types } = require('../utils/proto');
 const { getAutomation, isAutomationOn, getPasturePreferredAnimal } = require('../models/store');
 const { getPastureAnimalName, getItemById, listPastureAnimals } = require('../config/gameConfig');
 const actions = require('./pasture-actions');
@@ -36,15 +37,21 @@ const MARKET_EXCHANGES = [
     { key: 'pasture_market_pinecone', currencyId: 1008, rewards: [80013, 80012, 80011], minBalance: 1n },
 ];
 
-/** 设施模块类型：6 可升级建筑 / 7 牧场棚 / 8 牧草机 */
+/** 设施模块类型：6 牧场窝 / 7 牧场棚 / 8 牧草机 */
 const MODULE_UPGRADABLE = 6;
 const MODULE_SHED = 7;
+const MODULE_FEED_MACHINE = 8;
 
 /** 重试间隔 */
 const RETRY_MS = 10 * 60_000;
 /** 集市兑换查询冷却（无余额或刚查过时 5 分钟内不再重复打 RotationShopInfo） */
 const MARKET_CHECK_COOLDOWN_MS = 5 * 60_000;
 let lastMarketCheckAtMs = 0;
+/** 设施升级扫描冷却（5 分钟一次 AllCells，避免每轮消耗预算） */
+const FACILITY_CHECK_COOLDOWN_MS = 5 * 60_000;
+let lastFacilityCheckAtMs = 0;
+/** 好友互动轮询游标 */
+let friendInteractCursor = 0;
 
 /** 2026-11-20 起按北京时间的日切 */
 function gameDateKey(now = Date.now()) {
@@ -189,9 +196,28 @@ async function runMarketExchange(sharedRaw = null) {
  */
 async function runFacilityUpgrade(sharedRaw = null) {
     if (!isAutomationOn('pasture_upgrade')) return 0;
-    const raw = await resolveRaw(sharedRaw);
-    const facilities = (raw.detail && raw.detail.facilities) || [];
     const nowMs = Date.now();
+    if (nowMs - lastFacilityCheckAtMs < FACILITY_CHECK_COOLDOWN_MS) return 0;
+    lastFacilityCheckAtMs = nowMs;
+
+    const raw = await resolveRaw(sharedRaw);
+    let facilities = (raw && Array.isArray(raw.facilities) && raw.facilities.length)
+        ? raw.facilities
+        : ((raw && raw.detail && Array.isArray(raw.detail.facilities) && raw.detail.facilities.length)
+            ? raw.detail.facilities
+            : []);
+
+    // GetRanchDetailReply 不含 facilities；从 HomesteadService.AllCells 拉取真实设施列表
+    if (!facilities.length && typeof api.getAllCells === 'function') {
+        try {
+            const cellsReply = await api.getAllCells();
+            facilities = (cellsReply && Array.isArray(cellsReply.facilities)) ? cellsReply.facilities : [];
+            if (raw && typeof raw === 'object') raw.facilities = facilities;
+        } catch {
+            return 0;
+        }
+    }
+    if (!facilities.length) return 0;
     let done = 0;
 
     for (const facility of facilities) {
@@ -224,8 +250,8 @@ async function runFacilityUpgrade(sharedRaw = null) {
                 continue;
             }
 
-            // 3) 可升级 → 升级
-            if (moduleType !== MODULE_UPGRADABLE && moduleType !== MODULE_SHED) continue;
+            // 3) 可升级（窝 6 / 棚 7 / 牧草机 8）→ 升级
+            if (moduleType !== MODULE_UPGRADABLE && moduleType !== MODULE_SHED && moduleType !== MODULE_FEED_MACHINE) continue;
             if (toNum(facility.state) !== 1 || upgradeState !== 0) continue;
             const quote = await actions.planAction('upgrade', { facilityId: instanceId }, raw);
             if (quote.skipped) continue;
@@ -369,45 +395,101 @@ async function runDailyShare(sharedRaw = null) {
     }
 }
 
+/** 解码 MallGoods.limit（序列化 bytes 或测试夹具对象） */
+function decodeMallLimit(rawLimit) {
+    if (!rawLimit) return { limitType: 0, boughtCount: 0, limitCount: 0 };
+    if (typeof rawLimit === 'object' && !Buffer.isBuffer(rawLimit) && !(rawLimit instanceof Uint8Array)) {
+        return {
+            limitType: toNum(rawLimit.limit_type ?? rawLimit.type),
+            boughtCount: toNum(rawLimit.bought_count ?? rawLimit.current_count),
+            limitCount: toNum(rawLimit.limit_count ?? rawLimit.max_count),
+        };
+    }
+    try {
+        if (types && types.PurchaseLimit) {
+            const decoded = types.PurchaseLimit.decode(rawLimit);
+            return {
+                limitType: toNum(decoded.limit_type),
+                boughtCount: toNum(decoded.bought_count),
+                limitCount: toNum(decoded.limit_count),
+            };
+        }
+    } catch { /* ignore */ }
+    return { limitType: 0, boughtCount: 0, limitCount: 0 };
+}
+
 /**
- * 罐头商城的每日免费商品（goods_id 2001，限购 1 次/日）。
+ * 罐头商城的每日免费商品（优先 slotType=6 常驻，无免费项时再查 slotType=7 限时；
+ * 兼容默认 goods_id 2001 以及其他任意 is_free=true 的免费罐头福利）。
  */
 async function runDailyBenefit(sharedRaw = null) {
     if (!isAutomationOn('pasture_daily_benefit')) return 0;
     const state = today();
     if (state.benefit.done || Date.now() < state.benefit.nextAt) return 0;
-    const GOODS_ID = 2001;
     try {
-        const list = await api.getCanMallList(6);
-        const good = (list.goods || []).find(g => toNum(g.goods_id) === GOODS_ID);
-        if (!good) {
+        const candidates = [];
+        for (const slotType of [6, 7]) {
+            let list;
+            try {
+                list = await api.getCanMallList(slotType);
+            } catch {
+                continue;
+            }
+            const freeGoods = (list && Array.isArray(list.goods) ? list.goods : [])
+                .filter(g => g && g.is_free === true && toNum(g.goods_id) > 0);
+            for (const good of freeGoods) {
+                candidates.push({ slotType, good });
+            }
+            if (candidates.length > 0) break;
+        }
+
+        if (!candidates.length) {
             state.benefit.done = true;
             state.benefit.result = 'unavailable';
+            logPasture('罐头商城今日暂无免费福利商品', { event: '牧场每日福利', result: 'unavailable' });
             return 0;
         }
-        const limitType = good.limit ? toNum(good.limit.limit_type) : 0;
-        const bought = good.limit ? toNum(good.limit.bought_count) : 0;
-        const limit = good.limit ? toNum(good.limit.limit_count) : 0;
-        if (limitType === 1 && limit === 1 && bought >= 1) {
+
+        let claimed = 0;
+        let alreadyClaimedCount = 0;
+        const raw = await resolveRaw(sharedRaw);
+        for (const { slotType, good } of candidates) {
+            const goodsId = toNum(good.goods_id);
+            const limit = decodeMallLimit(good.limit);
+            if (limit.limitCount > 0 && limit.boughtCount >= limit.limitCount) {
+                alreadyClaimedCount += 1;
+                continue;
+            }
+            try {
+                const quote = await actions.planAction('buyCan', { goodsId, count: 1, slotType }, raw);
+                if (quote.skipped) continue;
+                await actions.operate('buyCan', { goodsId, count: 1, slotType, expected: quote.expected, raw });
+                claimed += 1;
+            } catch (err) {
+                if (isAlreadyDoneError(err) || err.code === 'PURCHASE_LIMIT_EXCEEDED') {
+                    alreadyClaimedCount += 1;
+                    continue;
+                }
+                throw err;
+            }
+        }
+
+        if (claimed > 0) {
+            state.benefit.done = true;
+            state.benefit.result = 'ok';
+            logPasture(`罐头商城每日福利已领取（${claimed} 项）`, { event: '牧场每日福利', count: claimed });
+            noteEvent('info', `牧场罐头商城每日福利已领取（${claimed} 项）`);
+            return claimed;
+        }
+        if (alreadyClaimedCount >= candidates.length) {
             state.benefit.done = true;
             state.benefit.result = 'already_claimed';
             return 0;
         }
-        if (!good.is_free) {
-            state.benefit.done = true;
-            state.benefit.result = 'unavailable';
-            return 0;
-        }
-        const raw = await resolveRaw(sharedRaw);
-        const quote = await actions.planAction('buyCan', { goodsId: GOODS_ID, count: 1, slotType: 6 }, raw);
-        if (quote.skipped) return 0;
-        await actions.operate('buyCan', { goodsId: GOODS_ID, count: 1, slotType: 6, expected: quote.expected, raw });
-        state.benefit.done = true;
-        state.benefit.result = 'ok';
-        logPasture('每日商城福利已领取', { event: '牧场每日福利' });
-        return 1;
+        state.benefit.nextAt = Date.now() + RETRY_MS;
+        return 0;
     } catch (err) {
-        if (isAlreadyDoneError(err)) {
+        if (isAlreadyDoneError(err) || err.code === 'PURCHASE_LIMIT_EXCEEDED') {
             state.benefit.done = true;
             state.benefit.result = 'already_claimed';
             return 0;
@@ -415,6 +497,7 @@ async function runDailyBenefit(sharedRaw = null) {
         if (isUnknownOutcome(err)) {
             state.benefit.done = true;
             state.benefit.result = 'error';
+            logPasture(`每日福利结果待核对：${err.message}`, { event: '牧场每日福利' });
             return 0;
         }
         state.benefit.nextAt = Date.now() + RETRY_MS;
@@ -453,8 +536,17 @@ async function runFriendInteraction(friends, sharedRaw = null) {
     let sharedOpTimes = null;
     let done = 0;
     let visited = 0;
+    // 按游标轮询全好友列表，避免每轮永远只互动前 3 位好友
+    const startIdx = friendInteractCursor % friends.length;
+    const roundFriends = [];
+    const pickCount = Math.min(friends.length, MAX_FRIENDS_PER_ROUND);
+    for (let i = 0; i < pickCount; i += 1) {
+        roundFriends.push(friends[(startIdx + i) % friends.length]);
+    }
+    friendInteractCursor = (startIdx + pickCount) % friends.length;
+
     await inRanchScene(async () => {
-        for (const friend of friends) {
+        for (const friend of roundFriends) {
             if (visited >= MAX_FRIENDS_PER_ROUND) break;
             if (done >= MAX_FRIENDS_PER_ROUND * 2) break;
             visited += 1;

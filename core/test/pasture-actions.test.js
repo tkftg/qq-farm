@@ -353,3 +353,56 @@ test('报价：签名只覆盖 action/payload/costs/rewards/marker 五项', asyn
     const parsed = JSON.parse(quote.expected.signature);
     assert.deepEqual(Object.keys(parsed), ['action', 'payload', 'costs', 'rewards', 'marker']);
 });
+
+test('罐头商城每日福利：PurchaseResponse.success=true 正常确认且 PurchaseLimit 正确解码拦截重复领取', async () => {
+    const buildGoodsBytes = (boughtCount) => types.MallGoods.encode(types.MallGoods.create({
+        goods_id: 2001,
+        name: '每日免费罐头礼包',
+        is_free: true,
+        limit: types.PurchaseLimit.encode(types.PurchaseLimit.create({
+            limit_type: 1,
+            bought_count: boughtCount,
+            limit_count: 1,
+        })).finish(),
+    })).finish();
+
+    let boughtCount = 0;
+    handler = (service, method) => {
+        if (method === 'GetRanchDetail') {
+            return { body: types.RanchGetRanchDetailReply.encode(types.RanchGetRanchDetailReply.create(ranchReply())).finish() };
+        }
+        if (method === 'GetBag') {
+            return { body: types.RanchGetBagReply.encode(types.RanchGetBagReply.create(bagReply())).finish() };
+        }
+        if (method === 'GetMallListBySlotType') {
+            return {
+                body: types.GetMallListBySlotTypeResponse.encode(types.GetMallListBySlotTypeResponse.create({
+                    goods_list: [buildGoodsBytes(boughtCount)],
+                })).finish(),
+            };
+        }
+        if (method === 'Purchase') {
+            boughtCount = 1;
+            return {
+                body: types.PurchaseResponse.encode(types.PurchaseResponse.create({
+                    goods_id: 2001,
+                    success: true,
+                    reward_items: [{ id: 80021, count: 2 }],
+                })).finish(),
+            };
+        }
+        return { body: Buffer.alloc(0) };
+    };
+
+    const quote = await actions.planAction('buyCan', { goodsId: 2001, count: 1, slotType: 6 });
+    const res = await actions.operate('buyCan', { goodsId: 2001, count: 1, slotType: 6, expected: quote.expected });
+    assert.equal(res.status, 'confirmed');
+    assert.equal(res.rewards.length, 1);
+    assert.equal(res.rewards[0].id, 80021);
+
+    // 第二次已达限购上限，应在报价阶段直接拦截
+    await assert.rejects(
+        () => actions.planAction('buyCan', { goodsId: 2001, count: 1, slotType: 6 }),
+        (err) => err.code === 'PURCHASE_LIMIT_EXCEEDED',
+    );
+});
