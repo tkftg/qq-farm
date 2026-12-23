@@ -2,6 +2,7 @@
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import api from '@/api'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useAccountStore } from '@/stores/account'
 
 interface FriendOption {
@@ -14,6 +15,7 @@ const settings = defineModel<{
   petTravelPreferredDog: number
   petTravelFoodStrategy: string
   petTravelPreferredFood: number
+  petTravelPreferredFoodLevel?: number
   petTravelAcceptInviteGids?: number[]
   petTravelSendInviteGids?: number[]
 }>('settings', { required: true })
@@ -23,6 +25,7 @@ const { currentAccountId } = storeToRefs(accountStore)
 
 const friends = ref<FriendOption[]>([])
 const loadingFriends = ref(false)
+const bagFoodCountMap = ref<Record<number, number>>({})
 const acceptSearch = ref('')
 const sendSearch = ref('')
 const manualAcceptGid = ref('')
@@ -35,9 +38,26 @@ const DOG_STRATEGIES = [
 ]
 
 const FOOD_STRATEGIES = [
-  { value: 'highest_gold', label: '最高级金币食物', hint: '优先背包金币系食物；缺货时自动购买已解锁最高级金币食物。' },
-  { value: 'cheapest_gold', label: '最便宜金币食物', hint: '优先低级金币食物；缺货时购买最便宜金币食物，节省金币。' },
-  { value: 'preferred', label: '指定金币食物', hint: '仅支持指定金币系食物，绝不自动购买或消耗钻石食物。' },
+  {
+    value: 'highest_gold',
+    label: '最高等级优先（推荐）',
+    hint: '按当前已解锁最高等级出发；背包无食物或背包食物等级非当前最高时，自动购买最高等级金币食物。',
+  },
+  {
+    value: 'preferred',
+    label: '指定背包食物',
+    hint: '优先用指定食物（支持金币食物与背包内已有钻石食物）；未指定、或钻石食物用完后自动回退按最高等级出发/购买（绝不自动花钻石）。',
+  },
+  {
+    value: 'level',
+    label: '指定食物等级',
+    hint: '优先用背包对应等级金币食物，无库存时自动购买该等级金币食物；未指定或该等级未解锁时自动回退最高等级。',
+  },
+  {
+    value: 'cheapest_gold',
+    label: '最便宜金币食物',
+    hint: '优先低级金币食物；缺货时购买最便宜金币食物，节省金币。',
+  },
 ]
 
 const DOG_OPTIONS = [
@@ -50,14 +70,74 @@ const DOG_OPTIONS = [
   { value: 90031, label: '比熊犬 (速度 500)' },
 ]
 
-const GOLD_FOOD_OPTIONS = [
-  { value: 0, label: '不指定' },
-  { value: 8010011, label: '宠物香肠 (游历1级·金币)' },
-  { value: 8010021, label: '红薯干 (游历6级·金币)' },
-  { value: 8010031, label: '大鸡腿 (游历11级·金币)' },
-  { value: 8010041, label: '奶酪 (游历16级·金币)' },
-  { value: 8010051, label: '肉干 (游历21级·金币)' },
+interface FoodCatalogEntry {
+  value: number
+  label: string
+  level: number
+  currency: '金币' | '钻石'
+  unlockLevel: number
+}
+
+const ALL_FOOD_CATALOG: FoodCatalogEntry[] = [
+  { value: 8010011, label: '宠物香肠', level: 1, currency: '金币', unlockLevel: 1 },
+  { value: 8010014, label: '麻婆豆腐', level: 1, currency: '钻石', unlockLevel: 1 },
+  { value: 8010021, label: '红薯干', level: 2, currency: '金币', unlockLevel: 6 },
+  { value: 8010024, label: '钵钵鸡', level: 2, currency: '钻石', unlockLevel: 6 },
+  { value: 8010031, label: '大鸡腿', level: 3, currency: '金币', unlockLevel: 11 },
+  { value: 8010034, label: '张飞牛肉', level: 3, currency: '钻石', unlockLevel: 11 },
+  { value: 8010041, label: '奶酪', level: 4, currency: '金币', unlockLevel: 16 },
+  { value: 8010044, label: '担担面', level: 4, currency: '钻石', unlockLevel: 16 },
+  { value: 8010051, label: '肉干', level: 5, currency: '金币', unlockLevel: 21 },
+  { value: 8010054, label: '回锅肉', level: 5, currency: '钻石', unlockLevel: 21 },
 ]
+
+const FOOD_LEVEL_OPTIONS = [
+  { value: 0, label: '不指定（按当前最高等级）' },
+  { value: 1, label: 'Lv.1 · 宠物香肠（游历1级·成都/都江堰）', group: 'Lv.1' },
+  { value: 2, label: 'Lv.2 · 红薯干（游历6级·自贡/宜宾）', group: 'Lv.2' },
+  { value: 3, label: 'Lv.3 · 大鸡腿（游历11级·广元/南充）', group: 'Lv.3' },
+  { value: 4, label: 'Lv.4 · 奶酪（游历16级·绵阳/康定）', group: 'Lv.4' },
+  { value: 5, label: 'Lv.5 · 肉干（游历21级·攀枝花/稻城）', group: 'Lv.5' },
+]
+
+const foodOptionsWithBag = computed(() => {
+  const counts = bagFoodCountMap.value
+  const sorted = [...ALL_FOOD_CATALOG].sort((a, b) => {
+    const ca = counts[a.value] || 0
+    const cb = counts[b.value] || 0
+    if ((cb > 0) !== (ca > 0))
+      return cb > 0 ? 1 : -1
+    if (b.level !== a.level)
+      return b.level - a.level
+    if (a.currency !== b.currency)
+      return a.currency === '金币' ? -1 : 1
+    return a.value - b.value
+  })
+  return [
+    { value: 0, label: '不指定（按当前最高等级）' },
+    ...sorted.map((item) => {
+      const count = counts[item.value] || 0
+      return {
+        value: item.value,
+        label: `${item.label} (Lv.${item.level}·游历${item.unlockLevel}级)`,
+        group: item.currency,
+        hint: count > 0 ? `背包 ×${count}` : '无库存',
+      }
+    }),
+  ]
+})
+
+const currentFoodStrategyHint = computed(() => {
+  const hit = FOOD_STRATEGIES.find(x => x.value === settings.value.petTravelFoodStrategy)
+  return hit ? hit.hint : FOOD_STRATEGIES[0]!.hint
+})
+
+const preferredFoodLevelModel = computed({
+  get: () => Number(settings.value.petTravelPreferredFoodLevel || 0),
+  set: (val: number | string) => {
+    settings.value.petTravelPreferredFoodLevel = Math.max(0, Math.min(5, Number(val) || 0))
+  },
+})
 
 const friendNameMap = computed(() => {
   const map = new Map<number, string>()
@@ -147,12 +227,42 @@ async function loadFriends() {
   }
 }
 
+async function loadBagFoods() {
+  const requestedId = String(currentAccountId.value || '')
+  if (!requestedId) {
+    bagFoodCountMap.value = {}
+    return
+  }
+  try {
+    const { data } = await api.get('/api/pet-travel', {
+      headers: { 'x-account-id': requestedId },
+    })
+    if (String(currentAccountId.value || '') !== requestedId)
+      return
+    const items = Array.isArray(data?.data?.foodItems) ? data.data.foodItems : []
+    const nextMap: Record<number, number> = {}
+    for (const item of items) {
+      const id = Number(item?.id || 0)
+      const count = Number(item?.count || 0)
+      if (id > 0 && count > 0)
+        nextMap[id] = count
+    }
+    bagFoodCountMap.value = nextMap
+  }
+  catch {
+    if (String(currentAccountId.value || '') === requestedId)
+      bagFoodCountMap.value = {}
+  }
+}
+
 watch(currentAccountId, () => {
   void loadFriends()
+  void loadBagFoods()
 })
 
 onMounted(() => {
   void loadFriends()
+  void loadBagFoods()
 })
 </script>
 
@@ -163,58 +273,58 @@ onMounted(() => {
       宠物旅行策略
     </h4>
     <p class="mb-3 text-xs text-gray-500 dark:text-gray-400">
-      自动出发只使用或金币购买基础食物；钻石食物仅限在「个人 → 宠物旅行」面板手动确认购买。
+      自动出发绝不自动消耗钻石购买食物；若未指定食物或等级，始终按当前最高等级出发（背包食物等级非最高时自动购买最高等级金币食物）。
     </p>
 
     <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
       <div>
         <label class="mb-1 block text-xs text-gray-600 font-medium dark:text-gray-300">选狗策略</label>
-        <select
+        <BaseSelect
           v-model="settings.petTravelDogStrategy"
-          class="w-full border border-gray-300 rounded-lg bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700"
-        >
-          <option v-for="opt in DOG_STRATEGIES" :key="opt.value" :value="opt.value">
-            {{ opt.label }}
-          </option>
-        </select>
+          :options="DOG_STRATEGIES"
+        />
       </div>
 
       <div v-if="settings.petTravelDogStrategy === 'preferred'">
         <label class="mb-1 block text-xs text-gray-600 font-medium dark:text-gray-300">优先派遣宠物</label>
-        <select
-          v-model.number="settings.petTravelPreferredDog"
-          class="w-full border border-gray-300 rounded-lg bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700"
-        >
-          <option v-for="opt in DOG_OPTIONS" :key="opt.value" :value="opt.value">
-            {{ opt.label }}
-          </option>
-        </select>
+        <BaseSelect
+          v-model="settings.petTravelPreferredDog"
+          :options="DOG_OPTIONS"
+        />
       </div>
 
       <div>
-        <label class="mb-1 block text-xs text-gray-600 font-medium dark:text-gray-300">金币食物策略</label>
-        <select
+        <label class="mb-1 block text-xs text-gray-600 font-medium dark:text-gray-300">食物选择策略</label>
+        <BaseSelect
           v-model="settings.petTravelFoodStrategy"
-          class="w-full border border-gray-300 rounded-lg bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700"
-        >
-          <option v-for="opt in FOOD_STRATEGIES" :key="opt.value" :value="opt.value">
-            {{ opt.label }}
-          </option>
-        </select>
+          :options="FOOD_STRATEGIES"
+        />
       </div>
 
       <div v-if="settings.petTravelFoodStrategy === 'preferred'">
-        <label class="mb-1 block text-xs text-gray-600 font-medium dark:text-gray-300">优先金币食物</label>
-        <select
-          v-model.number="settings.petTravelPreferredFood"
-          class="w-full border border-gray-300 rounded-lg bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700"
-        >
-          <option v-for="opt in GOLD_FOOD_OPTIONS" :key="opt.value" :value="opt.value">
-            {{ opt.label }}
-          </option>
-        </select>
+        <label class="mb-1 block text-xs text-gray-600 font-medium dark:text-gray-300">指定背包食物</label>
+        <BaseSelect
+          v-model="settings.petTravelPreferredFood"
+          :options="foodOptionsWithBag"
+          :page-size="8"
+          placeholder="不指定（按当前最高等级）"
+          search-placeholder="搜索食物名称 / 金币 / 钻石..."
+        />
+      </div>
+
+      <div v-if="settings.petTravelFoodStrategy === 'level'">
+        <label class="mb-1 block text-xs text-gray-600 font-medium dark:text-gray-300">指定食物等级</label>
+        <BaseSelect
+          v-model="preferredFoodLevelModel"
+          :options="FOOD_LEVEL_OPTIONS"
+          placeholder="不指定（按当前最高等级）"
+        />
       </div>
     </div>
+
+    <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+      {{ currentFoodStrategyHint }}
+    </p>
 
     <!-- 结伴邀请指定好友白名单 -->
     <div class="grid grid-cols-1 mt-4 gap-4 border-t border-gray-100 pt-4 lg:grid-cols-2 dark:border-gray-700">

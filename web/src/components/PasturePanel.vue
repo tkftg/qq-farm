@@ -3,6 +3,7 @@ import type { PastureQuote } from '@/stores/pasture'
 import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useAccountStore } from '@/stores/account'
 import { usePastureStore } from '@/stores/pasture'
 import { useStatusStore } from '@/stores/status'
@@ -43,6 +44,14 @@ const {
 } = storeToRefs(pastureStore)
 
 const selectedLabAnimalId = ref<number>(60001)
+const labAnimalOptions = computed(() =>
+  (lab.value?.animals || []).map(item => ({
+    value: item.id,
+    label: item.name,
+    group: item.categoryLabel || (item.id >= 70000 ? '棚类' : '窝类'),
+    hint: `#${item.id}`,
+  })),
+)
 const lastLabReward = ref<{ animalName: string, rewardName: string, count: number } | null>(null)
 const pendingPaidLabConfirm = ref(false)
 
@@ -602,19 +611,16 @@ watch(connected, (value) => {
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              <select
-                v-model.number="selectedLabAnimalId"
-                class="min-w-44 border border-gray-300 rounded bg-white px-2.5 py-1.5 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+              <BaseSelect
+                v-model="selectedLabAnimalId"
+                size="sm"
+                class="min-w-48"
+                :options="labAnimalOptions"
                 :disabled="labResearching"
-              >
-                <option
-                  v-for="item in lab.animals"
-                  :key="item.id"
-                  :value="item.id"
-                >
-                  [{{ item.categoryLabel || (item.id >= 70000 ? '棚类' : '窝类') }}] {{ item.name }} (#{{ item.id }})
-                </option>
-              </select>
+                :page-size="8"
+                placeholder="选择培育目标动物"
+                search-placeholder="搜索动物名称 / 窝类 / 棚类 / ID..."
+              />
               <button
                 class="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs text-white transition disabled:cursor-not-allowed disabled:opacity-50"
                 :class="(lab.freeRemain || 0) > 0 ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-amber-600 hover:bg-amber-700'"

@@ -325,6 +325,7 @@ function createDataProvider(deps) {
                 petTravelPreferredDog: s.petTravelPreferredDog,
                 petTravelFoodStrategy: s.petTravelFoodStrategy,
                 petTravelPreferredFood: s.petTravelPreferredFood,
+                petTravelPreferredFoodLevel: s.petTravelPreferredFoodLevel,
                 petTravelAcceptInviteGids: s.petTravelAcceptInviteGids,
                 petTravelSendInviteGids: s.petTravelSendInviteGids,
                 closeFriendHelpPlantSeedId: s.closeFriendHelpPlantSeedId,
@@ -363,6 +364,7 @@ function createDataProvider(deps) {
                 petTravelPreferredDog: store.getPetTravelPreferredDog(id),
                 petTravelFoodStrategy: store.getPetTravelFoodStrategy(id),
                 petTravelPreferredFood: store.getPetTravelPreferredFood(id),
+                petTravelPreferredFoodLevel: store.getPetTravelPreferredFoodLevel(id),
                 petTravelAcceptInviteGids: store.getPetTravelAcceptInviteGids(id),
                 petTravelSendInviteGids: store.getPetTravelSendInviteGids(id),
                 configRevision: rev

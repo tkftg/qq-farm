@@ -152,6 +152,7 @@ export interface SettingsState {
   petTravelPreferredDog?: number
   petTravelFoodStrategy?: string
   petTravelPreferredFood?: number
+  petTravelPreferredFoodLevel?: number
   petTravelAcceptInviteGids?: number[]
   petTravelSendInviteGids?: number[]
   closeFriendHelpPlantSeedId?: number
@@ -231,6 +232,7 @@ export const useSettingStore = defineStore('setting', () => {
     petTravelPreferredDog: 0,
     petTravelFoodStrategy: 'highest_gold',
     petTravelPreferredFood: 0,
+    petTravelPreferredFoodLevel: 0,
     petTravelAcceptInviteGids: [],
     petTravelSendInviteGids: [],
     prioritize2x2Crops: false,
@@ -276,6 +278,7 @@ export const useSettingStore = defineStore('setting', () => {
       petTravelPreferredDog: 0,
       petTravelFoodStrategy: 'highest_gold',
       petTravelPreferredFood: 0,
+      petTravelPreferredFoodLevel: 0,
       petTravelAcceptInviteGids: [],
       petTravelSendInviteGids: [],
       prioritize2x2Crops: false,
@@ -363,6 +366,7 @@ export const useSettingStore = defineStore('setting', () => {
         settings.value.petTravelPreferredDog = d.petTravelPreferredDog ?? 0
         settings.value.petTravelFoodStrategy = d.petTravelFoodStrategy || 'highest_gold'
         settings.value.petTravelPreferredFood = d.petTravelPreferredFood ?? 0
+        settings.value.petTravelPreferredFoodLevel = d.petTravelPreferredFoodLevel ?? 0
         settings.value.petTravelAcceptInviteGids = Array.isArray(d.petTravelAcceptInviteGids) ? d.petTravelAcceptInviteGids : []
         settings.value.petTravelSendInviteGids = Array.isArray(d.petTravelSendInviteGids) ? d.petTravelSendInviteGids : []
         settings.value.closeFriendHelpPlantSeedId = d.closeFriendHelpPlantSeedId ?? 0
@@ -407,6 +411,7 @@ export const useSettingStore = defineStore('setting', () => {
         petTravelPreferredDog: newSettings.petTravelPreferredDog,
         petTravelFoodStrategy: newSettings.petTravelFoodStrategy,
         petTravelPreferredFood: newSettings.petTravelPreferredFood,
+        petTravelPreferredFoodLevel: newSettings.petTravelPreferredFoodLevel ?? 0,
         ...(Array.isArray(newSettings.petTravelAcceptInviteGids)
           ? { petTravelAcceptInviteGids: newSettings.petTravelAcceptInviteGids }
           : {}),

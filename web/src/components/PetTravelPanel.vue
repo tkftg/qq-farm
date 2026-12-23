@@ -6,6 +6,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import PetTravelCardBookTab from '@/components/pet/PetTravelCardBookTab.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useAccountStore } from '@/stores/account'
 import { usePetTravelStore } from '@/stores/pet-travel'
 import { useSettingStore } from '@/stores/setting'
@@ -100,6 +101,52 @@ const expProgressText = computed(() => {
 })
 
 const availableDogs = computed(() => (view.value?.dogs || []).filter(d => d.canDepart))
+const departDogOptions = computed(() => [
+  { value: 0, label: '请选择可用宠物' },
+  ...availableDogs.value.map(dog => ({
+    value: dog.dogId,
+    label: `${dog.name}${dog.customName && dog.originName && dog.customName !== dog.originName ? ` (${dog.originName})` : ''}`,
+    hint: `速度 ${dog.speed}${dog.isDeployed ? ' · 看家中' : ''}`,
+  })),
+])
+const inviteDogOptions = computed(() => [
+  { value: 0, label: '请选择可用宠物' },
+  ...availableDogs.value.map(dog => ({
+    value: dog.dogId,
+    label: dog.name,
+    hint: `速度 ${dog.speed}`,
+  })),
+])
+const departFoodOptions = computed(() => [
+  { value: 0, label: '请选择食物' },
+  ...(view.value?.foodItems || []).map(food => ({
+    value: food.id,
+    label: `${food.name} ×${food.count}`,
+    group: food.isGoldFood ? '金币系' : '钻石系',
+  })),
+])
+const inviteFoodOptions = computed(() => [
+  { value: 0, label: '请选择食物' },
+  ...(view.value?.foodItems || []).map(food => ({
+    value: food.id,
+    label: `${food.name} ×${food.count}`,
+  })),
+])
+const departToyOptions = computed(() => [
+  { value: 0, label: '不携带玩具' },
+  ...(view.value?.toyItems || []).map(toy => ({
+    value: toy.id,
+    label: `${toy.name} ×${toy.count}`,
+    group: toy.toyType || undefined,
+  })),
+])
+const inviteToyOptions = computed(() => [
+  { value: 0, label: '不携带玩具' },
+  ...(view.value?.toyItems || []).map(toy => ({
+    value: toy.id,
+    label: `${toy.name} ×${toy.count}`,
+  })),
+])
 const goldGoods = computed(() => (view.value?.goods || []).filter(g => g.currencyType === 'gold'))
 const diamondOrOtherGoods = computed(() => (view.value?.goods || []).filter(g => g.currencyType !== 'gold'))
 const acceptableInviteCount = computed(() => (invites.value?.received || []).filter(i => i.canAccept).length)
@@ -612,36 +659,27 @@ onMounted(() => {
             <div class="grid grid-cols-1 gap-3 md:grid-cols-4">
               <div>
                 <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">选择宠物</label>
-                <select v-model.number="selectedDogId" class="w-full border border-gray-300 rounded-lg bg-white px-2.5 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-700">
-                  <option :value="0">
-                    请选择可用宠物
-                  </option>
-                  <option v-for="dog in availableDogs" :key="dog.dogId" :value="dog.dogId">
-                    {{ dog.name }}{{ dog.customName && dog.originName && dog.customName !== dog.originName ? ` (${dog.originName})` : '' }} (速度 {{ dog.speed }}{{ dog.isDeployed ? ' · 看家中' : '' }})
-                  </option>
-                </select>
+                <BaseSelect
+                  v-model="selectedDogId"
+                  :options="departDogOptions"
+                  placeholder="请选择可用宠物"
+                />
               </div>
               <div>
                 <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">选择食物 (背包库存)</label>
-                <select v-model.number="selectedFoodId" class="w-full border border-gray-300 rounded-lg bg-white px-2.5 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-700">
-                  <option :value="0">
-                    请选择食物
-                  </option>
-                  <option v-for="food in view.foodItems" :key="food.id" :value="food.id">
-                    {{ food.name }} ×{{ food.count }} ({{ food.isGoldFood ? '金币系' : '钻石系' }})
-                  </option>
-                </select>
+                <BaseSelect
+                  v-model="selectedFoodId"
+                  :options="departFoodOptions"
+                  placeholder="请选择食物"
+                />
               </div>
               <div>
                 <label class="mb-1 block text-xs text-gray-500 dark:text-gray-400">选择玩具 (可选)</label>
-                <select v-model.number="selectedToyId" class="w-full border border-gray-300 rounded-lg bg-white px-2.5 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-700">
-                  <option :value="0">
-                    不携带玩具
-                  </option>
-                  <option v-for="toy in view.toyItems" :key="toy.id" :value="toy.id">
-                    {{ toy.name }} ×{{ toy.count }} ({{ toy.toyType }})
-                  </option>
-                </select>
+                <BaseSelect
+                  v-model="selectedToyId"
+                  :options="departToyOptions"
+                  placeholder="不携带玩具"
+                />
               </div>
               <div class="flex items-end">
                 <BaseButton
@@ -712,36 +750,30 @@ onMounted(() => {
             <div v-if="!view.activeDog && (invites?.received?.length || 0) > 0" class="grid grid-cols-1 mb-3 gap-2 rounded-lg bg-gray-50 p-2.5 md:grid-cols-3 dark:bg-gray-900/30">
               <div>
                 <label class="mb-1 block text-[11px] text-gray-500">出发宠物</label>
-                <select v-model.number="selectedDogId" class="w-full border border-gray-300 rounded bg-white px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-700">
-                  <option :value="0">
-                    请选择可用宠物
-                  </option>
-                  <option v-for="dog in availableDogs" :key="dog.dogId" :value="dog.dogId">
-                    {{ dog.name }} (速度 {{ dog.speed }})
-                  </option>
-                </select>
+                <BaseSelect
+                  v-model="selectedDogId"
+                  size="sm"
+                  :options="inviteDogOptions"
+                  placeholder="请选择可用宠物"
+                />
               </div>
               <div>
                 <label class="mb-1 block text-[11px] text-gray-500">携带食物</label>
-                <select v-model.number="selectedFoodId" class="w-full border border-gray-300 rounded bg-white px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-700">
-                  <option :value="0">
-                    请选择食物
-                  </option>
-                  <option v-for="food in view.foodItems" :key="food.id" :value="food.id">
-                    {{ food.name }} ×{{ food.count }}
-                  </option>
-                </select>
+                <BaseSelect
+                  v-model="selectedFoodId"
+                  size="sm"
+                  :options="inviteFoodOptions"
+                  placeholder="请选择食物"
+                />
               </div>
               <div>
                 <label class="mb-1 block text-[11px] text-gray-500">携带玩具 (可选)</label>
-                <select v-model.number="selectedToyId" class="w-full border border-gray-300 rounded bg-white px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-700">
-                  <option :value="0">
-                    不携带玩具
-                  </option>
-                  <option v-for="toy in view.toyItems" :key="toy.id" :value="toy.id">
-                    {{ toy.name }} ×{{ toy.count }}
-                  </option>
-                </select>
+                <BaseSelect
+                  v-model="selectedToyId"
+                  size="sm"
+                  :options="inviteToyOptions"
+                  placeholder="不携带玩具"
+                />
               </div>
             </div>
 

@@ -33,6 +33,7 @@ interface StrategySettings {
   petTravelPreferredDog: number
   petTravelFoodStrategy: string
   petTravelPreferredFood: number
+  petTravelPreferredFoodLevel: number
   petTravelAcceptInviteGids: number[]
   petTravelSendInviteGids: number[]
   prioritize2x2Crops: boolean
@@ -148,10 +149,10 @@ const settings = defineModel<StrategySettings>('settings', { required: true })
             {{ settings.plantingStrategy === 'bag_priority' ? '第二优先策略预览' : '策略选种预览' }}
           </label>
           <div
-            class="w-full flex items-center justify-between border border-gray-200 rounded-lg bg-gray-50 px-3 py-2 text-gray-500 dark:border-gray-600 dark:bg-gray-800/50 dark:text-gray-400"
+            class="ui-subtle-panel w-full flex items-center justify-between rounded-xl px-3 py-2 text-sm text-gray-500 dark:text-gray-400"
           >
             <span class="truncate">{{ strategyPreviewLabel ?? '加载中...' }}</span>
-            <div class="i-carbon-chevron-down shrink-0 text-lg text-gray-400" />
+            <div class="i-carbon-chevron-down shrink-0 text-base text-gray-400 opacity-60" />
           </div>
         </div>
       </div>

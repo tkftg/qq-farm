@@ -576,35 +576,30 @@ function selectAutoDog(analysis, { strategy = 'fastest', preferredDogId = 0 } = 
 
 /**
  * 自动出发选食物策略（强安全边界）：
- * - 只使用或自动购买金币（1001）系食物；
- * - 背包中如仅有钻石食物，不自动消耗（留给用户手动决策）；
- * - 若背包无金币食物且开启 allowAutoBuyGold，仅在 shopGoods 白名单确认 priceId===1001 且余额足够时返回 buy_gold。
+ * - 严禁自动购买任何钻石（1004）或未知货币商品；
+ * - 未显式指定具体背包食物时，绝不自动消耗背包里的钻石食物；
+ * - 支持 4 种策略：
+ *   1. highest_gold（默认 / 未指定时回退）：按当前最高等级出发；背包有当前最高级金币食物直接用，
+ *      若背包无金币食物或背包金币食物等级低于商店已解锁最高级，且开启自动购买金币食物，则自动购买最高等级金币食物；
+ *   2. preferred（指定背包食物）：优先使用背包中指定食物（支持背包内金币或钻石食物），
+ *      背包没有时若指定的是金币食物则尝试自动购买同款，若未指定或钻石食物用完/不可买则回退最高等级策略；
+ *   3. level（指定食物等级 1~5）：优先使用背包中对应等级的金币食物，没有时自动购买该等级金币食物，
+ *      若未指定或该等级尚未解锁则回退最高等级策略；
+ *   4. cheapest_gold（最便宜金币食物）：优先背包最低级金币食物，没有时自动购买最便宜金币食物。
  */
 function selectAutoFood(analysis, {
     strategy = 'highest_gold',
     preferredFoodId = 0,
+    preferredFoodLevel = 0,
     allowAutoBuyGold = true,
     currentGold = 0,
 } = {}) {
     if (!analysis) return null;
     const preferredId = toNum(preferredFoodId);
-    const goldBagFoods = (analysis.foodItems || []).filter(f => f.count > 0 && isGoldFoodItem(f.id));
-
-    if (goldBagFoods.length > 0) {
-        if (strategy === 'preferred' && preferredId > 0) {
-            const hit = goldBagFoods.find(f => f.id === preferredId);
-            if (hit) return { source: 'bag', foodId: hit.id, name: hit.name, count: 1 };
-        }
-        const sorted = [...goldBagFoods].sort((a, b) => (
-            strategy === 'cheapest_gold'
-                ? (a.level - b.level) || (a.id - b.id)
-                : (b.level - a.level) || (a.id - b.id)
-        ));
-        const chosen = sorted[0];
-        return { source: 'bag', foodId: chosen.id, name: chosen.name, count: 1 };
-    }
-
-    if (!allowAutoBuyGold) return null;
+    const targetLevel = Math.max(0, Math.min(5, toNum(preferredFoodLevel)));
+    const allBagFoods = (analysis.foodItems || []).filter(f => f.count > 0);
+    const goldBagFoods = allBagFoods.filter(f => isGoldFoodItem(f.id));
+    const gold = Math.max(0, toNum(currentGold));
 
     // 严格从已解锁、未售罄、白名单确认金币（1001）的商品中筛选
     const goldGoods = (analysis.goods || []).filter(g => (
@@ -615,43 +610,115 @@ function selectAutoFood(analysis, {
         && !g.soldOut
         && g.effectivePrice > 0
     ));
-    if (goldGoods.length === 0) return null;
 
-    let targetGoods = null;
-    if (strategy === 'preferred' && preferredId > 0) {
-        targetGoods = goldGoods.find(g => g.itemId === preferredId) || null;
-    }
-    if (!targetGoods) {
-        const sorted = [...goldGoods].sort((a, b) => (
-            strategy === 'cheapest_gold'
-                ? (a.effectivePrice - b.effectivePrice) || (a.foodLevel - b.foodLevel)
-                : (b.foodLevel - a.foodLevel) || (b.effectivePrice - a.effectivePrice)
-        ));
-        targetGoods = sorted[0];
-    }
-
-    if (!targetGoods) return null;
-    const gold = Math.max(0, toNum(currentGold));
-    if (gold > 0 && gold < targetGoods.effectivePrice) {
-        return {
-            source: 'insufficient_gold',
-            foodId: targetGoods.itemId,
-            goodsId: targetGoods.goodsId,
-            name: targetGoods.name,
-            price: targetGoods.effectivePrice,
-            priceId: GOLD_ITEM_ID,
-        };
-    }
-
-    return {
-        source: 'buy_gold',
-        foodId: targetGoods.itemId,
-        goodsId: targetGoods.goodsId,
-        name: targetGoods.name,
-        price: targetGoods.effectivePrice,
-        priceId: GOLD_ITEM_ID,
+    const toBagPlan = (food) => ({
+        source: 'bag',
+        foodId: food.id,
+        name: food.name,
+        level: toNum(food.level),
         count: 1,
+    });
+
+    const toBuyPlan = (goods) => {
+        if (!goods) return null;
+        if (gold > 0 && gold < goods.effectivePrice) {
+            return {
+                source: 'insufficient_gold',
+                foodId: goods.itemId,
+                goodsId: goods.goodsId,
+                name: goods.name,
+                level: toNum(goods.foodLevel),
+                price: goods.effectivePrice,
+                priceId: GOLD_ITEM_ID,
+            };
+        }
+        return {
+            source: 'buy_gold',
+            foodId: goods.itemId,
+            goodsId: goods.goodsId,
+            name: goods.name,
+            level: toNum(goods.foodLevel),
+            price: goods.effectivePrice,
+            priceId: GOLD_ITEM_ID,
+            count: 1,
+        };
     };
+
+    const pickHighestGoldPlan = () => {
+        const bestBag = [...goldBagFoods].sort((a, b) => (b.level - a.level) || (a.id - b.id))[0] || null;
+        const bestShop = [...goldGoods].sort((a, b) => (b.foodLevel - a.foodLevel) || (b.effectivePrice - a.effectivePrice))[0] || null;
+
+        // 背包已有当前最高等级（或商店没有更高级可买）→ 直接使用背包最高级
+        if (bestBag && (!bestShop || !allowAutoBuyGold || bestBag.level >= bestShop.foodLevel)) {
+            return toBagPlan(bestBag);
+        }
+
+        // 无食物，或背包食物等级非当前最高 → 自动购买当前最高等级金币食物
+        if (allowAutoBuyGold && bestShop) {
+            const buyPlan = toBuyPlan(bestShop);
+            if (buyPlan && buyPlan.source === 'buy_gold') {
+                return buyPlan;
+            }
+            // 金币不足买最高级时，若背包有次级金币食物则兜底用背包出发，否则返回 insufficient_gold
+            if (bestBag) {
+                return toBagPlan(bestBag);
+            }
+            return buyPlan;
+        }
+
+        return bestBag ? toBagPlan(bestBag) : null;
+    };
+
+    // 1. 指定背包食物（允许指定金币食物或背包里已有的钻石食物）
+    if (strategy === 'preferred' && preferredId > 0) {
+        const hitBag = allBagFoods.find(f => f.id === preferredId);
+        if (hitBag) {
+            return toBagPlan(hitBag);
+        }
+        // 背包无该指定食物：仅当它属于金币白名单商品且已解锁时才自动购买，绝不自动买钻石食物
+        if (allowAutoBuyGold && isGoldFoodItem(preferredId)) {
+            const targetGoods = goldGoods.find(g => g.itemId === preferredId) || null;
+            if (targetGoods) {
+                return toBuyPlan(targetGoods);
+            }
+        }
+        // 指定食物不可用（例如背包钻石食物已用完，或指定金币食物未解锁）→ 回退按最高等级处理
+        return pickHighestGoldPlan();
+    }
+
+    // 2. 指定食物等级（Lv.1 ~ Lv.5）
+    if (strategy === 'level' && targetLevel > 0) {
+        const levelBagGold = goldBagFoods
+            .filter(f => toNum(f.level) === targetLevel)
+            .sort((a, b) => a.id - b.id)[0] || null;
+        if (levelBagGold) {
+            return toBagPlan(levelBagGold);
+        }
+        if (allowAutoBuyGold) {
+            const levelShopGold = goldGoods
+                .filter(g => toNum(g.foodLevel) === targetLevel)
+                .sort((a, b) => (a.effectivePrice - b.effectivePrice) || (a.goodsId - b.goodsId))[0] || null;
+            if (levelShopGold) {
+                return toBuyPlan(levelShopGold);
+            }
+        }
+        // 该等级尚未解锁或不可买 → 回退按最高等级处理
+        return pickHighestGoldPlan();
+    }
+
+    // 3. 最便宜金币食物
+    if (strategy === 'cheapest_gold') {
+        const cheapestBag = [...goldBagFoods].sort((a, b) => (a.level - b.level) || (a.id - b.id))[0] || null;
+        if (cheapestBag) {
+            return toBagPlan(cheapestBag);
+        }
+        if (!allowAutoBuyGold) return null;
+        const cheapestShop = [...goldGoods].sort((a, b) => (a.effectivePrice - b.effectivePrice) || (a.foodLevel - b.foodLevel))[0] || null;
+        return toBuyPlan(cheapestShop);
+    }
+
+    // 4. 默认 / 未指定（highest_gold 及其他回退）：最高等级优先
+    return pickHighestGoldPlan();
 }
 
 /** 自动出发挑选玩具（仅从背包普通玩具中选择，绝不自动购买，默认保留特殊玩具） */

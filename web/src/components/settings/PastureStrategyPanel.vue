@@ -2,6 +2,7 @@
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref } from 'vue'
 import api from '@/api'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useAccountStore } from '@/stores/account'
 
 /**
@@ -62,6 +63,12 @@ const strategyHint = computed(() => {
 
 const nest = computed(() => animals.value.filter(a => a.id >= 60000 && a.id < 70000))
 const barn = computed(() => animals.value.filter(a => a.id >= 70000))
+const buyStrategyOptions = BUY_STRATEGIES.map(opt => ({ value: opt.value, label: opt.label }))
+const preferredAnimalOptions = computed(() => [
+  { value: 0, label: '选一只想养的动物…' },
+  ...nest.value.map(a => ({ value: a.id, label: a.name, group: '窝类', hint: `#${a.id}` })),
+  ...barn.value.map(a => ({ value: a.id, label: a.name, group: '棚类', hint: `#${a.id}` })),
+])
 
 async function loadAnimals() {
   if (!currentAccountId.value || loading.value)
@@ -130,35 +137,20 @@ onMounted(() => {
       <label class="mb-1 block text-xs text-gray-600 dark:text-gray-300">
         购买策略
       </label>
-      <select
+      <BaseSelect
         v-model="settings.pastureBuyStrategy"
-        class="w-full border border-gray-300 rounded bg-white px-2 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-800"
-      >
-        <option v-for="opt in BUY_STRATEGIES" :key="opt.value" :value="opt.value">
-          {{ opt.label }}
-        </option>
-      </select>
+        :options="buyStrategyOptions"
+      />
 
       <!-- 选了「优先指定动物」时直接在这里挑，不再单独一整块配置 -->
       <div v-if="settings.pastureBuyStrategy === 'preferred'" class="mt-2">
-        <select
-          v-model.number="settings.pasturePreferredAnimal"
-          class="w-full border border-gray-300 rounded bg-white px-2 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-800"
-        >
-          <option :value="0">
-            选一只想养的动物…
-          </option>
-          <optgroup v-if="nest.length" label="窝类">
-            <option v-for="a in nest" :key="a.id" :value="a.id">
-              {{ a.name }} ({{ a.id }})
-            </option>
-          </optgroup>
-          <optgroup v-if="barn.length" label="棚类">
-            <option v-for="a in barn" :key="a.id" :value="a.id">
-              {{ a.name }} ({{ a.id }})
-            </option>
-          </optgroup>
-        </select>
+        <BaseSelect
+          v-model="settings.pasturePreferredAnimal"
+          :options="preferredAnimalOptions"
+          :page-size="8"
+          placeholder="选一只想养的动物…"
+          search-placeholder="搜索动物名称 / 窝类 / 棚类 / ID..."
+        />
         <p v-if="!settings.pasturePreferredAnimal" class="mt-1 text-xs text-amber-600 dark:text-amber-400">
           还没选动物 —— 没选之前会按最便宜买。
         </p>

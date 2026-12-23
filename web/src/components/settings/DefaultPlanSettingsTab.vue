@@ -59,6 +59,7 @@ function createStrategySettings() {
     petTravelPreferredDog: 0,
     petTravelFoodStrategy: 'highest_gold',
     petTravelPreferredFood: 0,
+    petTravelPreferredFoodLevel: 0,
     petTravelAcceptInviteGids: [] as number[],
     petTravelSendInviteGids: [] as number[],
     prioritize2x2Crops: false,

@@ -114,6 +114,10 @@ function buildSettingsPayload(store, accountId, currentUser) {
       accountId && typeof store.getPetTravelPreferredFood === "function"
         ? store.getPetTravelPreferredFood(accountId)
         : 0,
+    petTravelPreferredFoodLevel:
+      accountId && typeof store.getPetTravelPreferredFoodLevel === "function"
+        ? store.getPetTravelPreferredFoodLevel(accountId)
+        : 0,
     petTravelAcceptInviteGids:
       accountId && typeof store.getPetTravelAcceptInviteGids === "function"
         ? store.getPetTravelAcceptInviteGids(accountId)

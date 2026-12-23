@@ -3,6 +3,7 @@ import type { CloseFriendItem, CloseFriendOverview, IntimacyItemStatus, Intimacy
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSwitch from '@/components/ui/BaseSwitch.vue'
 import { useAccountStore } from '@/stores/account'
 import { useFriendStore } from '@/stores/friend'
@@ -173,6 +174,18 @@ watch(selectedIntimacyItem, (item) => {
     itemUseCount.value = 1
   else if (itemUseCount.value > maxLandUseCount.value)
     itemUseCount.value = maxLandUseCount.value
+})
+
+const targetFriendSelectOptions = computed(() => {
+  if (targetFriendOptions.value.length === 0) {
+    return [{ value: 0, label: '暂无可选好友', disabled: true }]
+  }
+  return targetFriendOptions.value.map(opt => ({
+    value: opt.gid,
+    label: `${opt.name} (${opt.gid})`,
+    group: opt.tag || undefined,
+    hint: `亲密 ${opt.intimacy}`,
+  }))
 })
 
 watch(() => props.preselectItemId, (val) => {
@@ -547,17 +560,15 @@ async function handleHelpHarvest(cf: CloseFriendItem) {
                 placeholder="筛选好友姓名/GID"
                 class="w-36 border border-gray-300 rounded bg-white px-2.5 py-1.5 text-xs dark:border-gray-600 dark:bg-gray-700 dark:text-white"
               >
-              <select
-                v-model.number="selectedTargetGid"
-                class="max-w-xs border border-gray-300 rounded bg-white px-2.5 py-1.5 text-xs dark:border-gray-600 dark:bg-gray-700 dark:text-white"
-              >
-                <option v-if="targetFriendOptions.length === 0" :value="0">
-                  暂无可选好友
-                </option>
-                <option v-for="opt in targetFriendOptions" :key="opt.gid" :value="opt.gid">
-                  {{ opt.name }} ({{ opt.gid }}){{ opt.tag ? ` · ${opt.tag}` : '' }} · 亲密 {{ opt.intimacy }}
-                </option>
-              </select>
+              <BaseSelect
+                v-model="selectedTargetGid"
+                size="sm"
+                class="min-w-52 max-w-xs"
+                :options="targetFriendSelectOptions"
+                :page-size="8"
+                placeholder="选择目标好友"
+                search-placeholder="搜索好友姓名 / GID..."
+              />
               <span v-if="weeklyLimitLoading" class="text-xs text-gray-400">查询周上限...</span>
               <span v-else-if="weeklyLimitInfo" class="text-xs text-gray-500 dark:text-gray-400">
                 本周剩余可加
@@ -832,16 +843,14 @@ async function handleHelpHarvest(cf: CloseFriendItem) {
             </div>
 
             <div class="flex items-center gap-1.5">
-              <select
-                :value="getSelectedRelation(cand.gid)"
-                class="border border-gray-300 rounded bg-white px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-700 dark:text-white"
+              <BaseSelect
+                :model-value="getSelectedRelation(cand.gid)"
+                size="sm"
+                class="w-24"
+                :options="RELATION_OPTIONS"
                 :disabled="!cand.canApply || !!busyKey"
-                @change="setSelectedRelation(cand.gid, Number(($event.target as HTMLSelectElement).value))"
-              >
-                <option v-for="opt in RELATION_OPTIONS" :key="opt.value" :value="opt.value">
-                  {{ opt.label }}
-                </option>
-              </select>
+                @change="val => setSelectedRelation(cand.gid, Number(val))"
+              />
               <button
                 type="button"
                 class="rounded bg-pink-50 px-2 py-1 text-xs text-pink-600 transition dark:bg-pink-900/20 hover:bg-pink-100 dark:text-pink-300"

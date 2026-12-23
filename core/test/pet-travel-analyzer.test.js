@@ -129,6 +129,119 @@ test('selectAutoFood 严格只允许金币自动购买，绝不选钻石或未�
     assert.equal(planPoor.source, 'insufficient_gold');
 });
 
+test('selectAutoFood 支持最高等级升级购买、指定背包食物（含背包钻石）与指定食物等级', () => {
+    const nowMs = 1_800_000_000_000;
+    const summary = {
+        travel_profile: { level: 11, exp: 0 },
+        travel_state: {},
+        items: [
+            { id: 8010011, count: 5 }, // Lv.1 宠物香肠（金币系）
+            { id: 8010034, count: 2 }, // Lv.3 张飞牛肉（背包已有钻石系）
+        ],
+        goods_list: [
+            { id: 30001, item_id: 8010011, price: 500, unlocked: true },  // Lv.1 金币
+            { id: 30005, item_id: 8010021, price: 1200, unlocked: true }, // Lv.2 金币
+            { id: 30009, item_id: 8010031, price: 2500, unlocked: true }, // Lv.3 金币（当前最高）
+            { id: 30012, item_id: 8010034, price: 60, unlocked: true },   // Lv.3 钻石
+            { id: 30017, item_id: 8010051, price: 8000, unlocked: false }, // Lv.5 金币未解锁
+        ],
+    };
+    const analysis = analyzer.analyzeTravelSummary(summary, null, nowMs);
+
+    // 1. 最高等级优先：背包只有 Lv.1，但商店已解锁 Lv.3 -> 自动购买 Lv.3 最高等级金币食物
+    const upgradeBuy = analyzer.selectAutoFood(analysis, {
+        strategy: 'highest_gold',
+        allowAutoBuyGold: true,
+        currentGold: 10000,
+    });
+    assert.equal(upgradeBuy.source, 'buy_gold');
+    assert.equal(upgradeBuy.foodId, 8010031);
+    assert.equal(upgradeBuy.goodsId, 30009);
+
+    // 2. 背包已有当前最高等级 Lv.3 时，直接使用背包不花金币
+    const withTopBag = analyzer.analyzeTravelSummary({
+        ...summary,
+        items: [...summary.items, { id: 8010031, count: 1 }],
+    }, null, nowMs);
+    const useTopBag = analyzer.selectAutoFood(withTopBag, {
+        strategy: 'highest_gold',
+        allowAutoBuyGold: true,
+        currentGold: 10000,
+    });
+    assert.equal(useTopBag.source, 'bag');
+    assert.equal(useTopBag.foodId, 8010031);
+
+    // 3. 金币不足买 Lv.3 时，兜底用背包已有金币食物 Lv.1 出发
+    const fallbackLowBag = analyzer.selectAutoFood(analysis, {
+        strategy: 'highest_gold',
+        allowAutoBuyGold: true,
+        currentGold: 1000,
+    });
+    assert.equal(fallbackLowBag.source, 'bag');
+    assert.equal(fallbackLowBag.foodId, 8010011);
+
+    // 4. 指定背包里已有的钻石食物（张飞牛肉）-> 允许消耗背包库存
+    const usePreferredDiamondBag = analyzer.selectAutoFood(analysis, {
+        strategy: 'preferred',
+        preferredFoodId: 8010034,
+        allowAutoBuyGold: true,
+        currentGold: 10000,
+    });
+    assert.equal(usePreferredDiamondBag.source, 'bag');
+    assert.equal(usePreferredDiamondBag.foodId, 8010034);
+
+    // 5. 指定背包里没有的钻石食物（回锅肉）-> 绝不买钻石，自动回退购买最高等级金币食物 Lv.3
+    const fallbackFromEmptyDiamond = analyzer.selectAutoFood(analysis, {
+        strategy: 'preferred',
+        preferredFoodId: 8010054,
+        allowAutoBuyGold: true,
+        currentGold: 10000,
+    });
+    assert.equal(fallbackFromEmptyDiamond.source, 'buy_gold');
+    assert.equal(fallbackFromEmptyDiamond.foodId, 8010031);
+    assert.equal(fallbackFromEmptyDiamond.priceId, 1001);
+
+    // 6. 指定金币食物 Lv.2（背包没有但已解锁）-> 自动购买 Lv.2 金币食物
+    const buyPreferredGold = analyzer.selectAutoFood(analysis, {
+        strategy: 'preferred',
+        preferredFoodId: 8010021,
+        allowAutoBuyGold: true,
+        currentGold: 10000,
+    });
+    assert.equal(buyPreferredGold.source, 'buy_gold');
+    assert.equal(buyPreferredGold.foodId, 8010021);
+
+    // 7. 指定食物等级 Lv.2 -> 背包没有 Lv.2 金币食物，自动买 Lv.2 金币食物
+    const buyByLevel = analyzer.selectAutoFood(analysis, {
+        strategy: 'level',
+        preferredFoodLevel: 2,
+        allowAutoBuyGold: true,
+        currentGold: 10000,
+    });
+    assert.equal(buyByLevel.source, 'buy_gold');
+    assert.equal(buyByLevel.foodId, 8010021);
+
+    // 8. 指定未解锁等级 Lv.5 -> 自动回退购买当前已解锁最高等级 Lv.3
+    const fallbackUnlockedLevel = analyzer.selectAutoFood(analysis, {
+        strategy: 'level',
+        preferredFoodLevel: 5,
+        allowAutoBuyGold: true,
+        currentGold: 10000,
+    });
+    assert.equal(fallbackUnlockedLevel.source, 'buy_gold');
+    assert.equal(fallbackUnlockedLevel.foodId, 8010031);
+
+    // 9. 未指定食物或等级（0）-> 按当前最高等级购买 Lv.3
+    const unspecifiedLevel = analyzer.selectAutoFood(analysis, {
+        strategy: 'level',
+        preferredFoodLevel: 0,
+        allowAutoBuyGold: true,
+        currentGold: 10000,
+    });
+    assert.equal(unspecifiedLevel.source, 'buy_gold');
+    assert.equal(unspecifiedLevel.foodId, 8010031);
+});
+
 test('GetDogInfoReply 正确解析已激活但 owned=false 的宠物与自定义昵称', async () => {
     await loadProto();
     const nowMs = 1_800_000_000_000;

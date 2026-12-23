@@ -317,14 +317,13 @@ button:enabled:active, .base-button:active { filter: brightness(.91); }
   min-width: 0;
   transition: border-color var(--duration), box-shadow var(--duration), background-color var(--duration);
 }
-body :is(.base-input, .base-textarea, .base-select-trigger, input.bg-white, select.bg-white, textarea.bg-white) {
+body :is(.base-input, .base-textarea, input.bg-white, select.bg-white, textarea.bg-white) {
   border-radius: 8px;
   border-color: var(--surface-border-strong);
   color: var(--theme-text);
   background: var(--input-bg);
 }
-body :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea, .base-select-trigger):focus,
-body .base-select-trigger.is-open {
+body :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea):focus {
   border-color: var(--theme-primary);
   box-shadow: 0 0 0 4px var(--panel-glow);
   outline: 1px solid var(--theme-primary);

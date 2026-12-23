@@ -9,6 +9,7 @@ import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useAccountStore } from '@/stores/account'
 import { usePetTravelStore } from '@/stores/pet-travel'
 import { useToastStore } from '@/stores/toast'
@@ -28,6 +29,12 @@ const memorySubTab = ref<'cards' | 'relics'>('cards')
 const activeBookId = ref<number>(0)
 const typeFilter = ref<'all' | '1' | '3' | '2'>('all')
 const statusFilter = ref<'all' | 'owned' | 'missing' | 'giftable'>('all')
+const statusFilterOptions = [
+  { value: 'all', label: '全部状态' },
+  { value: 'owned', label: '已获得' },
+  { value: 'missing', label: '未获得' },
+  { value: 'giftable', label: '有多余可赠' },
+]
 const keyword = ref('')
 
 const confirmUpgradeModal = ref<{
@@ -566,20 +573,13 @@ async function submitFriendAction(targetGid: number, targetName: string) {
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              <select v-model="statusFilter" class="border border-gray-300 rounded bg-white px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-700">
-                <option value="all">
-                  全部状态
-                </option>
-                <option value="owned">
-                  已获得
-                </option>
-                <option value="missing">
-                  未获得
-                </option>
-                <option value="giftable">
-                  有多余可赠
-                </option>
-              </select>
+              <BaseSelect
+                :model-value="statusFilter"
+                size="sm"
+                class="w-32"
+                :options="statusFilterOptions"
+                @change="val => statusFilter = String(val) as 'all' | 'owned' | 'missing' | 'giftable'"
+              />
               <input
                 v-model="keyword"
                 type="text"

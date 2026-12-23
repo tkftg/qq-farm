@@ -20,6 +20,7 @@ const {
     getPetTravelPreferredDog,
     getPetTravelFoodStrategy,
     getPetTravelPreferredFood,
+    getPetTravelPreferredFoodLevel,
     getPetTravelAcceptInviteGids,
     getPetTravelSendInviteGids,
 } = require('../models/store');
@@ -221,11 +222,15 @@ async function checkPetTravel(options = {}) {
             if (chosenDog) {
                 const foodStrategy = getPetTravelFoodStrategy();
                 const preferredFoodId = getPetTravelPreferredFood();
+                const preferredFoodLevel = typeof getPetTravelPreferredFoodLevel === 'function'
+                    ? getPetTravelPreferredFoodLevel()
+                    : 0;
                 const allowAutoBuyGold = auto.pet_travel_auto_buy_food !== false;
                 const currentGold = toNum(getUserState().gold);
                 const foodPlan = analyzer.selectAutoFood(analysis, {
                     strategy: foodStrategy,
                     preferredFoodId,
+                    preferredFoodLevel,
                     allowAutoBuyGold,
                     currentGold,
                 });
