@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useAccountStore } from '@/stores/account'
 import BagPanel from '@/components/BagPanel.vue'
 import ExtraFeaturesPanel from '@/components/ExtraFeaturesPanel.vue'
 import FarmPanel from '@/components/FarmPanel.vue'
@@ -7,6 +8,7 @@ import PasturePanel from '@/components/PasturePanel.vue'
 import PetTravelPanel from '@/components/PetTravelPanel.vue'
 import TaskPanel from '@/components/TaskPanel.vue'
 
+const accounts = useAccountStore()
 const currentTab = ref<'farm' | 'pasture' | 'petTravel' | 'bag' | 'task' | 'extra'>('farm')
 
 // 用三元而不是查表：模板里对对象下标取动态 key 拿不稳组件引用，
@@ -89,7 +91,7 @@ const currentPanel = computed(() =>
     </div>
 
     <div class="min-w-0">
-      <component :is="currentPanel" />
+      <component :is="currentPanel" :key="currentTab === 'extra' ? accounts.currentAccountId : currentTab" />
     </div>
   </div>
 </template>

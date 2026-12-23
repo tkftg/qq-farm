@@ -30,7 +30,8 @@ api.interceptors.request.use((config) => {
     config.headers['x-admin-token'] = token
   }
   const accountId = accountIdRef.value
-  if (accountId) {
+  // 显式指定的操作账号在点击时已确定，异步拦截器不能改投到刚切换的新账号。
+  if (accountId && !config.headers['x-account-id']) {
     config.headers['x-account-id'] = accountId
   }
   return config

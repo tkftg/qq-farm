@@ -39,3 +39,41 @@ message ClaimShareRewardReply {
     map<int64, ShareInfo> share_infos = 2;
     repeated corepb.Item compensated_items = 3;
 }
+
+message GetInviteInfoRequest {}
+
+message GetInviteInfoReply {
+    InviteInfo invite_info = 1;
+}
+
+message InviteInfo {
+    InviteItem my_inviter = 1;
+    int64 invitee_num = 2;
+    repeated InviteItem last_invitees = 3;
+    repeated InviteAward awards = 4;
+}
+
+message InviteItem {
+    int64 gid = 1;
+    int64 time_at = 2;
+    string name = 3;
+    string avatar = 4;
+}
+
+message InviteAward {
+    int64 id = 1;
+    int64 need_num = 2;
+    repeated corepb.Item rewards = 3;
+    bool awarded = 4;
+    bool can_award = 5;
+}
+
+message GetInviteAwardRequest {
+    int64 id = 1;
+}
+
+message GetInviteAwardReply {
+    InviteInfo invite_info = 1;
+    repeated corepb.Item awards = 2;
+    repeated corepb.Item compensated_items = 3;
+}

@@ -12,6 +12,12 @@ message DogRenameInfo {
     repeated corepb.Item next_rename_cost = 5;
 }
 
+message DogSkin {
+    int64 id = 1;
+    bool is_new = 2;
+    bool is_equipped = 3;
+}
+
 message DogInfo {
     int64 id = 1;
     string name = 2;
@@ -23,6 +29,7 @@ message DogInfo {
     int64 price = 8;
     int64 expire_time = 9;
     bool is_reddot = 10;
+    repeated DogSkin available_skins = 12;
     DogRenameInfo rename_info = 13;
 }
 
@@ -36,6 +43,7 @@ message GetDogInfoReply {
     int64 food_last_sec = 3;
     int64 max_food_last_sec = 4;
     repeated DogFood foods = 5;
+    bool is_exist_new_log = 6;
     int64 pending_gift_count = 7;
 }
 
@@ -174,3 +182,23 @@ message GetProtectLogsReply {
     repeated ProtectLog logs = 1;
     int64 total_count = 2;
 }
+
+message ViewDogRequest {
+    int64 dog_id = 1;
+}
+
+message ViewDogReply {}
+
+message EquipDogSkinRequest {
+    int64 id = 1;
+    int64 skin_type = 2;
+    int64 dog_id = 3;
+}
+
+message EquipDogSkinReply {}
+
+message MarkDogSkinViewedRequest {
+    int64 id = 1;
+}
+
+message MarkDogSkinViewedReply {}

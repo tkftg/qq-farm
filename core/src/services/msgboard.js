@@ -328,6 +328,7 @@ async function setClosed(closed) {
 module.exports = {
     ENTRY_TYPE_MESSAGE,
     ENTRY_TYPE_REPLY,
+    normalizeProfile,
     getMessageList,
     postMessage,
     postReply,

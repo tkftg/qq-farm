@@ -2,9 +2,12 @@
  * 兑换码服务（gamepb.giftcode.GiftCodeService）
  *
  * - 支持输入官方礼包码/兑换码在线兑换（RedeemGiftCode）
- * - 记录当前运行期最近兑换历史（成功/失败与时间）
+ * - 按账号保存最近 20 条脱敏记录，磁盘不保存原始兑换码和服务端错误文本
  */
 
+const { createHash } = require('node:crypto');
+const { getDataFile } = require('../config/runtime-paths');
+const { readJsonFile, writeJsonFileAtomic } = require('./json-db');
 const { sendMsgAsync } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { createModuleLogger } = require('./logger');
@@ -13,12 +16,27 @@ const GIFT_CODE_SERVICE = 'gamepb.giftcode.GiftCodeService';
 const MAX_HISTORY = 20;
 const logger = createModuleLogger('giftcode');
 
-const redeemHistory = [];
+const account = process.env.FARM_ACCOUNT_ID;
+const historyPath = account ? getDataFile(`giftcode-history/${createHash('sha256').update(account).digest('hex')}.json`) : '';
+const saved = historyPath ? readJsonFile(historyPath, []) : [];
+const redeemHistory = Array.isArray(saved) ? saved.filter(e => e && typeof e.code === 'string' && typeof e.ok === 'boolean' && Number.isFinite(e.at)).slice(0, MAX_HISTORY) : [];
+
+function masked(code) {
+    return code.length > 6 ? `***${code.slice(-4)}` : '***';
+}
 
 function recordHistory(entry) {
     redeemHistory.unshift(entry);
     if (redeemHistory.length > MAX_HISTORY) {
         redeemHistory.length = MAX_HISTORY;
+    }
+    if (!historyPath) return;
+    try {
+        writeJsonFileAtomic(historyPath, redeemHistory.map(({ code, ok, at }) => ({
+            code: masked(code), ok, at, message: ok ? '兑换成功' : '兑换失败',
+        })));
+    } catch {
+        logger.warn('兑换记录暂时无法保存，当前运行期间仍可查看');
     }
 }
 
@@ -47,7 +65,7 @@ async function redeemGiftCode(rawCode) {
             at: Date.now(),
         };
         recordHistory(entry);
-        logger.info(`兑换码 ${code} 兑换成功`);
+        logger.info(`兑换码 ${masked(code)} 兑换成功`);
         return entry;
     } catch (err) {
         const message = String(err?.message || err || '兑换失败');
@@ -58,7 +76,7 @@ async function redeemGiftCode(rawCode) {
             at: Date.now(),
         };
         recordHistory(entry);
-        logger.warn(`兑换码 ${code} 兑换失败: ${message}`);
+        logger.warn(`兑换码 ${masked(code)} 兑换失败`);
         throw err;
     }
 }

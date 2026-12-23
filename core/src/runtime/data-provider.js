@@ -146,6 +146,7 @@ function createDataProvider(deps) {
         getBagSeeds: (ref) => callWorkerApi(resolveAccountId(ref), 'getBagSeeds'),
         getDailyEvents: (ref) => callWorkerApi(resolveAccountId(ref), 'getDailyEvents'),
         clearBreaker: (ref) => callWorkerApi(resolveAccountId(ref), 'clearBreaker'),
+        runPanelAction: (ref, name, params) => callWorkerApi(resolveAccountId(ref), 'runPanelAction', name, params),
         getDogSkillGiftStatus: (ref) => callWorkerApi(resolveAccountId(ref), 'getDogSkillGiftStatus'),
         claimDogSkillGifts: (ref) => callWorkerApi(resolveAccountId(ref), 'claimDogSkillGifts'),
         addOwnDogFood: (ref, foodId, count) => callWorkerApi(resolveAccountId(ref), 'addOwnDogFood', foodId, count),

@@ -2,6 +2,7 @@
 import type { CloseFriendItem, CloseFriendOverview, IntimacyItemStatus, IntimacyWeeklyLimit } from '@/stores/friend'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
+import api from '@/api'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSwitch from '@/components/ui/BaseSwitch.vue'
@@ -332,6 +333,32 @@ function getCandidateStatusText(item: { intimacy: number, applied: boolean, reje
   return '可申请绑定'
 }
 
+async function acceptAllEstablish() {
+  const accountId = props.accountId
+  const pending = applications.value.filter((a: any) => a.applyType === 1)
+  let accepted = 0
+  for (const item of pending) {
+    if (props.accountId !== accountId || String(accountStore.currentAccountId) !== String(accountId))
+      return { ok: false, error: '账号已切换，已停止审批' }
+    const result = await friendStore.acceptCloseFriend(accountId, item.gid, 1)
+    if (result?.ok)
+      accepted++
+  }
+  if (accepted !== pending.length) {
+    await friendStore.fetchCloseFriendOverview(accountId, true)
+    return { ok: false, error: `已同意 ${accepted} 条，失败 ${pending.length - accepted} 条，可重试` }
+  }
+  return { ok: true }
+}
+
+async function markApplicationsRead() {
+  const fromGids = applications.value.map((a: any) => a.gid)
+  const { data } = await api.post('/api/close-friends/mark-applications-viewed', { fromGids }, {
+    headers: { 'x-account-id': String(props.accountId) },
+  })
+  return data
+}
+
 async function runAction(key: string, fn: () => Promise<any>, successMsg?: string) {
   if (!props.accountId || busyKey.value)
     return
@@ -348,6 +375,10 @@ async function runAction(key: string, fn: () => Promise<any>, successMsg?: strin
       toast.error(res?.error || '操作失败')
     }
     return res
+  }
+  catch (e: any) {
+    toast.error(e?.response?.data?.error || e?.message || '操作失败')
+    return { ok: false }
   }
   finally {
     busyKey.value = ''
@@ -563,7 +594,7 @@ async function handleHelpHarvest(cf: CloseFriendItem) {
               <BaseSelect
                 v-model="selectedTargetGid"
                 size="sm"
-                class="min-w-52 max-w-xs"
+                class="max-w-xs min-w-52"
                 :options="targetFriendSelectOptions"
                 :page-size="8"
                 placeholder="选择目标好友"
@@ -615,16 +646,17 @@ async function handleHelpHarvest(cf: CloseFriendItem) {
           </div>
           <div class="flex gap-2">
             <button
+              v-if="applications.length" type="button" class="text-sm text-blue-600 dark:text-blue-300"
+              :disabled="!!busyKey" @click="runAction('mark_read', markApplicationsRead, '已标记为已读')"
+            >
+              全部已读
+            </button>
+            <button
               v-if="applications.some(a => a.applyType === 1)"
               type="button"
               class="rounded bg-emerald-600 px-2.5 py-1 text-xs text-white transition hover:bg-emerald-700 disabled:opacity-50"
               :disabled="!!busyKey"
-              @click="runAction('accept_all_establish', async () => {
-                for (const item of applications.filter(a => a.applyType === 1)) {
-                  await friendStore.acceptCloseFriend(accountId, item.gid, 1)
-                }
-                return { ok: true }
-              }, '已同意全部密友建立申请')"
+              @click="runAction('accept_all_establish', acceptAllEstablish, '已同意全部密友建立申请')"
             >
               一键同意建立申请
             </button>

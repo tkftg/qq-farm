@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package gamepb.miscpb;
+
+import "corepb.proto";
+
+message GetFollowGiftStatusRequest {}
+
+message GetFollowGiftStatusReply {
+    bool is_followed = 1;
+    bool is_claimed = 2;
+    bool has_red_dot = 3;
+}
+
+message ClaimFollowGiftRequest {}
+
+message ClaimFollowGiftReply {
+    repeated corepb.Item rewards = 1;
+}
+
+message MarkFollowGiftViewedRequest {}
+
+message MarkFollowGiftViewedReply {}

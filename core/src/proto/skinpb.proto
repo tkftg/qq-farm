@@ -1,0 +1,98 @@
+syntax = "proto3";
+
+package gamepb.skinpb;
+
+message EquipRequest {
+    int64 id = 1;
+    int64 skin_type = 2;
+}
+
+message EquipReply {}
+
+message EquipSkinSetRequest {
+    repeated int64 skin_ids = 1;
+}
+
+message EquipSkinSetReply {}
+
+message SkinsOwnedRequest {
+    int32 skin_type = 1;
+}
+
+message SkinsOwnedReply {
+    repeated Skin skins = 1;
+    repeated SkinPart parts = 2;
+    int64 skin_potted_like_count = 3;
+}
+
+message Skin {
+    int64 id = 1;
+    int64 skin_type = 2;
+    bool is_new = 3;
+    int64 expire_time = 4;
+    repeated int64 part_ids = 5;
+}
+
+message SkinPart {
+    int64 id = 1;
+    bool is_new = 2;
+}
+
+message SkinsEquippedRequest {}
+
+message SkinsEquippedReply {
+    repeated Skin skins = 1;
+    repeated SkinSetEffectInfo active_set_effects = 2;
+}
+
+message SkinSetEffectInfo {
+    int64 set_id = 1;
+    int64 effect_type = 2;
+    bool is_active = 3;
+}
+
+message MarkAsViewedRequest {
+    repeated int64 ids = 1;
+}
+
+message MarkAsViewedReply {
+    bool success = 1;
+}
+
+message SetSkinSetEffectRequest {
+    int64 set_id = 1;
+    int64 effect_type = 2;
+    bool enabled = 3;
+    int64 type_id = 4;
+    SkinSetEffectTypeParams params = 5;
+}
+
+message SkinSetEffectTypeParams {
+    int64 param1_int = 1;
+}
+
+message SetSkinSetEffectReply {}
+
+message EquipSkinPartRequest {
+    repeated int64 ids = 1;
+    int64 operate = 2;
+}
+
+message EquipSkinPartReply {
+    repeated int64 part_ids = 1;
+}
+
+message GetFriendSkinsOwnedRequest {
+    int32 skin_type = 1;
+    int64 friend_id = 2;
+}
+
+message GetFriendSkinsOwnedReply {
+    repeated SkinExt skins = 1;
+    repeated SkinPart parts = 2;
+}
+
+message SkinExt {
+    Skin skin = 1;
+    int64 active_time = 2;
+}

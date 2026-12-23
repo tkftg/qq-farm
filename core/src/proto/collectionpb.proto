@@ -127,3 +127,97 @@ message SwitchSceneDisplayRequest {
 message SwitchSceneDisplayReply {
     DisplaySlot display_slot = 1;
 }
+
+message ToggleCollectionWishRequest {
+    int32 category = 1;
+    int64 collection_id = 2;
+}
+
+message ToggleCollectionWishReply {
+    int32 category = 1;
+    int64 collection_id = 2;
+    int64 wish_time = 3;
+    int64 cooldown_until = 4;
+    int32 series_id = 5;
+}
+
+message CancelCollectionWishRequest {
+    int32 category = 1;
+    int64 collection_id = 2;
+}
+
+message CancelCollectionWishReply {
+    int32 category = 1;
+    int64 collection_id = 2;
+    int64 wish_time = 3;
+    int64 cooldown_until = 4;
+    int32 series_id = 5;
+}
+
+message GetFriendCollectionsRequest {
+    repeated int32 categories = 1;
+    int64 friend_gid = 2;
+}
+
+message GetFriendCollectionsReply {
+    repeated GetFriendCollectionsDetail friend_collections = 1;
+    repeated DisplaySlot display_slots = 2;
+}
+
+message GetFriendCollectionsDetail {
+    int32 category = 1;
+    repeated VisitCollectionInfo collections = 2;
+    repeated VisitPedestalInfo pedestals = 3;
+    int32 current_score = 4;
+    int64 collection_like_count = 5;
+    int64 pedestal_like_count = 6;
+}
+
+message VisitCollectionInfo {
+    int64 collection_id = 1;
+    int32 star_level = 2;
+    int64 first_obtained_time = 3;
+    int64 own_count = 4;
+}
+
+message VisitPedestalInfo {
+    int64 pedestal_id = 1;
+    int64 first_obtained_time = 2;
+}
+
+message LikeCollectionRequest {
+    int32 category = 1;
+    int64 item_id = 2;
+    int64 friend_gid = 3;
+}
+
+message LikeCollectionReply {
+    int32 category = 1;
+    int64 item_id = 2;
+    int64 like_total_count = 3;
+    int64 like_count = 4;
+}
+
+message GetFriendCollectionDetailRequest {
+    int32 category = 1;
+    int64 item_id = 2;
+    int64 friend_gid = 3;
+}
+
+message GetFriendCollectionDetailReply {
+    int32 category = 1;
+    int64 item_id = 2;
+    int32 like_total_count = 3;
+    int32 like_count = 4;
+}
+
+message GetCollectionDetailRequest {
+    int32 category = 1;
+    int64 item_id = 2;
+}
+
+message GetCollectionDetailReply {
+    int32 category = 1;
+    int64 item_id = 2;
+    int32 like_total_count = 3;
+}

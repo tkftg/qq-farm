@@ -65,6 +65,7 @@ test('proto loads all 7 new official schemas and message types', async () => {
 
 test('achieve service claims goals and scope levels in order', async () => {
     await loadProto();
+    const protobuf = require('protobufjs/minimal');
     const calls = [];
     let goalsClaimed = false;
     let levelClaimed = false;
@@ -74,6 +75,16 @@ test('achieve service claims goals and scope levels in order', async () => {
         getUserState: () => ({ gid: 1001 }),
         sendMsgAsync: async (svc, method, payload) => {
             calls.push(`${svc}.${method}`);
+            if (svc === 'gamepb.seasonpb.SeasonService' && method === 'GetSeasonInfo') {
+                const inner = protobuf.Writer.create()
+                    .uint32(8).int64(2026120100)
+                    .uint32(18).string('冬季赛季')
+                    .finish();
+                const body = protobuf.Writer.create()
+                    .uint32(10).bytes(inner)
+                    .finish();
+                return { body };
+            }
             if (svc === 'gamepb.achievepb.AchieveService' && method === 'GetScopeView') {
                 const req = types.AchieveGetScopeViewRequest.decode(payload);
                 assert.equal(Number(req.scope_kind), 1);
@@ -123,9 +134,6 @@ test('achieve service claims goals and scope levels in order', async () => {
             throw new Error(`unexpected ${svc}.${method}`);
         },
     });
-    const restoreAct = mockModule('services/activity', {
-        getSeasonInfo: async () => ({ seasonId: 2026120100 }),
-    });
     const restoreStore = mockModule('models/store', {
         isAutomationOn: (k) => k === 'achieve_auto_claim',
     });
@@ -142,7 +150,6 @@ test('achieve service claims goals and scope levels in order', async () => {
         assert.ok(calls.includes('gamepb.achievepb.AchieveService.ClaimScopeLevel'));
     } finally {
         restoreNet();
-        restoreAct();
         restoreStore();
         clearModule('services/achieve');
     }
@@ -160,9 +167,9 @@ test('solar terms v2 claims direct gifts, season gifts, and answers quiz', async
             if (method === 'GetSolarTermsV2') {
                 const body = types.SolarTermsGetSolarTermsV2Reply.encode(types.SolarTermsGetSolarTermsV2Reply.create({
                     server_time: 1798000000,
-                    default_event_id: 22,
+                    default_event_id: 406,
                     events: [{
-                        id: 22,
+                        id: 406,
                         window_status: 2,
                         rewards: [{ id: 1001, count: 888 }],
                         question_rewards: [{ id: 1002, count: 20 }],
@@ -195,8 +202,8 @@ test('solar terms v2 claims direct gifts, season gifts, and answers quiz', async
             }
             if (method === 'AnswerSolarTerms') {
                 const req = types.SolarTermsAnswerSolarTermsRequest.decode(payload);
-                assert.equal(Number(req.id), 22);
-                assert.equal(Number(req.option_index), 1);
+                assert.equal(Number(req.id), 406);
+                assert.equal(Number(req.option_index), 0);
                 const body = types.SolarTermsAnswerSolarTermsReply.encode(types.SolarTermsAnswerSolarTermsReply.create({
                     correct: true,
                     rewards: [{ id: 1002, count: 20 }],
@@ -213,10 +220,20 @@ test('solar terms v2 claims direct gifts, season gifts, and answers quiz', async
     try {
         clearModule('services/solar-terms-v2');
         const solar = require('../src/services/solar-terms-v2');
+        const ov = await solar.getSolarTermsV2Overview({ force: true });
+        assert.equal(ov.events[0].name, '冬至');
+        assert.match(ov.events[0].question, /冬至/);
+        assert.equal(ov.events[0].options.length, 4);
+        assert.equal(ov.events[0].options[0].label, 'A.汤圆');
+        assert.equal(ov.events[0].recommendedAnswerIndex, 0);
+
         const allRes = await solar.claimAllSolarTermsV2Rewards({ silent: true });
         assert.equal(allRes.claimedEvents, 1);
+        assert.equal(allRes.answeredQuizzes, 1);
         assert.equal(allRes.claimedSeasons, 1);
-        const quizRes = await solar.answerSolarTermsV2(22, 1);
+        await assert.rejects(solar.answerSolarTermsV2(999999, 0), /未收录/);
+        await assert.rejects(solar.answerSolarTermsV2(406, 4), /答案选项/);
+        const quizRes = await solar.answerSolarTermsV2(406, 0);
         assert.equal(quizRes.correct, true);
         assert.equal(quizRes.rewards.length, 1);
     } finally {
@@ -229,6 +246,8 @@ test('solar terms v2 claims direct gifts, season gifts, and answers quiz', async
 test('weather service reads status and draws weather bottle via ActivityService.Operate cmd=9', async () => {
     await loadProto();
     const calls = [];
+    let canCollect = true;
+    let active = true;
 
     const restoreNet = mockModule('utils/network', {
         isConnected: () => true,
@@ -237,24 +256,27 @@ test('weather service reads status and draws weather bottle via ActivityService.
             calls.push(`${svc}.${method}`);
             if (svc === 'gamepb.weatherpb.WeatherService' && method === 'GetWeatherStatus') {
                 const body = types.WeatherGetWeatherStatusReply.encode(types.WeatherGetWeatherStatusReply.create({
-                    status: { weather_type: 1, is_active: true, can_collect: true, begin_time: 100, end_time: 9999999999 },
+                    status: { weather_type: 1, is_active: true, can_collect: canCollect, begin_time: 100, end_time: 9999999999 },
                 })).finish();
                 return { body };
             }
             if (svc === 'gamepb.activitypb.ActivityService' && method === 'List') {
                 const body = types.ActivityListReply.encode(types.ActivityListReply.create({
-                    activities: [{ id: 2026070303, title: '天气采集瓶' }],
+                    groups: [{ children: [
+                        { activity: { id: 2026070303, title: '天气采集瓶', end_time: 123 } },
+                        { activity: { id: 2026122401, title: '天气采集瓶', enabled: active } },
+                    ] }],
                 })).finish();
                 return { body };
             }
             if (svc === 'gamepb.activitypb.ActivityService' && method === 'Operate') {
                 const req = types.WeatherWeatherLotteryOperateRequest.decode(payload);
-                assert.equal(Number(req.id), 2026070303);
+                assert.equal(Number(req.id), 2026122401);
                 assert.equal(Number(req.cmd), 9);
                 assert.equal(Number(req.lottery_draw.free_count), 1);
                 assert.equal(Number(req.lottery_draw.host_gid), 88888);
                 const body = types.WeatherWeatherLotteryOperateReply.encode(types.WeatherWeatherLotteryOperateReply.create({
-                    id: 2026070303,
+                    id: 2026122401,
                     cmd: 9,
                     lottery_draw: {
                         total_rewards: [{ id: 5002, count: 3 }],
@@ -280,6 +302,12 @@ test('weather service reads status and draws weather bottle via ActivityService.
         assert.equal(res.ok, true);
         assert.equal(res.rewards[0].id, 5002);
         assert.equal(res.rewards[0].count, 3);
+        canCollect = false;
+        await assert.rejects(weather.drawWeatherBottle(), /不可免费采集/);
+        await assert.rejects(weather.drawWeatherBottle({ activityId: 2026070303 }), /活动已变化/);
+        active = false;
+        await assert.rejects(weather.drawWeatherBottle({ freeCount: 0, paidCount: 1 }), /没有开放/);
+        assert.equal(calls.filter(x => x.endsWith('.Operate')).length, 1);
     } finally {
         restoreNet();
         restoreStore();

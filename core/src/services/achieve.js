@@ -7,6 +7,7 @@
  * - 支持日常自动化零消耗自动领取（automation.achieve_auto_claim）
  */
 
+const protobuf = require('protobufjs/minimal');
 const { sendMsgAsync, isConnected } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { toNum, toLong } = require('../utils/utils');
@@ -14,7 +15,6 @@ const { getItemById, getItemImageById } = require('../config/gameConfig');
 const { isAutomationOn } = require('../models/store');
 const { getRewardSummary } = require('./reward-summary');
 const { createModuleLogger } = require('./logger');
-const { getSeasonPassport, getSeasonInfo } = require('./activity');
 
 const ACHIEVE_SERVICE = 'gamepb.achievepb.AchieveService';
 const SCOPE_KIND_SEASON = 1;
@@ -41,18 +41,48 @@ function normalizeItem(raw) {
     };
 }
 
+async function fetchCurrentSeasonScope() {
+    const { body } = await sendMsgAsync('gamepb.seasonpb.SeasonService', 'GetSeasonInfo', Buffer.alloc(0));
+    const outer = protobuf.Reader.create(Buffer.from(body || []));
+    let seasonBytes = null;
+    while (outer.pos < outer.len) {
+        const tag = outer.uint32();
+        const fieldNo = tag >>> 3;
+        if (fieldNo === 1 && (tag & 7) === 2) {
+            seasonBytes = outer.bytes();
+        } else {
+            outer.skipType(tag & 7);
+        }
+    }
+    if (!seasonBytes || seasonBytes.length === 0) {
+        return { seasonId: 0, seasonTitle: '' };
+    }
+    const inner = protobuf.Reader.create(seasonBytes);
+    let seasonId = 0;
+    let seasonTitle = '';
+    while (inner.pos < inner.len) {
+        const tag = inner.uint32();
+        const fieldNo = tag >>> 3;
+        if (fieldNo === 1 && (tag & 7) === 0) {
+            seasonId = toNum(inner.int64());
+        } else if (fieldNo === 2 && (tag & 7) === 2) {
+            seasonTitle = inner.string();
+        } else {
+            inner.skipType(tag & 7);
+        }
+    }
+    return { seasonId, seasonTitle };
+}
+
 async function resolveScope(scopeKind = SCOPE_KIND_SEASON, scopeId = 0) {
     const kind = toNum(scopeKind) || SCOPE_KIND_SEASON;
     let id = toNum(scopeId);
     let seasonTitle = '';
     if (id <= 0 && kind === SCOPE_KIND_SEASON) {
         try {
-            const seasonFetcher = typeof getSeasonInfo === 'function' ? getSeasonInfo : getSeasonPassport;
-            if (typeof seasonFetcher === 'function') {
-                const season = await seasonFetcher();
-                id = toNum(season?.seasonId || season?.season_id || season?.id);
-                seasonTitle = String(season?.seasonTitle || season?.title || '');
-            }
+            const season = await fetchCurrentSeasonScope();
+            id = toNum(season?.seasonId);
+            seasonTitle = String(season?.seasonTitle || '');
         } catch {
             // 读取赛季信息失败
         }

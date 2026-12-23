@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import api from '@/api'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -9,7 +9,18 @@ import { useAccountStore } from '@/stores/account'
 import { useFriendStore } from '@/stores/friend'
 import { useToastStore } from '@/stores/toast'
 
-type SubTabKey = 'achieve' | 'solar' | 'weather' | 'orders' | 'giftcode' | 'dog'
+const extraPanels = {
+  mailbox: defineAsyncComponent(() => import('./tools/Mailbox.vue')),
+  inventory: defineAsyncComponent(() => import('./tools/Inventory.vue')),
+  homestead: defineAsyncComponent(() => import('./tools/Homestead.vue')),
+  collection: defineAsyncComponent(() => import('./tools/Collections.vue')),
+  wardrobe: defineAsyncComponent(() => import('./tools/Wardrobe.vue')),
+  friends: defineAsyncComponent(() => import('./tools/Social.vue')),
+  community: defineAsyncComponent(() => import('./tools/Community.vue')),
+  benefits: defineAsyncComponent(() => import('./tools/Benefits.vue')),
+}
+const DogCare = defineAsyncComponent(() => import('./tools/DogCare.vue'))
+type SubTabKey = keyof typeof extraPanels | 'achieve' | 'solar' | 'weather' | 'orders' | 'giftcode' | 'dog'
 
 const SUB_TABS: Array<{ key: SubTabKey, label: string, icon: string }> = [
   { key: 'achieve', label: '成就奖励', icon: 'i-carbon-trophy' },
@@ -17,16 +28,26 @@ const SUB_TABS: Array<{ key: SubTabKey, label: string, icon: string }> = [
   { key: 'weather', label: '天气采集瓶', icon: 'i-carbon-partly-cloudy' },
   { key: 'orders', label: '订单系统', icon: 'i-carbon-document-tasks' },
   { key: 'giftcode', label: '兑换码', icon: 'i-carbon-gift' },
-  { key: 'dog', label: '看家犬 & 喂好友狗', icon: 'i-carbon-security' },
+  { key: 'dog', label: '看家犬', icon: 'i-carbon-security' },
+  { key: 'mailbox', label: '邮箱', icon: 'i-carbon-email' },
+  { key: 'inventory', label: '物品管理', icon: 'i-carbon-box' },
+  { key: 'homestead', label: '牧场家园', icon: 'i-carbon-home' },
+  { key: 'collection', label: '旅行藏品', icon: 'i-carbon-catalog' },
+  { key: 'wardrobe', label: '装扮', icon: 'i-carbon-color-palette' },
+  { key: 'friends', label: '游戏好友', icon: 'i-carbon-user-multiple' },
+  { key: 'community', label: '社区', icon: 'i-carbon-group' },
+  { key: 'benefits', label: '福利中心', icon: 'i-carbon-gift' },
 ]
 
 const accountStore = useAccountStore()
+const panelAccount = accountStore.currentAccountId
 const friendStore = useFriendStore()
 const toast = useToastStore()
 const { currentAccountId } = storeToRefs(accountStore)
 const { friends } = storeToRefs(friendStore)
 
 const activeSubTab = ref<SubTabKey>('achieve')
+const activePanel = computed(() => extraPanels[activeSubTab.value as keyof typeof extraPanels])
 const loading = ref(false)
 const busyKey = ref('')
 
@@ -46,16 +67,22 @@ const giftCodeHistory = ref<any[]>([])
 const selectedFriendGid = ref<number>(0)
 const friendFeedInfo = ref<any>(null)
 const dogProtectLogs = ref<any[]>([])
+const dogPage = ref(0)
+const logTotal = ref(0)
+let logSequence = 0
 const selectedFoodId = ref<number>(0)
 const selectedFoodCount = ref<number>(1)
 
 function reqHeaders() {
-  return currentAccountId.value ? { 'x-account-id': String(currentAccountId.value) } : {}
+  if (!panelAccount || panelAccount !== currentAccountId.value)
+    throw new Error('账号已切换，请重试')
+  return { 'x-account-id': String(panelAccount) }
 }
 
 function formatTs(ts: number) {
   const n = Number(ts) || 0
-  if (n <= 0) return '-'
+  if (n <= 0)
+    return '-'
   const ms = n > 1e12 ? n : n * 1000
   const d = new Date(ms)
   const pad = (v: number) => String(v).padStart(2, '0')
@@ -64,12 +91,15 @@ function formatTs(ts: number) {
 
 function formatDuration(sec: number) {
   const s = Math.max(0, Math.floor(Number(sec) || 0))
-  if (s <= 0) return '已耗尽'
+  if (s <= 0)
+    return '已耗尽'
   const days = Math.floor(s / 86400)
   const hours = Math.floor((s % 86400) / 3600)
   const mins = Math.floor((s % 3600) / 60)
-  if (days > 0) return `${days}天${hours}小时`
-  if (hours > 0) return `${hours}小时${mins}分`
+  if (days > 0)
+    return `${days}天${hours}小时`
+  if (hours > 0)
+    return `${hours}小时${mins}分`
   return `${mins}分钟`
 }
 
@@ -88,12 +118,32 @@ const friendFoodSelectOptions = computed(() => {
   }))
 })
 
-const quizOptionChoices = [
-  { label: '选项 A (0)', value: 0 },
-  { label: '选项 B (1)', value: 1 },
-  { label: '选项 C (2)', value: 2 },
-  { label: '选项 D (3)', value: 3 },
-]
+function getQuizOptionsForEvent(ev: any) {
+  const wrongSet = new Set((ev?.wrongOptions || []).map(Number))
+  const recommended = typeof ev?.recommendedAnswerIndex === 'number' ? ev.recommendedAnswerIndex : -1
+  if (Array.isArray(ev?.options) && ev.options.length > 0) {
+    return ev.options.map((opt: any) => {
+      const idx = Number(opt.index)
+      const tags: string[] = []
+      if (idx === recommended)
+        tags.push('推荐')
+      if (wrongSet.has(idx))
+        tags.push('已排除')
+      const suffix = tags.length ? `（${tags.join(' / ')}）` : ''
+      return {
+        label: `${opt.label}${suffix}`,
+        value: idx,
+        disabled: wrongSet.has(idx),
+      }
+    })
+  }
+  return []
+}
+
+function getSelectedQuizOption(ev: any) {
+  const selected = quizOptionByEvent.value[ev.id] ?? ev.recommendedAnswerIndex
+  return ev.options?.some((opt: any) => opt.index === selected && !opt.isWrong) ? selected : -1
+}
 
 async function runAction(key: string, fn: () => Promise<void>) {
   if (!currentAccountId.value) {
@@ -114,11 +164,13 @@ async function runAction(key: string, fn: () => Promise<void>) {
 
 // ===== 数据拉取 =====
 async function loadAchieve(force = false) {
-  if (!currentAccountId.value) return
+  if (!currentAccountId.value)
+    return
   loading.value = true
   try {
     const res = await api.get('/api/achieve', { headers: reqHeaders(), params: force ? { force: 1 } : {} })
-    if (res.data?.ok) achieveData.value = res.data.data
+    if (res.data?.ok)
+      achieveData.value = res.data.data
   }
   catch (e: any) {
     toast.error(e?.response?.data?.error || e?.message || '读取成就失败')
@@ -129,11 +181,19 @@ async function loadAchieve(force = false) {
 }
 
 async function loadSolar(force = false) {
-  if (!currentAccountId.value) return
+  if (!currentAccountId.value)
+    return
   loading.value = true
   try {
     const res = await api.get('/api/solar-terms-v2', { headers: reqHeaders(), params: force ? { force: 1 } : {} })
-    if (res.data?.ok) solarData.value = res.data.data
+    if (res.data?.ok) {
+      solarData.value = res.data.data
+      for (const ev of solarData.value?.events || []) {
+        if (quizOptionByEvent.value[ev.id] == null && typeof ev.recommendedAnswerIndex === 'number' && ev.recommendedAnswerIndex >= 0) {
+          quizOptionByEvent.value[ev.id] = ev.recommendedAnswerIndex
+        }
+      }
+    }
   }
   catch (e: any) {
     toast.error(e?.response?.data?.error || e?.message || '读取节气 V2 失败')
@@ -144,11 +204,13 @@ async function loadSolar(force = false) {
 }
 
 async function loadWeather(force = false) {
-  if (!currentAccountId.value) return
+  if (!currentAccountId.value)
+    return
   loading.value = true
   try {
     const res = await api.get('/api/weather', { headers: reqHeaders(), params: force ? { force: 1 } : {} })
-    if (res.data?.ok) weatherData.value = res.data.data
+    if (res.data?.ok)
+      weatherData.value = res.data.data
   }
   catch (e: any) {
     toast.error(e?.response?.data?.error || e?.message || '读取天气状态失败')
@@ -159,11 +221,13 @@ async function loadWeather(force = false) {
 }
 
 async function loadOrders(force = false) {
-  if (!currentAccountId.value) return
+  if (!currentAccountId.value)
+    return
   loading.value = true
   try {
     const res = await api.get('/api/orders', { headers: reqHeaders(), params: force ? { force: 1 } : {} })
-    if (res.data?.ok) orderData.value = res.data.data
+    if (res.data?.ok)
+      orderData.value = res.data.data
   }
   catch (e: any) {
     toast.error(e?.response?.data?.error || e?.message || '读取订单面板失败')
@@ -174,11 +238,13 @@ async function loadOrders(force = false) {
 }
 
 async function loadGiftCodeHistory() {
-  if (!currentAccountId.value) return
+  if (!currentAccountId.value)
+    return
   loading.value = true
   try {
     const res = await api.get('/api/giftcode/history', { headers: reqHeaders() })
-    if (res.data?.ok) giftCodeHistory.value = res.data.data || []
+    if (res.data?.ok)
+      giftCodeHistory.value = res.data.data || []
   }
   catch {
     giftCodeHistory.value = []
@@ -188,31 +254,47 @@ async function loadGiftCodeHistory() {
   }
 }
 
-async function loadDogTab() {
-  if (!currentAccountId.value) return
+async function loadDogTab(page = dogPage.value) {
+  const sequence = ++logSequence
+  if (!currentAccountId.value)
+    return
   loading.value = true
   try {
     if (!friends.value.length) {
       await friendStore.fetchFriends(currentAccountId.value).catch(() => null)
     }
-    const res = await api.get('/api/dog/protect-logs', { headers: reqHeaders(), params: { from: 0, count: 20 } })
-    if (res.data?.ok) dogProtectLogs.value = res.data.data?.logs || []
+    const res = await api.get('/api/dog/protect-logs', { headers: reqHeaders(), params: { from: page * 20, count: 20 } })
+    if (sequence !== logSequence)
+      return
+    if (res.data?.ok) {
+      dogProtectLogs.value = res.data.data?.logs || []
+      dogPage.value = page
+      logTotal.value = Number(res.data.data?.totalCount) || 0
+    }
   }
   catch {
-    dogProtectLogs.value = []
+    if (sequence === logSequence)
+      dogProtectLogs.value = []
   }
   finally {
-    loading.value = false
+    if (sequence === logSequence)
+      loading.value = false
   }
 }
 
 async function loadActiveTab(force = false) {
-  if (activeSubTab.value === 'achieve') return loadAchieve(force)
-  if (activeSubTab.value === 'solar') return loadSolar(force)
-  if (activeSubTab.value === 'weather') return loadWeather(force)
-  if (activeSubTab.value === 'orders') return loadOrders(force)
-  if (activeSubTab.value === 'giftcode') return loadGiftCodeHistory()
-  if (activeSubTab.value === 'dog') return loadDogTab()
+  if (activeSubTab.value === 'achieve')
+    return loadAchieve(force)
+  if (activeSubTab.value === 'solar')
+    return loadSolar(force)
+  if (activeSubTab.value === 'weather')
+    return loadWeather(force)
+  if (activeSubTab.value === 'orders')
+    return loadOrders(force)
+  if (activeSubTab.value === 'giftcode')
+    return loadGiftCodeHistory()
+  if (activeSubTab.value === 'dog')
+    return loadDogTab()
 }
 
 // ===== 业务操作 =====
@@ -228,7 +310,8 @@ function claimAchieveAll() {
 function claimSingleAchieveGoal(goalId: number) {
   return runAction(`achieve_goal_${goalId}`, async () => {
     const res = await api.post('/api/achieve/claim-goal', { goalId }, { headers: reqHeaders() })
-    if (res.data?.data?.scope) achieveData.value = res.data.data.scope
+    if (res.data?.data?.scope)
+      achieveData.value = res.data.data.scope
     else await loadAchieve(true)
     toast.success('已领取成就目标奖励')
   })
@@ -246,8 +329,9 @@ function claimSolarAll() {
   return runAction('solar_all', async () => {
     const res = await api.post('/api/solar-terms-v2/claim-all', {}, { headers: reqHeaders() })
     const d = res.data?.data
-    if (d?.overview) solarData.value = d.overview
-    toast.success(`已领取节气礼包 ${d?.claimedEvents || 0} 份、节气季奖励 ${d?.claimedSeasons || 0} 份`)
+    if (d?.overview)
+      solarData.value = d.overview
+    toast.success(`已完成：节气礼包 ${d?.claimedEvents || 0} 份、自动答题 ${d?.answeredQuizzes || 0} 题、季奖励 ${d?.claimedSeasons || 0} 份`)
   })
 }
 
@@ -259,14 +343,17 @@ function claimSolarEvent(id: number) {
   })
 }
 
-function answerSolarEvent(id: number) {
-  const optionIndex = quizOptionByEvent.value[id] ?? 0
-  return runAction(`solar_quiz_${id}`, async () => {
-    const res = await api.post('/api/solar-terms-v2/answer', { id, optionIndex }, { headers: reqHeaders() })
+function answerSolarEvent(ev: any) {
+  const optionIndex = getSelectedQuizOption(ev)
+  if (optionIndex < 0)
+    return
+  return runAction(`solar_quiz_${ev.id}`, async () => {
+    const res = await api.post('/api/solar-terms-v2/answer', { id: ev.id, optionIndex }, { headers: reqHeaders() })
     const correct = res.data?.data?.correct
     await loadSolar(true)
-    if (correct) toast.success('回答正确！已发放节气问答奖励')
-    else toast.warning('回答错误，该选项已标记，明天或换其他选项再试')
+    if (correct)
+      toast.success('回答正确！已发放节气问答奖励')
+    else toast.warning(ev.errorTips ? `回答错误，提示：${ev.errorTips}` : '回答错误，该选项已标记，明天或换其他选项再试')
   })
 }
 
@@ -280,7 +367,7 @@ function claimSolarSeason(id: number) {
 
 function drawWeather(freeCount: number, paidCount: number) {
   return runAction(`weather_draw_${freeCount}_${paidCount}`, async () => {
-    const res = await api.post('/api/weather/draw', { freeCount, paidCount }, { headers: reqHeaders() })
+    const res = await api.post('/api/weather/draw', { freeCount, paidCount, activityId: weatherData.value?.activityId }, { headers: reqHeaders() })
     const rewards = res.data?.data?.rewards || []
     const summary = rewards.map((r: any) => `${r.name}×${r.count}`).join('、')
     toast.success(summary ? `采集获得：${summary}` : '天气采集完成')
@@ -310,7 +397,8 @@ function submitAllOrders() {
   return runAction('order_all', async () => {
     const res = await api.post('/api/orders/submit-all', {}, { headers: reqHeaders() })
     const d = res.data?.data
-    if (d?.panel) orderData.value = d.panel
+    if (d?.panel)
+      orderData.value = d.panel
     toast.success(`批量提交完成，共提交 ${d?.submitted || 0} 个订单`)
   })
 }
@@ -322,14 +410,30 @@ function redeemCode() {
     return
   }
   return runAction('redeem_code', async () => {
-    const res = await api.post('/api/giftcode/redeem', { code }, { headers: reqHeaders() })
-    toast.success(res.data?.data?.message || '兑换成功')
-    giftCodeInput.value = ''
-    await loadGiftCodeHistory()
+    try {
+      const res = await api.post('/api/giftcode/redeem', { code }, { headers: reqHeaders() })
+      if (!res.data?.ok)
+        throw new Error(res.data?.error || '兑换失败')
+      toast.success(res.data?.data?.message || '兑换成功')
+      giftCodeInput.value = ''
+    }
+    finally {
+      if (currentAccountId.value === panelAccount)
+        await loadGiftCodeHistory()
+    }
   })
 }
 
+let dogRevision = 0
+watch([selectedFriendGid, currentAccountId], () => {
+  dogRevision++
+  friendFeedInfo.value = null
+  selectedFoodId.value = 0
+  selectedFoodCount.value = 1
+}, { flush: 'sync' })
+
 function queryFriendDog() {
+  const revision = ++dogRevision
   const gid = Number(selectedFriendGid.value) || 0
   if (gid <= 0) {
     toast.warning('请先选择一位好友')
@@ -337,6 +441,8 @@ function queryFriendDog() {
   }
   return runAction('query_friend_dog', async () => {
     const res = await api.get('/api/dog/friend-feed-info', { headers: reqHeaders(), params: { gid } })
+    if (revision !== dogRevision || gid !== Number(selectedFriendGid.value))
+      return
     friendFeedInfo.value = res.data?.data || null
     const firstFood = friendFeedInfo.value?.foodList?.find((f: any) => f.count > 0) || friendFeedInfo.value?.foodList?.[0]
     selectedFoodId.value = firstFood ? Number(firstFood.id) : 0
@@ -345,22 +451,30 @@ function queryFriendDog() {
 }
 
 function feedFriendDogAction(fill: boolean) {
-  const gid = Number(friendFeedInfo.value?.hostGid || selectedFriendGid.value) || 0
-  if (gid <= 0) return
+  const gid = Number(selectedFriendGid.value)
+  if (!gid || gid !== Number(friendFeedInfo.value?.hostGid) || busyKey.value)
+    return
+  const revision = dogRevision
   return runAction(fill ? 'feed_friend_fill' : 'feed_friend_one', async () => {
     const payload = fill
       ? { gid, fill: true, foods: [] }
       : { gid, fill: false, foods: [{ id: Number(selectedFoodId.value), count: Math.max(1, Number(selectedFoodCount.value) || 1) }] }
     const res = await api.post('/api/dog/feed-friend', payload, { headers: reqHeaders() })
+    if (revision !== dogRevision || currentAccountId.value !== panelAccount)
+      return
+    if (!res.data?.ok)
+      throw new Error(res.data?.error || '喂狗失败')
     const d = res.data?.data
     const granted = (d?.grantedItems || []).map((r: any) => `${r.name}×${r.count}`).join('、')
     toast.success(`喂狗成功（+${d?.feedDays || 0}天）${granted ? `，获得：${granted}` : ''}`)
-    await queryFriendDog()
+    if (revision === dogRevision)
+      await queryFriendDog()
   })
 }
 
 watch([activeSubTab, currentAccountId], () => {
-  loadActiveTab(false)
+  if (panelAccount === currentAccountId.value)
+    loadActiveTab(false)
 })
 
 onMounted(() => {
@@ -387,17 +501,18 @@ onMounted(() => {
           <span>{{ tab.label }}</span>
         </button>
       </div>
-      <BaseButton variant="secondary" size="sm" :loading="loading" @click="loadActiveTab(true)">
+      <BaseButton v-if="!activePanel" variant="secondary" size="sm" :loading="loading" @click="loadActiveTab(true)">
         刷新
       </BaseButton>
     </div>
 
+    <component :is="activePanel" v-if="activePanel" :key="activeSubTab" />
     <!-- ① 成就奖励 -->
     <div v-if="activeSubTab === 'achieve'" class="space-y-4">
       <div class="glass-panel rounded-2xl p-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 class="text-base font-semibold text-gray-900 dark:text-gray-100">
+            <h3 class="text-base text-gray-900 font-semibold dark:text-gray-100">
               赛季成就总览
             </h3>
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -431,7 +546,7 @@ onMounted(() => {
           <div
             v-for="lv in achieveData.levels"
             :key="lv.level"
-            class="min-w-[130px] rounded-xl border p-2.5 text-xs"
+            class="min-w-[130px] border rounded-xl p-2.5 text-xs"
             :class="lv.canClaim
               ? 'border-amber-400/70 bg-amber-50/70 dark:bg-amber-900/20'
               : lv.claimed
@@ -452,7 +567,7 @@ onMounted(() => {
       </div>
 
       <div class="glass-panel rounded-2xl p-5">
-        <h4 class="mb-3 text-sm font-semibold text-gray-900 dark:text-gray-100">
+        <h4 class="mb-3 text-sm text-gray-900 font-semibold dark:text-gray-100">
           成就目标列表 ({{ achieveData?.completedGoalCount ?? 0 }}/{{ achieveData?.totalGoalCount ?? 0 }})
         </h4>
         <div v-if="achieveData?.unavailableReason" class="py-8 text-center text-sm text-amber-600 dark:text-amber-300">
@@ -465,10 +580,10 @@ onMounted(() => {
           <div
             v-for="g in achieveData.goals"
             :key="g.goalId"
-            class="flex items-center justify-between gap-3 rounded-xl border border-gray-200/70 bg-white/60 p-3 dark:border-gray-700/60 dark:bg-gray-800/40"
+            class="flex items-center justify-between gap-3 border border-gray-200/70 rounded-xl bg-white/60 p-3 dark:border-gray-700/60 dark:bg-gray-800/40"
           >
             <div class="min-w-0 flex-1">
-              <div class="truncate text-sm font-medium text-gray-900 dark:text-gray-100">
+              <div class="truncate text-sm text-gray-900 font-medium dark:text-gray-100">
                 {{ g.desc }}
               </div>
               <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -500,7 +615,7 @@ onMounted(() => {
       <div class="glass-panel rounded-2xl p-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 class="text-base font-semibold text-gray-900 dark:text-gray-100">
+            <h3 class="text-base text-gray-900 font-semibold dark:text-gray-100">
               二十四节气 V2
             </h3>
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -511,19 +626,19 @@ onMounted(() => {
           <BaseButton
             variant="primary"
             size="sm"
-            :disabled="!solarData?.claimableDirectCount && !solarData?.claimableSeasonCount"
+            :disabled="!solarData?.claimableDirectCount && !solarData?.answerableQuizCount && !solarData?.claimableSeasonCount"
             :loading="busyKey === 'solar_all'"
             @click="claimSolarAll"
           >
-            一键领取全部礼包
+            一键领取并答题
           </BaseButton>
         </div>
 
-        <div v-if="solarData?.seasons?.length" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div v-if="solarData?.seasons?.length" class="grid grid-cols-1 mt-4 gap-3 lg:grid-cols-4 sm:grid-cols-2">
           <div
             v-for="s in solarData.seasons"
             :key="s.id"
-            class="rounded-xl border border-gray-200/70 bg-white/60 p-3 dark:border-gray-700/60 dark:bg-gray-800/40"
+            class="border border-gray-200/70 rounded-xl bg-white/60 p-3 dark:border-gray-700/60 dark:bg-gray-800/40"
           >
             <div class="flex items-center justify-between">
               <span class="text-sm font-semibold">{{ s.name }}</span>
@@ -550,7 +665,7 @@ onMounted(() => {
       </div>
 
       <div class="glass-panel rounded-2xl p-5">
-        <h4 class="mb-3 text-sm font-semibold text-gray-900 dark:text-gray-100">
+        <h4 class="mb-3 text-sm text-gray-900 font-semibold dark:text-gray-100">
           节气活动列表
         </h4>
         <div v-if="!solarData?.events?.length" class="py-8 text-center text-sm text-gray-400">
@@ -560,10 +675,10 @@ onMounted(() => {
           <div
             v-for="ev in solarData.events"
             :key="ev.id"
-            class="rounded-xl border border-gray-200/70 bg-white/60 p-3.5 dark:border-gray-700/60 dark:bg-gray-800/40"
+            class="border border-gray-200/70 rounded-xl bg-white/60 p-3.5 dark:border-gray-700/60 dark:bg-gray-800/40"
           >
             <div class="flex items-center justify-between gap-2">
-              <span class="font-semibold text-gray-900 dark:text-gray-100">{{ ev.name }}</span>
+              <span class="text-gray-900 font-semibold dark:text-gray-100">{{ ev.name }}</span>
               <span
                 class="rounded-full px-2 py-0.5 text-xs"
                 :class="ev.windowStatus === 2
@@ -579,8 +694,25 @@ onMounted(() => {
             <div class="mt-1.5 text-xs text-gray-600 dark:text-gray-300">
               直接礼包：{{ ev.rewards.map((r: any) => `${r.name}×${r.count}`).join('、') || '-' }}
             </div>
-            <div class="mt-1 text-xs text-gray-600 dark:text-gray-300">
+            <div v-if="ev.hasQuiz" class="mt-1 text-xs text-gray-600 dark:text-gray-300">
               问答奖励：{{ ev.questionRewards.map((r: any) => `${r.name}×${r.count}`).join('、') || '-' }}
+            </div>
+            <div
+              v-if="ev.question"
+              class="mt-2 rounded-lg bg-amber-50/70 px-2.5 py-2 text-xs text-amber-900 dark:bg-amber-900/20 dark:text-amber-200"
+            >
+              <div class="font-medium">
+                题目：{{ ev.question }}
+              </div>
+              <div v-if="ev.options?.length" class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] opacity-90">
+                <span
+                  v-for="opt in ev.options"
+                  :key="opt.index"
+                  :class="opt.index === ev.recommendedAnswerIndex ? 'font-semibold text-emerald-700 dark:text-emerald-300' : opt.isWrong ? 'line-through opacity-50' : ''"
+                >
+                  {{ opt.label }}{{ opt.index === ev.recommendedAnswerIndex ? ' ✓' : '' }}
+                </span>
+              </div>
             </div>
             <div class="mt-3 flex flex-wrap items-center gap-2">
               <BaseButton
@@ -594,25 +726,39 @@ onMounted(() => {
               </BaseButton>
               <span v-else-if="ev.directClaimed" class="text-xs text-emerald-600">直接礼包已领</span>
 
-              <template v-if="ev.canAnswerQuiz">
-                <div class="w-36">
-                  <BaseSelect
-                    :model-value="quizOptionByEvent[ev.id] ?? 0"
-                    :options="quizOptionChoices"
-                    @update:model-value="val => quizOptionByEvent[ev.id] = Number(val)"
-                  />
-                </div>
-                <BaseButton
-                  variant="secondary"
-                  size="sm"
-                  :loading="busyKey === `solar_quiz_${ev.id}`"
-                  @click="answerSolarEvent(ev.id)"
-                >
-                  提交答案
-                </BaseButton>
+              <template v-if="ev.canAnswerQuiz && ev.options?.length">
+                <template v-if="ev.recommendedAnswerIndex >= 0">
+                  <BaseButton
+                    variant="primary"
+                    size="sm"
+                    :loading="busyKey === `solar_quiz_${ev.id}`"
+                    @click="answerSolarEvent(ev)"
+                  >
+                    一键答题领奖
+                  </BaseButton>
+                </template>
+                <template v-else>
+                  <div class="min-w-[200px] flex-1">
+                    <BaseSelect
+                      :model-value="getSelectedQuizOption(ev)"
+                      :options="getQuizOptionsForEvent(ev)"
+                      @update:model-value="val => quizOptionByEvent[ev.id] = Number(val)"
+                    />
+                  </div>
+                  <BaseButton
+                    variant="secondary"
+                    size="sm"
+                    :disabled="getSelectedQuizOption(ev) < 0"
+                    :loading="busyKey === `solar_quiz_${ev.id}`"
+                    @click="answerSolarEvent(ev)"
+                  >
+                    提交答案
+                  </BaseButton>
+                </template>
               </template>
+              <span v-else-if="ev.hasQuiz && !ev.quizClaimed && !ev.options?.length" class="text-xs opacity-75">题库暂未收录，已跳过答题</span>
               <span v-else-if="ev.quizClaimed" class="text-xs text-emerald-600">问答已领</span>
-              <span v-else-if="ev.quizWrongToday" class="text-xs text-amber-600">今日已答错（已排除：{{ ev.wrongOptions.join(',') }}）</span>
+              <span v-else-if="ev.quizWrongToday" class="text-xs text-amber-600">今日已答错（已排除：{{ ev.wrongOptions.map((i: number) => ev.options?.[i]?.label || `选项${i}`).join('、') }}）</span>
             </div>
           </div>
         </div>
@@ -625,7 +771,7 @@ onMounted(() => {
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div class="flex items-center gap-2">
-              <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">
+              <h3 class="text-lg text-gray-900 font-semibold dark:text-gray-100">
                 当前天气：{{ weatherData?.status?.weatherName || '晴天' }}
               </h3>
               <span
@@ -652,6 +798,7 @@ onMounted(() => {
             <BaseButton
               variant="primary"
               size="sm"
+              :disabled="!weatherData?.activityId || !weatherData?.status?.canCollect || !!busyKey"
               :loading="busyKey === 'weather_draw_1_0'"
               @click="drawWeather(1, 0)"
             >
@@ -660,7 +807,7 @@ onMounted(() => {
             <BaseButton
               variant="secondary"
               size="sm"
-              :disabled="(weatherData?.bag?.bottleCount ?? 0) <= 0"
+              :disabled="!weatherData?.activityId || (weatherData?.bag?.bottleCount ?? 0) <= 0 || !!busyKey"
               :loading="busyKey === 'weather_draw_0_1'"
               @click="drawWeather(0, 1)"
             >
@@ -671,7 +818,7 @@ onMounted(() => {
       </div>
 
       <div class="glass-panel rounded-2xl p-5">
-        <h4 class="mb-3 text-sm font-semibold text-gray-900 dark:text-gray-100">
+        <h4 class="mb-3 text-sm text-gray-900 font-semibold dark:text-gray-100">
           最近采集记录
         </h4>
         <div v-if="!weatherData?.history?.length" class="py-6 text-center text-sm text-gray-400">
@@ -681,10 +828,10 @@ onMounted(() => {
           <div
             v-for="(rec, idx) in weatherData.history"
             :key="idx"
-            class="flex items-center justify-between rounded-xl border border-gray-200/70 bg-white/60 px-3.5 py-2.5 text-xs dark:border-gray-700/60 dark:bg-gray-800/40"
+            class="flex items-center justify-between border border-gray-200/70 rounded-xl bg-white/60 px-3.5 py-2.5 text-xs dark:border-gray-700/60 dark:bg-gray-800/40"
           >
             <span class="text-gray-500">{{ formatTs(rec.timestamp) }}</span>
-            <span class="font-medium text-gray-800 dark:text-gray-200">
+            <span class="text-gray-800 font-medium dark:text-gray-200">
               {{ (rec.results || []).flatMap((r: any) => (r.items || []).map((i: any) => `${i.name}×${i.count}`)).join('、') || '-' }}
             </span>
           </div>
@@ -697,7 +844,7 @@ onMounted(() => {
       <div class="glass-panel rounded-2xl p-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 class="text-base font-semibold text-gray-900 dark:text-gray-100">
+            <h3 class="text-base text-gray-900 font-semibold dark:text-gray-100">
               订单板 Lv.{{ orderData?.boardLevel ?? 0 }}
             </h3>
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -720,11 +867,11 @@ onMounted(() => {
         <div v-if="!orderData?.slots?.length" class="py-8 text-center text-sm text-gray-400">
           暂无订单槽位数据（请确认账号已解锁订单建筑）
         </div>
-        <div v-else class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+        <div v-else class="grid grid-cols-1 mt-4 gap-3 lg:grid-cols-3 md:grid-cols-2">
           <div
             v-for="slot in orderData.slots"
             :key="slot.slotIndex"
-            class="flex flex-col justify-between rounded-xl border p-4"
+            class="flex flex-col justify-between border rounded-xl p-4"
             :class="slot.canSubmit
               ? 'border-emerald-400/60 bg-emerald-50/40 dark:bg-emerald-900/15'
               : 'border-gray-200/70 bg-white/60 dark:border-gray-700/60 dark:bg-gray-800/40'"
@@ -771,7 +918,7 @@ onMounted(() => {
     <!-- ⑤ 兑换码 -->
     <div v-else-if="activeSubTab === 'giftcode'" class="space-y-4">
       <div class="glass-panel rounded-2xl p-5">
-        <h3 class="text-base font-semibold text-gray-900 dark:text-gray-100">
+        <h3 class="text-base text-gray-900 font-semibold dark:text-gray-100">
           官方礼包码 / 兑换码兑换
         </h3>
         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -792,8 +939,8 @@ onMounted(() => {
         </div>
 
         <div class="mt-5">
-          <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
-            最近兑换记录
+          <h4 class="mb-2 text-xs text-gray-500 font-semibold tracking-wide uppercase">
+            最近 20 条兑换记录（重启后仅保留尾号）
           </h4>
           <div v-if="!giftCodeHistory.length" class="py-4 text-xs text-gray-400">
             暂无兑换记录
@@ -802,10 +949,10 @@ onMounted(() => {
             <div
               v-for="(item, idx) in giftCodeHistory"
               :key="idx"
-              class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200/70 bg-white/60 px-3 py-2 text-xs dark:border-gray-700/60 dark:bg-gray-800/40"
+              class="flex flex-wrap items-center justify-between gap-2 border border-gray-200/70 rounded-xl bg-white/60 px-3 py-2 text-xs dark:border-gray-700/60 dark:bg-gray-800/40"
             >
               <div class="flex items-center gap-2">
-                <span class="font-mono font-semibold">{{ item.code }}</span>
+                <span class="font-semibold font-mono">{{ item.code }}</span>
                 <span :class="item.ok ? 'text-emerald-600' : 'text-red-500'">{{ item.message }}</span>
               </div>
               <span class="text-gray-400">{{ formatTs(item.at) }}</span>
@@ -817,8 +964,9 @@ onMounted(() => {
 
     <!-- ⑥ 看家犬（喂好友狗 & 守护日志） -->
     <div v-else-if="activeSubTab === 'dog'" class="space-y-4">
+      <DogCare />
       <div class="glass-panel rounded-2xl p-5">
-        <h3 class="text-base font-semibold text-gray-900 dark:text-gray-100">
+        <h3 class="text-base text-gray-900 font-semibold dark:text-gray-100">
           帮好友喂看家犬
         </h3>
         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -839,9 +987,9 @@ onMounted(() => {
           </BaseButton>
         </div>
 
-        <div v-if="friendFeedInfo" class="mt-4 rounded-xl border border-gray-200/70 bg-white/60 p-4 dark:border-gray-700/60 dark:bg-gray-800/40">
+        <div v-if="friendFeedInfo" class="mt-4 border border-gray-200/70 rounded-xl bg-white/60 p-4 dark:border-gray-700/60 dark:bg-gray-800/40">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="font-semibold text-gray-900 dark:text-gray-100">
+            <div class="text-gray-900 font-semibold dark:text-gray-100">
               {{ friendFeedInfo.friendName }} 的看家犬
               <span v-if="friendFeedInfo.dogCustomName" class="text-xs text-gray-500">({{ friendFeedInfo.dogCustomName }})</span>
             </div>
@@ -870,7 +1018,7 @@ onMounted(() => {
             <BaseButton
               variant="primary"
               size="sm"
-              :disabled="!selectedFoodId"
+              :disabled="!selectedFoodId || !!busyKey"
               :loading="busyKey === 'feed_friend_one'"
               @click="feedFriendDogAction(false)"
             >
@@ -879,7 +1027,7 @@ onMounted(() => {
             <BaseButton
               variant="secondary"
               size="sm"
-              :disabled="!friendFeedInfo.canFill"
+              :disabled="!friendFeedInfo.canFill || !!busyKey"
               :loading="busyKey === 'feed_friend_fill'"
               @click="feedFriendDogAction(true)"
             >
@@ -890,9 +1038,17 @@ onMounted(() => {
       </div>
 
       <div class="glass-panel rounded-2xl p-5">
-        <h4 class="mb-3 text-sm font-semibold text-gray-900 dark:text-gray-100">
-          看家犬守护日志
+        <h4 class="mb-3 text-sm text-gray-900 font-semibold dark:text-gray-100">
+          看家犬守护日志 · 第 {{ dogPage + 1 }} 页
         </h4>
+        <div class="mb-4 flex gap-2">
+          <BaseButton size="sm" variant="secondary" :disabled="loading || !dogPage" @click="loadDogTab(dogPage - 1)">
+            上一页
+          </BaseButton>
+          <BaseButton size="sm" variant="secondary" :disabled="loading || (dogPage + 1) * 20 >= logTotal" @click="loadDogTab(dogPage + 1)">
+            下一页
+          </BaseButton>
+        </div>
         <div v-if="!dogProtectLogs.length" class="py-6 text-center text-sm text-gray-400">
           暂无守护日志
         </div>
@@ -900,10 +1056,10 @@ onMounted(() => {
           <div
             v-for="(item, idx) in dogProtectLogs"
             :key="idx"
-            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200/70 bg-white/60 px-3.5 py-2.5 text-xs dark:border-gray-700/60 dark:bg-gray-800/40"
+            class="flex flex-wrap items-center justify-between gap-2 border border-gray-200/70 rounded-xl bg-white/60 px-3.5 py-2.5 text-xs dark:border-gray-700/60 dark:bg-gray-800/40"
           >
             <div>
-              <span class="font-semibold text-gray-900 dark:text-gray-100">{{ item.roleName || `GID:${item.gid}` }}</span>
+              <span class="text-gray-900 font-semibold dark:text-gray-100">{{ item.roleName || `GID:${item.gid}` }}</span>
               <span class="mx-1.5 text-gray-400">·</span>
               <span class="text-gray-600 dark:text-gray-300">
                 {{ item.dogName || '看家犬' }}{{ item.skillName ? `（${item.skillName}）` : '' }}

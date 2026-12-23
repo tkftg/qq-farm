@@ -2577,6 +2577,9 @@ async function handleApiCall(msg) {
                 result = { cleared };
                 break;
             }
+            case 'runPanelAction':
+                result = await require('../services/panel-actions').runPanelAction(args[0], args[1]);
+                break;
             case 'getDogSkillGiftStatus': {
                 const dogGifts = require('../services/dog-skill-gifts');
                 result = { pendingCount: dogGifts.getPendingGiftCount(await dogGifts.getDogInfoForPanel()) };

@@ -273,6 +273,7 @@ function isFertilizerRelatedItemId(itemId) {
 function collectFertilizerUsePayload(items) {
   const map = new Map();
   for (const item of items || []) {
+    if (item?.is_locked) continue;
     const id = toNum(item && item.id);
     const count = Math.max(0, toNum(item && item.count));
     if (id <= 0 || count <= 0) continue;
@@ -615,7 +616,7 @@ async function sellAllFruits() {
       // 新核验活动植物的映射只证明作物身份；仅有活动条件售价时，
       // 尚未具备自动出售资格，不能因补齐 Plant 就开始尝试出售。
       const conditionalSaleOnly = info?.evidence && info.sell_cond && !info.sells;
-      if (isFruitItemId(id) && count > 0 && !conditionalSaleOnly) {
+      if (!item.is_locked && isFruitItemId(id) && count > 0 && !conditionalSaleOnly) {
         fruits.push(item);
       }
     }
@@ -765,6 +766,7 @@ function getBagSeedsFromItems(items) {
   const unclassifiedIds = [];
 
   for (const item of items || []) {
+    if (item?.is_locked) continue;
     const id = toNum(item && item.id);
     const count = toNum(item && item.count);
     if (id <= 0 || count <= 0) continue;

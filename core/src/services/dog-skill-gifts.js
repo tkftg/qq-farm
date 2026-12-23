@@ -270,6 +270,11 @@ async function activateDog(dogId) {
 async function buyAndActivateDog(dogId, price = 0) {
   const id = toNum(dogId);
   if (id <= 0) throw new Error('无效的看家犬 ID');
+  const info = await getDogInfo();
+  const target = info.dogs?.find(x => toNum(x.id) === id);
+  if (!target || target.owned || !Number.isSafeInteger(Number(price)) || Number(price) <= 0 || toNum(target.price) !== Number(price)) {
+    throw new Error('看家犬状态或价格已变化，请刷新后再购买');
+  }
   const payload = types.BuyAndActivateDogRequest.encode(types.BuyAndActivateDogRequest.create({
     dog_id: toLong(id),
     price: toLong(Math.max(0, toNum(price))),

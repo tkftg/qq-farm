@@ -1070,6 +1070,7 @@ async function handleDiscoverFriendGids() {
 
       <div v-else-if="activeTab === 'msgBoard'">
         <FriendsMsgBoardPanel
+          :key="currentAccountId"
           :account-id="String(currentAccountId || '')"
           :friends="friends"
         />

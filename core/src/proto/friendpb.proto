@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package gamepb.friendpb;
 
+import "avatarframepb.proto";
+
 import "closefriendpb.proto";
 
 // ============ 好友农场摘要信息 ============
@@ -150,4 +152,88 @@ message FriendApplicationReceivedNotify {
 // 好友添加成功通知 (对方同意后)
 message FriendAddedNotify {
     repeated GameFriend friends = 1;
+}
+
+message SetTagsRequest {
+    int64 friend_gid = 1;
+    Tags tags = 2;
+}
+
+message SetTagsReply {
+    GameFriend friend = 1;
+}
+
+message BlockFriendRequest {
+    int64 gid = 1;
+}
+
+message BlockFriendReply {
+    BlockedPlayer blocked_player = 1;
+}
+
+message BlockedPlayer {
+    int64 gid = 1;
+    string name = 2;
+    string avatar_url = 3;
+    int64 level = 4;
+    int64 blocked_at = 5;
+    string open_id = 6;
+}
+
+message UnblockFriendRequest {
+    int64 gid = 1;
+}
+
+message UnblockFriendReply {}
+
+message GetBlockListRequest {}
+
+message GetBlockListReply {
+    repeated BlockedPlayer blocked_players = 1;
+}
+
+message GetWXRecommendationsRequest {
+    string encrypted_data = 1;
+    string iv = 2;
+}
+
+message GetWXRecommendationsReply {
+    repeated WXRecommendPlayer players = 1;
+    int32 total = 2;
+    bool has_more = 3;
+}
+
+message WXRecommendPlayer {
+    int64 gid = 1;
+    string name = 2;
+    string avatar_url = 3;
+    int64 level = 4;
+    repeated gamepb.avatarframepb.AvatarFrame equip_avatar_frames = 5;
+    bool applied = 7;
+    int64 big_farm_level = 8;
+}
+
+message GetWXRecommendationsPageRequest {
+    int32 offset = 1;
+    int32 page_size = 2;
+}
+
+message GetWXRecommendationsPageReply {
+    repeated WXRecommendPlayer players = 1;
+    int32 total = 2;
+    bool has_more = 3;
+}
+
+message ApplyWXFriendsRequest {
+    repeated int64 target_gids = 1;
+}
+
+message ApplyWXFriendsReply {
+    repeated WXFriendApplyResult results = 1;
+}
+
+message WXFriendApplyResult {
+    int64 target_gid = 1;
+    bool success = 2;
+    int32 error_code = 3;
 }

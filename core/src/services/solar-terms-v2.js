@@ -8,6 +8,8 @@
  * - 每日自动巡查零消耗领取节气直接礼包与节气季奖励（automation.solar_terms_v2_auto_claim）
  */
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { sendMsgAsync, isConnected } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { toNum, toLong } = require('../utils/utils');
@@ -22,18 +24,33 @@ const WINDOW_STATUS_OPEN = 2;
 const WINDOW_STATUS_EXPIRED = 3;
 const PANEL_CACHE_MS = 30 * 1000;
 
-const SOLAR_TERM_NAMES = [
-    '', '立春', '雨水', '惊蛰', '春分', '清明', '谷雨',
-    '立夏', '小满', '芒种', '夏至', '小暑', '大暑',
-    '立秋', '处暑', '白露', '秋分', '寒露', '霜降',
-    '立冬', '小雪', '大雪', '冬至', '小寒', '大寒',
-];
+function loadSolarTermsCatalog() {
+    const termsById = new Map();
+    const seasonsById = new Map();
+    try {
+        const filePath = path.join(__dirname, '..', 'gameConfig', 'SolarTerms.json');
+        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        for (const t of Array.isArray(parsed?.terms) ? parsed.terms : []) {
+            const id = toNum(t?.id);
+            if (id > 0) termsById.set(id, t);
+        }
+        for (const s of Array.isArray(parsed?.seasons) ? parsed.seasons : []) {
+            const id = toNum(s?.id);
+            if (id > 0) seasonsById.set(id, s);
+        }
+    } catch {
+        // 缺少配置表时回退默认名称
+    }
+    return { termsById, seasonsById };
+}
+
+const { termsById: SOLAR_TERM_CATALOG, seasonsById: SOLAR_SEASON_CATALOG } = loadSolarTermsCatalog();
 
 const SEASON_NAMES = {
-    1: '春季合集',
-    2: '夏季合集',
-    3: '秋季合集',
-    4: '冬季合集',
+    1: '第一季度',
+    2: '第二季度',
+    3: '第三季度',
+    4: '第四季度',
 };
 
 const logger = createModuleLogger('solar_terms_v2');
@@ -56,9 +73,8 @@ function normalizeItem(raw) {
 
 function getSolarTermName(id) {
     const n = toNum(id);
-    if (n >= 1 && n < SOLAR_TERM_NAMES.length) return SOLAR_TERM_NAMES[n];
-    const mod = ((n - 1) % 24) + 1;
-    if (n > 0 && mod >= 1 && mod <= 24) return `${SOLAR_TERM_NAMES[mod]} (#${n})`;
+    const meta = SOLAR_TERM_CATALOG.get(n);
+    if (meta && meta.name) return String(meta.name);
     return `节气 #${n}`;
 }
 
@@ -71,12 +87,23 @@ function getWindowStatusLabel(status) {
 
 function normalizeEvent(raw) {
     const id = toNum(raw?.id);
+    const meta = SOLAR_TERM_CATALOG.get(id) || null;
     const windowStatus = toNum(raw?.window_status);
     const directClaimed = !!raw?.direct_claimed;
     const quizClaimed = !!raw?.quiz_claimed;
     const quizWrongToday = !!raw?.quiz_wrong_today;
     const isOpen = windowStatus === WINDOW_STATUS_OPEN;
     const wrongOptions = (Array.isArray(raw?.wrong_options) ? raw.wrong_options : []).map(toNum);
+    const questionRewards = (Array.isArray(raw?.question_rewards) ? raw.question_rewards : []).map(normalizeItem);
+    const question = String(meta?.question || '');
+    const options = (Array.isArray(meta?.options) ? meta.options : []).map((text, index) => ({
+        index,
+        label: String(text),
+        isWrong: wrongOptions.includes(index),
+    }));
+    const correct = options.find(opt => meta?.answer_index != null && opt.index === Number(meta.answer_index) && !opt.isWrong);
+    const recommendedAnswerIndex = question && correct ? correct.index : -1;
+    const hasQuiz = Boolean(question) || questionRewards.length > 0;
 
     return {
         id,
@@ -86,21 +113,28 @@ function normalizeEvent(raw) {
         openStartTime: toNum(raw?.open_start_time),
         openEndTime: toNum(raw?.open_end_time),
         rewards: (Array.isArray(raw?.rewards) ? raw.rewards : []).map(normalizeItem),
-        questionRewards: (Array.isArray(raw?.question_rewards) ? raw.question_rewards : []).map(normalizeItem),
+        questionRewards,
+        question,
+        options,
+        recommendedAnswerIndex,
+        errorTips: String(meta?.error_tips || ''),
+        hasQuiz,
         directClaimed,
         quizClaimed,
         quizWrongToday,
         wrongOptions,
         canClaimDirect: isOpen && !directClaimed,
-        canAnswerQuiz: isOpen && !quizClaimed && !quizWrongToday,
+        canAnswerQuiz: isOpen && !!question && options.some(opt => !opt.isWrong) && !quizClaimed && !quizWrongToday,
     };
 }
 
 function normalizeSeason(raw) {
     const id = toNum(raw?.id);
+    const meta = SOLAR_SEASON_CATALOG.get(id) || null;
     return {
         id,
-        name: SEASON_NAMES[id] || `节气季 #${id}`,
+        name: meta?.name || SEASON_NAMES[id] || `节气季 #${id}`,
+        desc: String(meta?.desc || ''),
         eventIds: (Array.isArray(raw?.event_ids) ? raw.event_ids : []).map(toNum),
         litCount: toNum(raw?.lit_count),
         totalCount: toNum(raw?.total_count),
@@ -171,9 +205,11 @@ async function claimSolarTermsV2(id) {
 
 async function answerSolarTermsV2(id, optionIndex) {
     const eventId = toNum(id);
-    const opt = toNum(optionIndex);
+    const opt = Number(optionIndex);
+    const meta = SOLAR_TERM_CATALOG.get(eventId);
     if (eventId <= 0) throw new Error('无效的节气事件 ID');
-    if (opt < 0 || opt > 10) throw new Error('无效的答案选项');
+    if (!meta?.question || !Array.isArray(meta.options) || !meta.options.length) throw new Error('节气题库未收录，已停止答题');
+    if (optionIndex == null || !Number.isInteger(opt) || opt < 0 || opt >= meta.options.length) throw new Error('无效的答案选项');
 
     const req = types.SolarTermsAnswerSolarTermsRequest.encode(
         types.SolarTermsAnswerSolarTermsRequest.create({
@@ -219,17 +255,31 @@ async function claimSolarSeasonV2(id) {
 async function claimAllSolarTermsV2Rewards({ silent = false } = {}) {
     const overview = await getSolarTermsV2Overview({ force: true });
     let claimedEvents = 0;
+    let answeredQuizzes = 0;
     let claimedSeasons = 0;
     const rawRewards = [];
 
     for (const ev of overview.events) {
-        if (!ev.canClaimDirect) continue;
-        try {
-            const res = await claimSolarTermsV2(ev.id);
-            claimedEvents += 1;
-            rawRewards.push(...(res.rawRewards || []));
-        } catch (err) {
-            if (!silent) logger.warn(`领取节气 V2「${ev.name}」失败: ${err?.message || err}`);
+        if (ev.canClaimDirect) {
+            try {
+                const res = await claimSolarTermsV2(ev.id);
+                claimedEvents += 1;
+                rawRewards.push(...(res.rawRewards || []));
+            } catch (err) {
+                if (!silent) logger.warn(`领取节气 V2「${ev.name}」失败: ${err?.message || err}`);
+            }
+        }
+        // 官方题库已有明确答案且尚未答题时，一并自动答对领奖
+        if (ev.canAnswerQuiz && ev.recommendedAnswerIndex >= 0 && !ev.wrongOptions.includes(ev.recommendedAnswerIndex)) {
+            try {
+                const qRes = await answerSolarTermsV2(ev.id, ev.recommendedAnswerIndex);
+                if (qRes.correct) {
+                    answeredQuizzes += 1;
+                    rawRewards.push(...(qRes.rawRewards || []));
+                }
+            } catch (err) {
+                if (!silent) logger.warn(`节气 V2「${ev.name}」自动答题失败: ${err?.message || err}`);
+            }
         }
     }
 
@@ -244,20 +294,21 @@ async function claimAllSolarTermsV2Rewards({ silent = false } = {}) {
         }
     }
 
-    if ((claimedEvents > 0 || claimedSeasons > 0) && !silent) {
+    if ((claimedEvents > 0 || answeredQuizzes > 0 || claimedSeasons > 0) && !silent) {
         logger.info(
-            `节气 V2 自动领取完成：节气礼包 ${claimedEvents} 份，节气季奖励 ${claimedSeasons} 份 (${getRewardSummary(rawRewards)})`,
-            { claimedEvents, claimedSeasons }
+            `节气 V2 自动领取完成：节气礼包 ${claimedEvents} 份，节气答题 ${answeredQuizzes} 题，节气季奖励 ${claimedSeasons} 份 (${getRewardSummary(rawRewards)})`,
+            { claimedEvents, answeredQuizzes, claimedSeasons }
         );
     }
 
-    const latest = (claimedEvents > 0 || claimedSeasons > 0)
+    const latest = (claimedEvents > 0 || answeredQuizzes > 0 || claimedSeasons > 0)
         ? await getSolarTermsV2Overview({ force: true })
         : overview;
 
     return {
         ok: true,
         claimedEvents,
+        answeredQuizzes,
         claimedSeasons,
         rewards: rawRewards.map(normalizeItem),
         overview: latest,

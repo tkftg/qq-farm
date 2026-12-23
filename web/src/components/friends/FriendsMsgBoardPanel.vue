@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import api from '@/api'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -47,57 +47,94 @@ function reqHeaders() {
 
 function formatTs(ts: number) {
   const n = Number(ts) || 0
-  if (n <= 0) return '-'
+  if (n <= 0)
+    return '-'
   const ms = n > 1e12 ? n : n * 1000
   const d = new Date(ms)
   const pad = (v: number) => String(v).padStart(2, '0')
   return `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-async function loadBoard() {
-  if (!props.accountId) return
+const page = ref(1)
+const more = ref(false)
+const detail = ref<any>()
+let revision = 0
+
+async function fetchPage(n: number) {
+  const seq = ++revision
+  if (!props.accountId)
+    return
+  const board = subMode.value === 'board'
   loading.value = true
   try {
-    const res = await api.get('/api/msgboard/messages', {
+    const res = await api.get(board ? '/api/msgboard/messages' : '/api/msgboard/interactions', {
       headers: reqHeaders(),
-      params: { gid: targetOwnerGid.value || 0, page: 1, pageSize: 20 },
+      params: board ? { gid: targetOwnerGid.value || 0, page: n, pageSize: 20 } : { page: n, pageSize: 30 },
     })
-    if (res.data?.ok) {
-      boardData.value = res.data.data
-      if (boardData.value?.isSelf) {
-        welcomeMessageInput.value = boardData.value?.profile?.welcomeMessage || ''
-      }
+    if (seq !== revision)
+      return
+    if (!res.data?.ok)
+      throw new Error(res.data?.error || '读取失败')
+    const result = res.data.data
+    if (board) {
+      boardData.value = result
+      if (result.isSelf)
+        welcomeMessageInput.value = result.profile?.welcomeMessage || ''
     }
+    else {
+      interactions.value = result.interactions || []
+    }
+    detail.value = null
+    replyTargetId.value = ''
+    page.value = n
+    more.value = !!result.hasMore
   }
   catch (e: any) {
-    toast.error(e?.response?.data?.error || e?.message || '读取留言板失败')
+    if (seq === revision)
+      toast.error(e?.response?.data?.error || e?.message || '读取留言板失败')
   }
   finally {
-    loading.value = false
+    if (seq === revision)
+      loading.value = false
   }
 }
+function loadBoard() {
+  return fetchPage(page.value)
+}
+function loadInteractions() {
+  return fetchPage(page.value)
+}
 
-async function loadInteractions() {
-  if (!props.accountId) return
-  loading.value = true
-  try {
-    const res = await api.get('/api/msgboard/interactions', {
-      headers: reqHeaders(),
-      params: { page: 1, pageSize: 30 },
-    })
-    if (res.data?.ok) {
-      interactions.value = res.data.data?.interactions || []
+function inspect(action: 'messageDetails' | 'boardProfile' | 'welcomeLike', id = '') {
+  const seq = revision
+  const record = boardData.value?.profile?.welcomeRecord
+  const args = action === 'boardProfile'
+    ? { gid: boardData.value.ownerGid }
+    : action === 'welcomeLike' ? { id: record.entryId, like: !record.isLiked } : { id }
+  return runAction(action, async () => {
+    const res = await api.post(`/api/panel/${action}`, args, { headers: reqHeaders() })
+    if (seq !== revision)
+      return
+    if (!res.data?.ok)
+      throw new Error(res.data?.error || '读取失败')
+    const result = res.data.data
+    if (action === 'messageDetails') {
+      detail.value = { id, content: result.content }
     }
-  }
-  catch (e: any) {
-    toast.error(e?.response?.data?.error || e?.message || '读取互动通知失败')
-  }
-  finally {
-    loading.value = false
-  }
+    else if (action === 'boardProfile') {
+      boardData.value.profile = result
+      welcomeMessageInput.value = result.welcomeMessage
+    }
+    else {
+      record.likeCount = result.like_count
+      record.isLiked = result.is_liked
+    }
+  })
 }
 
 async function runAction(key: string, fn: () => Promise<void>) {
+  if (busyKey.value || loading.value)
+    return
   busyKey.value = key
   try {
     await fn()
@@ -191,21 +228,29 @@ function toggleBoardClosed(closed: boolean) {
 
 function clearAllInteractions() {
   const ids = interactions.value.map(i => i.interactionId).filter(Boolean)
-  if (!ids.length) return
+  if (!ids.length)
+    return
   return runAction('clear_interactions', async () => {
     await api.post('/api/msgboard/interactions/delete', { interactionIds: ids }, { headers: reqHeaders() })
-    toast.success('已清空互动通知')
-    await loadInteractions()
+    toast.success('已清空本页互动通知')
+    await fetchPage(Math.max(1, page.value - 1))
   })
 }
 
 watch([() => props.accountId, targetOwnerGid, subMode], () => {
-  if (subMode.value === 'board') loadBoard()
-  else loadInteractions()
-})
-
-onMounted(() => {
-  loadBoard()
+  boardData.value = null
+  interactions.value = []
+  newMessageText.value = ''
+  welcomeMessageInput.value = ''
+  replyText.value = ''
+  replyTargetId.value = ''
+  detail.value = null
+  more.value = false
+  page.value = 1
+  void fetchPage(1)
+}, { immediate: true, flush: 'sync' })
+onScopeDispose(() => {
+  revision++
 })
 </script>
 
@@ -215,10 +260,10 @@ onMounted(() => {
     <div class="glass-panel flex flex-wrap items-end justify-between gap-3 rounded-2xl p-4">
       <div class="flex flex-wrap items-end gap-3">
         <div class="flex gap-2">
-          <BaseButton :variant="subMode === 'board' ? 'primary' : 'secondary'" size="sm" @click="subMode = 'board'">
+          <BaseButton :variant="subMode === 'board' ? 'primary' : 'secondary'" size="sm" :disabled="!!busyKey" @click="subMode = 'board'">
             留言板
           </BaseButton>
-          <BaseButton :variant="subMode === 'interactions' ? 'primary' : 'secondary'" size="sm" @click="subMode = 'interactions'">
+          <BaseButton :variant="subMode === 'interactions' ? 'primary' : 'secondary'" size="sm" :disabled="!!busyKey" @click="subMode = 'interactions'">
             互动通知
             <span v-if="boardData?.profile?.notificationUnreadCount > 0" class="ml-1 rounded-full bg-red-500 px-1.5 text-[11px] text-white">
               {{ boardData.profile.notificationUnreadCount }}
@@ -229,13 +274,13 @@ onMounted(() => {
         <div v-if="subMode === 'board'" class="w-64">
           <BaseSelect
             v-model="targetOwnerGid"
-            label="切换留言板"
+            label="切换留言板" :disabled="!!busyKey"
             :options="ownerOptions"
           />
         </div>
       </div>
 
-      <BaseButton variant="secondary" size="sm" :loading="loading" @click="subMode === 'board' ? loadBoard() : loadInteractions()">
+      <BaseButton variant="secondary" size="sm" :disabled="!!busyKey" :loading="loading" @click="subMode === 'board' ? loadBoard() : loadInteractions()">
         刷新
       </BaseButton>
     </div>
@@ -244,7 +289,7 @@ onMounted(() => {
       <!-- 个人欢迎语与留言板开关 -->
       <div v-if="boardData?.isSelf" class="glass-panel rounded-2xl p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <h4 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+          <h4 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
             我的留言板设置
           </h4>
           <BaseSwitch
@@ -264,10 +309,18 @@ onMounted(() => {
       </div>
 
       <div v-else-if="boardData?.profile?.welcomeMessage" class="glass-panel rounded-2xl p-4 text-sm text-gray-700 dark:text-gray-200">
-        <span class="mr-2 font-semibold text-amber-600 dark:text-amber-300">主人寄语：</span>
+        <span class="mr-2 text-amber-600 font-semibold dark:text-amber-300">主人寄语：</span>
         {{ boardData.profile.welcomeMessage }}
       </div>
 
+      <div v-if="boardData" class="flex flex-wrap items-center gap-2">
+        <BaseButton size="sm" variant="secondary" @click="inspect('boardProfile')">
+          刷新主人资料
+        </BaseButton>
+        <BaseButton v-if="boardData.profile?.welcomeRecord?.entryId" size="sm" variant="secondary" @click="inspect('welcomeLike')">
+          {{ boardData.profile.welcomeRecord.isLiked ? '取消赞' : '赞欢迎语' }} ({{ boardData.profile.welcomeRecord.likeCount }})
+        </BaseButton>
+      </div>
       <!-- 发布留言 -->
       <div class="glass-panel rounded-2xl p-4 space-y-3">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -296,19 +349,22 @@ onMounted(() => {
         <div
           v-for="msg in (boardData?.messages || [])"
           :key="msg.id"
-          class="rounded-xl border border-gray-200/70 bg-white/60 p-3.5 dark:border-gray-700/60 dark:bg-gray-800/40"
+          class="border border-gray-200/70 rounded-xl bg-white/60 p-3.5 dark:border-gray-700/60 dark:bg-gray-800/40"
         >
           <div class="flex items-start justify-between gap-3">
             <div>
               <div class="flex flex-wrap items-center gap-2 text-sm">
-                <span class="font-semibold text-gray-900 dark:text-gray-100">{{ msg.authorName }}</span>
+                <span class="text-gray-900 font-semibold dark:text-gray-100">{{ msg.authorName }}</span>
                 <span class="text-xs text-gray-400">Lv.{{ msg.authorLevel }}</span>
                 <span v-if="msg.isPinned" class="rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] text-amber-600 dark:text-amber-300">置顶</span>
                 <span class="rounded bg-gray-500/10 px-1.5 py-0.5 text-[11px] text-gray-500">{{ msg.visibilityLabel }}</span>
                 <span class="text-xs text-gray-400">{{ formatTs(msg.createTime) }}</span>
               </div>
               <p class="mt-1.5 whitespace-pre-wrap text-sm text-gray-800 dark:text-gray-200">
-                {{ msg.content }}
+                {{ detail?.id === msg.id ? detail.content : msg.content }}
+                <button class="ml-2 text-xs text-blue-600 dark:text-blue-300" @click="inspect('messageDetails', msg.id)">
+                  查看全文
+                </button>
               </p>
             </div>
 
@@ -360,7 +416,7 @@ onMounted(() => {
           </div>
 
           <!-- 回复列表 -->
-          <div v-if="msg.replies?.length" class="mt-3 space-y-1.5 border-l-2 border-gray-200 pl-3 dark:border-gray-700">
+          <div v-if="msg.replies?.length" class="mt-3 border-l-2 border-gray-200 pl-3 space-y-1.5 dark:border-gray-700">
             <div
               v-for="rep in msg.replies"
               :key="rep.id"
@@ -393,7 +449,7 @@ onMounted(() => {
     <!-- 互动通知 -->
     <div v-else class="glass-panel rounded-2xl p-4 space-y-3">
       <div class="flex items-center justify-between">
-        <h4 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+        <h4 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
           留言板互动通知 ({{ interactions.length }})
         </h4>
         <BaseButton
@@ -403,7 +459,7 @@ onMounted(() => {
           :loading="busyKey === 'clear_interactions'"
           @click="clearAllInteractions"
         >
-          清空当前通知
+          清空本页通知
         </BaseButton>
       </div>
       <div v-if="!interactions.length" class="py-8 text-center text-sm text-gray-400">
@@ -413,7 +469,7 @@ onMounted(() => {
         <div
           v-for="it in interactions"
           :key="it.interactionId"
-          class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200/70 bg-white/60 px-3.5 py-2.5 text-xs dark:border-gray-700/60 dark:bg-gray-800/40"
+          class="flex flex-wrap items-center justify-between gap-2 border border-gray-200/70 rounded-xl bg-white/60 px-3.5 py-2.5 text-xs dark:border-gray-700/60 dark:bg-gray-800/40"
         >
           <div>
             <b>{{ it.fromName }}</b>
@@ -423,6 +479,15 @@ onMounted(() => {
           <span class="text-gray-400">{{ formatTs(it.createTime) }}</span>
         </div>
       </div>
+    </div>
+    <div v-if="page > 1 || more" class="flex items-center justify-center gap-4">
+      <BaseButton size="sm" variant="secondary" :disabled="page <= 1 || loading || !!busyKey" @click="fetchPage(page - 1)">
+        上一页
+      </BaseButton>
+      <span class="text-sm">第 {{ page }} 页</span>
+      <BaseButton size="sm" variant="secondary" :disabled="!more || loading || !!busyKey" @click="fetchPage(page + 1)">
+        下一页
+      </BaseButton>
     </div>
   </div>
 </template>

@@ -110,3 +110,44 @@ message IllustratedRewardRedDotNotifyV2 {
     bool ranch_reward_available = 3;
     bool ranch_weight_reward_available = 4;
 }
+
+message ClearNewUnlockedFruitsV2Request {
+    repeated int32 fruit_ids = 1;
+    int32 scope = 2;
+}
+
+message ClearNewUnlockedFruitsV2Reply {
+    repeated int32 cleared_fruit_ids = 1;
+    int32 scope = 2;
+}
+
+message GetRanchWeightRankV2Request {
+    int64 animal_id = 1;
+}
+
+message GetRanchWeightRankV2Reply {
+    repeated RanchWeightRankGroup groups = 1;
+}
+
+message RanchWeightRankGroup {
+    int64 animal_id = 1;
+    repeated RanchWeightRankItem items = 2;
+}
+
+message RanchWeightRankItem {
+    RanchWeightRankPlayer player = 1;
+    int32 weight_x10 = 2;
+    int32 tier = 3;
+    int32 rank = 4;
+    bool can_show_off = 5;
+    bool is_self = 6;
+}
+
+message RanchWeightRankPlayer {
+    int64 gid = 1;
+    string name = 2;
+    string avatar = 3;
+    int64 level = 4;
+    int32 gender = 5;
+    int64 big_farm_level = 6;
+}

@@ -75,6 +75,10 @@ async function performLoad() {
         getResourcePath('proto', 'giftcode.proto'),
         getResourcePath('proto', 'orderpb.proto'),
         getResourcePath('proto', 'msgboardpb.proto'),
+        getResourcePath('proto', 'avatarframepb.proto'),
+        getResourcePath('proto', 'skinpb.proto'),
+        getResourcePath('proto', 'qqgrouppb.proto'),
+        getResourcePath('proto', 'miscpb.proto'),
     ], { keepCase: true });
 
     // 网关

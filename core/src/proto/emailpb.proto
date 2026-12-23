@@ -31,7 +31,23 @@ message ReadEmailRequest {
     int32 global_scene_id = 3;
 }
 
-message ReadEmailReply {}
+message EmailDetail {
+    string email_id = 1;
+    int32 email_type = 2;
+    string title = 3;
+    string content = 4;
+    repeated corepb.Item rewards = 5;
+    int64 send_time = 6;
+    int64 expire_time = 7;
+    bool is_read = 8;
+    string reason = 9;
+    bool is_claimed = 10;
+    string tips = 11;
+}
+
+message ReadEmailReply {
+    EmailDetail email = 1;
+}
 
 message ClaimEmailRequest {
     int32 box_type = 1;
@@ -52,4 +68,22 @@ message BatchClaimEmailRequest {
 message BatchClaimEmailReply {
     repeated corepb.Item items = 1;
     repeated string unclaimed_email_ids = 2;
+}
+
+message BatchReadEmailRequest {
+    int32 box_type = 1;
+    repeated string email_ids = 2;
+    int32 global_scene_id = 3;
+}
+
+message BatchReadEmailReply {}
+
+message BatchDeleteEmailRequest {
+    int32 box_type = 1;
+    repeated string email_ids = 2;
+    int32 global_scene_id = 3;
+}
+
+message BatchDeleteEmailReply {
+    repeated string undeleted_email_ids = 1;
 }

@@ -3430,8 +3430,6 @@ module.exports = {
   HELU_DRAW_CMD,
   getActivityGroup,
   listActivityGroups,
-  getSeasonPassport,
-  getSeasonInfo: getSeasonPassport,
   normalizeCoreItem,
   getActivityDiscoveryList,
   getActivityGroupSnapshot,

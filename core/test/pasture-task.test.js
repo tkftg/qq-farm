@@ -36,6 +36,11 @@ before(async () => {
         const protobuf = require(path.join(ROOT, 'node_modules/protobufjs'));
         const root = new protobuf.Root();
         root.loadSync([path.join(ROOT, 'src/proto/game.proto'), path.join(ROOT, 'src/proto/taskpb.proto')], { keepCase: true });
+        // 领奖回复的第 1 个字段是 Item，不能把 TaskInfo 的字节当成 Item 解码。
+        if (method === 'ClaimTaskReward') {
+            const ClaimReply = root.lookupType('gamepb.taskpb.ClaimTaskRewardReply');
+            return { body: ClaimReply.encode({ items: [{ id: 1, count: 1 }] }).finish() };
+        }
         const Reply = root.lookupType('gamepb.taskpb.TaskInfoReply');
         const payload = Reply.encode(Reply.create({
             task_info: { tasks: [...replyTasks, ...replyGrowth, ...replyDaily] },
@@ -121,9 +126,9 @@ test('只领 task_type 4/5/6，农场任务一条都不碰', async () => {
 
     const claimIds = sent
         .filter(s => s.method === 'ClaimTaskReward')
-        .map(s => Number(Buffer.from(s.body).toString('hex').slice(2, 4), 16));
+        .map(s => Number(require('../src/utils/proto').getRoot().lookupType('gamepb.taskpb.ClaimTaskRewardRequest').decode(s.body).id));
     assert.equal(claimed, 3, '牧场三个任务都应领到');
-    assert.equal(claimIds.length, 3, '只发三次领奖请求');
+    assert.deepEqual(claimIds, [201, 202, 203], '仅领取牧场任务');
     // 逐个核对领的是哪三个：不依赖具体编码位置，只要求命中的是 201/202/203
     const summary = await task.getPastureTaskSummary();
     assert.equal(summary.total, 3, '概括里只应出现牧场任务');
@@ -178,7 +183,6 @@ test('分离下发的 growth/daily 字段也能认出来', async () => {
 // ── proto 层面：字段号不能漂 ──
 
 test('taskpb.proto 的 TaskInfoRequest 只有 scene_id=1', () => {
-    const fs = require('node:fs');
     const protobuf = require(path.join(ROOT, 'node_modules/protobufjs'));
     const root = new protobuf.Root();
     root.loadSync([path.join(ROOT, 'src/proto/taskpb.proto')], { keepCase: true });

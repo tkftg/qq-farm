@@ -14,13 +14,13 @@ const { getItemById, getItemImageById } = require('../config/gameConfig');
 const { isAutomationOn } = require('../models/store');
 const { getRewardSummary } = require('./reward-summary');
 const { createModuleLogger } = require('./logger');
-const { getBagForPanel, getBagItems, invalidatePanelBagCache } = require('./warehouse');
+const { getBag, getBagForPanel, getBagItems, invalidatePanelBagCache } = require('./warehouse');
 
 const WEATHER_SERVICE = 'gamepb.weatherpb.WeatherService';
 const ACTIVITY_SERVICE = 'gamepb.activitypb.ActivityService';
 const LOTTERY_DRAW_CMD = 9;
 const LOTTERY_GET_HISTORY_CMD = 10;
-const FALLBACK_WEATHER_COLLECT_ACTIVITY_ID = 2026070303;
+const LEGACY_WEATHER_ACTIVITY_ID = 2026070303;
 const WEATHER_BOTTLE_ITEM_ID = 5001;
 const WEATHER_REWARD_ITEM_ID = 5002;
 const PANEL_CACHE_MS = 20 * 1000;
@@ -36,7 +36,7 @@ const logger = createModuleLogger('weather');
 
 let statusCache = null;
 let statusCacheAt = 0;
-let cachedCollectActivityId = 0;
+let cachedActivity = null;
 let lastAutoCollectAt = 0;
 let autoCollectRunning = false;
 
@@ -124,41 +124,45 @@ async function getWeatherStatus({ force = false } = {}) {
     return status;
 }
 
-async function resolveWeatherCollectActivityId(explicitId = 0) {
-    const given = toNum(explicitId);
-    if (given > 0) return given;
-    if (cachedCollectActivityId > 0) return cachedCollectActivityId;
-
-    try {
-        const listReq = types.ActivityListRequest.encode(types.ActivityListRequest.create({})).finish();
-        const { body } = await sendMsgAsync(ACTIVITY_SERVICE, 'List', listReq);
-        const reply = types.ActivityListReply.decode(body);
-        const list = Array.isArray(reply?.activities) ? reply.activities : [];
-        for (const item of list) {
-            const title = String(item?.title || '');
-            const id = toNum(item?.id);
-            if (id <= 0) continue;
-            if (title.includes('采集瓶') || title.includes('天气采集') || id === FALLBACK_WEATHER_COLLECT_ACTIVITY_ID) {
-                cachedCollectActivityId = id;
-                return id;
+async function resolveWeatherCollectActivityId(explicitId = 0, force = false) {
+    const now = Date.now();
+    if (!force && cachedActivity?.until > now && (!explicitId || toNum(explicitId) === cachedActivity.id)) {
+        return cachedActivity.id;
+    }
+    const request = types.ActivityListRequest.encode({}).finish();
+    const { body } = await sendMsgAsync(ACTIVITY_SERVICE, 'List', request);
+    const { groups } = types.ActivityListReply.decode(body);
+    const matches = [];
+    function visit(nodes, parentEnd = Infinity) {
+        for (const node of nodes || []) {
+            const info = node.activity;
+            const start = toNum(info?.start_time) * 1000;
+            const end = Math.min(parentEnd, toNum(info?.end_time) * 1000 || Infinity);
+            if (start > now || end <= now || (info && Object.hasOwn(info, 'enabled') && !info.enabled)) continue;
+            visit(node.children, end);
+            const id = toNum(info?.id);
+            if (id > 0 && (/采集瓶|天气采集/.test(info.title) || id === LEGACY_WEATHER_ACTIVITY_ID)) {
+                matches.push({ id, start, until: Math.min(now + PANEL_CACHE_MS, end) });
             }
         }
-    } catch {
-        // 回退默认采集活动 ID
     }
-    return FALLBACK_WEATHER_COLLECT_ACTIVITY_ID;
+    visit(groups);
+    matches.sort((a, b) => b.start - a.start);
+    cachedActivity = matches[0] || null;
+    if (explicitId && cachedActivity?.id !== toNum(explicitId)) throw new Error('天气活动已变化，请刷新后重试');
+    return cachedActivity?.id || 0;
 }
 
-async function getWeatherBottleBagCounts() {
+async function getWeatherBottleBagCounts(fresh = false) {
     try {
-        const bag = await getBagForPanel();
+        const bag = fresh ? await getBag() : await getBagForPanel();
         const items = getBagItems(bag) || [];
         let bottleCount = 0;
         let rewardItemCount = 0;
         for (const it of items) {
             const id = toNum(it?.id);
             const count = Math.max(0, toNum(it?.count));
-            if (id === WEATHER_BOTTLE_ITEM_ID) bottleCount += count;
+            if (id === WEATHER_BOTTLE_ITEM_ID && !it.is_locked) bottleCount += count;
             if (id === WEATHER_REWARD_ITEM_ID) rewardItemCount += count;
         }
         return {
@@ -187,6 +191,7 @@ async function getWeatherBottleBagCounts() {
 
 async function getWeatherLotteryHistory({ activityId = 0 } = {}) {
     const actId = await resolveWeatherCollectActivityId(activityId);
+    if (!actId) return [];
     const req = types.WeatherWeatherLotteryOperateRequest.encode(
         types.WeatherWeatherLotteryOperateRequest.create({
             id: toLong(actId),
@@ -215,11 +220,15 @@ async function getWeatherLotteryHistory({ activityId = 0 } = {}) {
 }
 
 async function drawWeatherBottle({ freeCount = 1, paidCount = 0, hostGid = 0, activityId = 0 } = {}) {
-    const actId = await resolveWeatherCollectActivityId(activityId);
+    const actId = await resolveWeatherCollectActivityId(activityId, true);
+    if (!actId) throw new Error('当前没有开放的天气采集活动');
     const selfGid = toNum(hostGid) || toNum(getUserState()?.gid);
     const free = Math.max(0, toNum(freeCount));
     const paid = Math.max(0, toNum(paidCount));
 
+    if (![free, paid].every(Number.isSafeInteger) || free + paid <= 0) throw new Error('无效的采集数量');
+    if (free && !(await getWeatherStatus({ force: true })).canCollect) throw new Error('当前不可免费采集');
+    if (paid && (await getWeatherBottleBagCounts(true)).bottleCount < paid) throw new Error('天气采集瓶不足');
     const req = types.WeatherWeatherLotteryOperateRequest.encode(
         types.WeatherWeatherLotteryOperateRequest.create({
             id: toLong(actId),
@@ -267,16 +276,16 @@ async function drawWeatherBottle({ freeCount = 1, paidCount = 0, hostGid = 0, ac
 }
 
 async function getWeatherOverview({ force = false } = {}) {
+    const activityId = await resolveWeatherCollectActivityId(0, force).catch(() => 0);
     const [statusRes, bagRes, historyRes] = await Promise.allSettled([
         getWeatherStatus({ force }),
         getWeatherBottleBagCounts(),
-        getWeatherLotteryHistory().catch(() => []),
+        activityId ? getWeatherLotteryHistory({ activityId }) : [],
     ]);
 
     const status = statusRes.status === 'fulfilled' ? statusRes.value : normalizeWeatherStatus(null);
     const bag = bagRes.status === 'fulfilled' ? bagRes.value : await getWeatherBottleBagCounts();
     const history = historyRes.status === 'fulfilled' ? historyRes.value : [];
-    const activityId = await resolveWeatherCollectActivityId();
 
     return {
         status,

@@ -1,0 +1,100 @@
+syntax = "proto3";
+
+package gamepb.qqgrouppb;
+
+import "friendpb.proto";
+
+import "corepb.proto";
+
+message GetMyAuthGroupsRequest {
+    string cookies = 1;
+}
+
+message GetMyAuthGroupsReply {
+    repeated GroupInfo groups = 1;
+    string cookies = 2;
+}
+
+message GroupInfo {
+    string group_openid = 1;
+    string group_name = 2;
+    int32 binded_count = 3;
+    string group_avatar = 4;
+}
+
+message GetRecommendGroupsRequest {
+    string class_name = 1;
+    string session_info = 2;
+    int32 scene_id = 3;
+}
+
+message GetRecommendGroupsReply {
+    repeated RecommendGroupInfo groups = 1;
+    int32 is_end = 2;
+    int32 cur_pos = 3;
+    string session_info = 4;
+}
+
+message RecommendGroupInfo {
+    string openid = 1;
+    string group_name = 2;
+    string group_avatar = 3;
+    string join_group_auth = 4;
+    string jump_schema = 5;
+    int32 binded_count = 6;
+    int32 qq_group_member_num = 7;
+}
+
+message BindCommunityRequest {
+    string community_id = 1;
+}
+
+message BindCommunityReply {
+    CommunityInfo community = 1;
+    int64 binded_at = 2;
+    bool reward_claimed = 3;
+}
+
+message CommunityInfo {
+    string openid = 1;
+    string name = 2;
+    string avatar = 3;
+}
+
+message LeaveCommunityRequest {}
+
+message LeaveCommunityReply {
+    int32 remaining_quit_count = 1;
+    int64 cooldown_until = 2;
+}
+
+message GetBindInfoRequest {}
+
+message GetBindInfoReply {
+    CommunityInfo community = 1;
+    int64 binded_at = 2;
+    int64 cooldown_until = 3;
+    bool reward_claimed = 4;
+    int32 remaining_quit_count = 5;
+    repeated corepb.Item bind_rewards = 6;
+    int32 max_quit_count = 7;
+    int32 cooldown_days = 8;
+}
+
+message GetCommunityInfoRequest {
+    int32 page = 1;
+}
+
+message GetCommunityInfoReply {
+    CommunityInfo community = 1;
+    int64 binded_at = 2;
+    int32 member_count = 3;
+    repeated gamepb.friendpb.GameFriend members = 4;
+    bool has_more = 5;
+}
+
+message ClaimCommunityRewardRequest {}
+
+message ClaimCommunityRewardReply {
+    repeated corepb.Item rewards = 1;
+}

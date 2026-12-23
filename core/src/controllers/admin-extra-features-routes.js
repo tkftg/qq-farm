@@ -30,6 +30,18 @@ function registerAdminExtraFeaturesRoutes({
     canAccessAccount,
     sendProviderError,
 }) {
+    // 按账号分发至独立 worker，仅允许 panel-actions 中列出的业务动作。
+    app.post('/api/panel/:action', async (req, res) => {
+        const accountId = requireAccessibleAccount(req, res, getAccountIdFromRequest, canAccessAccount);
+        if (!accountId) return;
+        try {
+            const data = await provider.runPanelAction(accountId, req.params.action, req.body || {});
+            res.json({ ok: true, data });
+        } catch (error) {
+            sendProviderError(res, error);
+        }
+    });
+
     // ==================== ① 成就系统 ====================
     app.get('/api/achieve', async (req, res) => {
         const accountId = requireAccessibleAccount(req, res, getAccountIdFromRequest, canAccessAccount);

@@ -81,3 +81,48 @@ message CannelNewRequest {
 message CannelNewReply {
     int64 item_id = 1;
 }
+
+message LockItemsRequest {
+    repeated int64 uids = 1;
+}
+
+message LockItemsReply {
+    repeated int64 newly_locked_uids = 1;
+    repeated int64 already_locked_uids = 2;
+    repeated LockItemFailure failures = 3;
+}
+
+message LockItemFailure {
+    int64 uid = 1;
+    int32 reason_code = 2;
+    string reason_desc = 3;
+}
+
+message UnlockItemsRequest {
+    repeated int64 uids = 1;
+}
+
+message UnlockItemsReply {
+    repeated int64 newly_unlocked_uids = 1;
+    repeated int64 already_unlocked_uids = 2;
+    repeated LockItemFailure failures = 3;
+}
+
+message GetRandomPackInfoRequest {
+    int64 item_id = 1;
+}
+
+message GetRandomPackInfoReply {
+    int64 item_id = 1;
+    repeated RandomPackGroupInfo groups = 2;
+}
+
+message RandomPackGroupInfo {
+    repeated RandomPackItemInfo items = 1;
+}
+
+message RandomPackItemInfo {
+    int64 item_id = 1;
+    int32 probability = 2;
+    bool is_dropped = 3;
+}

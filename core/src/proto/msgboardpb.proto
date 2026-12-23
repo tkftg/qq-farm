@@ -209,3 +209,13 @@ message PinEntryRequest {
 message PinEntryResponse {
     MessageInfo message = 1;
 }
+
+message GetMessageDetailRequest {
+    string entry_id = 1;
+}
+
+message GetMessageDetailResponse {
+    string content = 1;
+    int64 author_gid = 2;
+    int64 owner_gid = 3;
+}
