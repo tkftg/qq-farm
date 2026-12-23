@@ -33,8 +33,8 @@ message GetDogInfoRequest {
 message GetDogInfoReply {
     repeated DogInfo dogs = 1;
     int64 current_deployed_dog_id = 2;
-    int64 coin = 3;
-    int64 protect_time = 4;
+    int64 food_last_sec = 3;
+    int64 max_food_last_sec = 4;
     repeated DogFood foods = 5;
     int64 pending_gift_count = 7;
 }
@@ -42,8 +42,10 @@ message GetDogInfoReply {
 message ClaimSkillGiftsRequest {}
 
 message ClaimSkillGiftsReply {
-    corepb.Item item = 1;
+    repeated corepb.Item rewards = 1;
+    repeated corepb.Item compensated_items = 2;
     int64 claimed_count = 3;
+    int64 pending_gift_count = 4;
 }
 
 message PendingGiftCountNotify {

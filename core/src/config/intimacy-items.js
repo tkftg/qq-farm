@@ -198,6 +198,12 @@ function normalizeFarmSocialEvents(rawEvents = [], nowSec = Math.floor(Date.now(
   return list;
 }
 
+// 新旧客户端分别在 crop_social_events 和 social_items 返回作物上的社交道具。
+function hasLandSocialItem(plant, ids = FRIEND_LAND_MUTEX_ITEM_IDS) {
+  return [plant?.crop_social_events, plant?.social_items].some(entries =>
+    Array.isArray(entries) && entries.some(entry => ids.has(Number(entry?.item_id))));
+}
+
 function normalizeCropSocialEvents(rawEvents = []) {
   const list = [];
   for (const ev of Array.isArray(rawEvents) ? rawEvents : []) {
@@ -216,6 +222,7 @@ function normalizeCropSocialEvents(rawEvents = []) {
 }
 
 module.exports = {
+  hasLandSocialItem,
   INTIMACY_ITEMS,
   FRIEND_LAND_MUTEX_ITEM_IDS,
   INTERACT_TYPE_LABELS,

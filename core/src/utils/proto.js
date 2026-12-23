@@ -208,7 +208,7 @@ async function performLoad() {
     resolved.GetIllustratedLevelListV2Request = newRoot.lookupType('gamepb.illustratedpb.GetIllustratedLevelListV2Request');
     resolved.GetIllustratedLevelListV2Reply = newRoot.lookupType('gamepb.illustratedpb.GetIllustratedLevelListV2Reply');
     resolved.IllustratedLevelEntry = newRoot.lookupType('gamepb.illustratedpb.IllustratedLevelEntry');
-    resolved.IllustratedLevelReward = newRoot.lookupType('gamepb.illustratedpb.IllustratedLevelReward');
+    resolved.IllustratedLevelReward = newRoot.lookupType('corepb.Item');
     resolved.CoreItem = newRoot.lookupType('corepb.Item');
 
     // 活动

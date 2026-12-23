@@ -662,7 +662,7 @@ function realGovernedSender(governor, state) {
     },
   };
   const pauseFrom = src.indexOf('function businessPauseError(');
-  const pauseTo = src.indexOf('async function sendMsg(', pauseFrom);
+  const pauseTo = src.indexOf('function sendMsg(', pauseFrom);
   assert.ok(pauseFrom > 0 && pauseTo > pauseFrom);
   const send = vm.runInNewContext(`${src.slice(pauseFrom, pauseTo)}\n${src.slice(from, to)  }\n;sendMsgAsync`, sandbox, { filename: 'network.js#actual-governor-constructor' });
   return { send, timers };

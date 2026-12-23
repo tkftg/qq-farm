@@ -6,10 +6,11 @@
  * - 上报分享状态
  * - 领取分享奖励
  */
+const { util } = require('protobufjs');
 const { sendMsgAsync } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { log, toNum } = require('../utils/utils');
-const { getItemById } = require('../config/gameConfig');
+const { getRewardSummary } = require('./reward-summary');
 
 const DAILY_KEY = 'daily_share';
 
@@ -39,31 +40,6 @@ function isDoneToday() {
   return doneDateKey === getDateKey();
 }
 
-// ---- 奖励摘要 ----
-// 1001→金币, 1002→经验, 500→点券
-
-function getRewardSummary(items) {
-  const list = Array.isArray(items) ? items : [];
-  const parts = [];
-  for (const item of list) {
-    const id = toNum(item.id);
-    const count = toNum(item.count);
-    if (count <= 0) continue;
-    if (id === 1001 || id === 500001) {
-      parts.push(`金币${count}`);
-    } else if (id === 1002 || id === 500002) {
-      parts.push(`经验${count}`);
-    } else if (id === 500) {
-      parts.push(`点券${count}`);
-    } else {
-      const info = getItemById(id);
-      const name = info && info.name ? String(info.name) : `物品#${id}`;
-      parts.push(`${name}x${count}`);
-    }
-  }
-  return parts.join('/');
-}
-
 /**
  * 判断是否"已领取"错误
  */
@@ -82,9 +58,17 @@ async function checkCanShare() {
   return types.CheckCanShareReply.decode(body);
 }
 
+const DAY_SHARE_ID = 1;
+
+function dailyShareInfo(reply) {
+  const infos = reply?.share_infos;
+  // protobufjs 以 8 字节哈希作为 int64 map 的键。
+  return infos?.[DAY_SHARE_ID] ?? infos?.[util.longToHash(DAY_SHARE_ID)];
+}
+
 async function reportShare() {
   const request = types.ReportShareRequest.encode(
-    types.ReportShareRequest.create({ shared: true })
+    types.ReportShareRequest.create({ share_id: DAY_SHARE_ID })
   ).finish();
   const { body } = await sendMsgAsync('gamepb.sharepb.ShareService', 'ReportShare', request);
   return types.ReportShareReply.decode(body);
@@ -92,19 +76,10 @@ async function reportShare() {
 
 async function claimShareReward() {
   const request = types.ClaimShareRewardRequest.encode(
-    types.ClaimShareRewardRequest.create({ claimed: true })
+    types.ClaimShareRewardRequest.create({ share_id: DAY_SHARE_ID })
   ).finish();
   const { body } = await sendMsgAsync('gamepb.sharepb.ShareService', 'ClaimShareReward', request);
-  try {
-    return types.ClaimShareRewardReply.decode(body);
-  } catch (err) {
-    // 解码越界说明服务端结构调整或 proto 缺字段，留下原始字节才能定位。
-    const hex = Buffer.from(body).toString('hex');
-    log('分享', `ClaimShareReward 解码失败（${body.length} 字节）: ${hex} - ${err.message}`, {
-      module: 'task', event: DAILY_KEY, result: 'decode_error', bytes: body.length
-    });
-    throw err;
-  }
+  return types.ClaimShareRewardReply.decode(body);
 }
 
 // ---- 主逻辑 ----
@@ -132,7 +107,12 @@ async function performDailyShare(force = false) {
 
     // 上报分享
     const reportResult = await reportShare();
-    if (!reportResult || !reportResult.success) {
+    const info = dailyShareInfo(reportResult);
+    if (info?.is_claimed) {
+      markDoneToday();
+      return false;
+    }
+    if (!(toNum(info?.share_count) > 0)) {
       log('分享', '上报分享状态失败', { module: 'task', event: DAILY_KEY, result: 'error' });
       return false;
     }
@@ -150,12 +130,12 @@ async function performDailyShare(force = false) {
       throw err;
     }
 
-    if (!claimResult || !claimResult.success) {
+    const items = [...(claimResult?.rewards || []), ...(claimResult?.compensated_items || [])];
+    if (!items.length && !dailyShareInfo(claimResult)?.is_claimed) {
       log('分享', '领取分享礼包失败', { module: 'task', event: DAILY_KEY, result: 'error' });
       return false;
     }
 
-    const items = Array.isArray(claimResult.items) ? claimResult.items : [];
     const summary = getRewardSummary(items);
 
     log('分享',

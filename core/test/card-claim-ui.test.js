@@ -101,6 +101,7 @@ function loginHarness({ enabled, availableTimeCards, claimResult }) {
         '@/components/login/LoginModals.vue': stub,
         '@/components/login/PasswordStrengthMeter.vue': stub,
         '@/components/login/UpdateLogModal.vue': stub,
+        '@/components/FarmLandscape.vue': stub,
         '@/components/ui/BaseButton.vue': stub,
         '@/components/ui/BaseInput.vue': stub,
         '@/composables/usePasswordStrength': { getPasswordStrength: () => ({ valid: true, message: '', score: 2 }) },

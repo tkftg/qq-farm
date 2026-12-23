@@ -13,7 +13,7 @@ const { types } = require('../utils/proto');
 const { toLong, toNum, log, logWarn, sleep } = require('../utils/utils');
 const { createScheduler } = require('./scheduler');
 const { recordOperation } = require('./stats');
-const { getItemById } = require('../config/gameConfig');
+const { getRewardSummary } = require('./reward-summary');
 
 // ---- 状态 ----
 
@@ -95,63 +95,6 @@ async function claimDailyReward(type, pointIds) {
   return types.ClaimDailyRewardReply.decode(body);
 }
 
-async function claimAllIllustratedRewards() {
-  if (!types.ClaimAllRewardsV2Request || !types.ClaimAllRewardsV2Reply) {
-    return { items: [], bonus_items: [] };
-  }
-  const request = types.ClaimAllRewardsV2Request.encode(
-    types.ClaimAllRewardsV2Request.create({ only_claimable: true })
-  ).finish();
-  const { body } = await sendMsgAsync(
-    'gamepb.illustratedpb.IllustratedService',
-    'ClaimAllRewardsV2',
-    request
-  );
-  return types.ClaimAllRewardsV2Reply.decode(body);
-}
-
-/**
- * 从背包获取点券余额（物品 ID=500）
- */
-async function getTicketBalanceFromBag() {
-  try {
-    const { getBag, getBagItems } = require('./warehouse');
-    const bag = await getBag();
-    const items = getBagItems(bag);
-    for (const item of items || []) {
-      if (toNum(item && item.id) === 500) {
-        return Math.max(0, toNum(item && item.count));
-      }
-    }
-    return 0;
-  } catch (_) {
-    return 0;
-  }
-}
-
-// ---- 奖励摘要 ----
-// 1001→金币, 1002→经验, 200→点券
-
-function getRewardSummary(rewards) {
-  const parts = [];
-  for (const r of rewards) {
-    const id = toNum(r.id);
-    const count = toNum(r.count);
-    if (id === 1001 || id === 500001) {
-      parts.push(`金币${count}`);
-    } else if (id === 1002 || id === 500002) {
-      parts.push(`经验${count}`);
-    } else if (id === 200) {
-      parts.push(`点券${count}`);
-    } else {
-      const info = getItemById(id);
-      const name = info && info.name ? String(info.name) : `物品#${id}`;
-      parts.push(`${name}x${count}`);
-    }
-  }
-  return parts.join('/');
-}
-
 // ---- 任务格式化 ----
 
 function formatTask(task, category = 'main') {
@@ -164,7 +107,7 @@ function formatTask(task, category = 'main') {
     isClaimed: task.is_claimed,
     isUnlocked: task.is_unlocked,
     shareMultiple: toNum(task.share_multiple),
-    rewards: (task.rewards || []).map((r) => ({
+    rewards: [...(task.rewards || []), ...(task.activity_rewards || [])].map((r) => ({
       id: toNum(r.id),
       count: toNum(r.count),
     })),
@@ -266,7 +209,7 @@ async function checkAndClaimActives(actives) {
       });
 
       const result = await claimDailyReward(type, pointIds);
-      const items = result.items || [];
+      const items = [...(result.items || []), ...(result.compensated_items || [])];
 
       if (items.length > 0) {
         log('活跃', `${label} 领取: ${getRewardSummary(items)}`, {
@@ -291,26 +234,20 @@ async function checkAndClaimActives(actives) {
 
 async function checkAndClaimIllustratedRewards() {
   try {
-    const beforeTicket = await getTicketBalanceFromBag();
-    const reply = await claimAllIllustratedRewards();
-    const allItems = [
-      ...(Array.isArray(reply && reply.items) ? reply.items : []),
-      ...(Array.isArray(reply && reply.bonus_items) ? reply.bonus_items : []),
-    ];
-    const afterTicket = await getTicketBalanceFromBag();
-    const ticketGain = Math.max(0, afterTicket - beforeTicket);
+    const { claimAllRewardsV2 } = require('./illustrated');
+    const reply = await claimAllRewardsV2(1);
+    const items = reply.items || [];
+    if (!items.length && !reply.claimed_level_ids?.length) return false;
 
-    if (ticketGain <= 0) return false;
-
-    log('任务', `领取成功: 点券${ticketGain}`, {
-      module: 'task', event: '图鉴奖励', result: 'ok', scope: 'illustrated', count: allItems.length,
+    log('任务', `领取图鉴奖励 ${getRewardSummary(items)}`, {
+      module: 'task', event: '图鉴奖励', result: 'ok', scope: 'illustrated', count: items.length,
     });
 
     taskClaimDoneDateKey = getDateKey();
     taskClaimLastAt = Date.now();
     recordOperation('taskClaim', 1);
     return true;
-  } catch (_) {
+  } catch {
     return false;
   }
 }
@@ -325,7 +262,7 @@ async function doClaim(task) {
     const doShare = task.shareMultiple > 1;
     const shareLabel = doShare ? ` (${task.shareMultiple}倍)` : '';
     const result = await claimTaskReward(task.id, doShare);
-    const items = result.items || [];
+    const items = [...(result.items || []), ...(result.compensated_items || [])];
     const summary = items.length > 0 ? getRewardSummary(items) : '无';
     const categoryLabel =
       task.category === 'daily' ? '每日任务' :
@@ -343,7 +280,7 @@ async function doClaim(task) {
     recordOperation('taskClaim', 1);
     await sleep(300);
     return true;
-  } catch (_) {
+  } catch {
     return false;
   }
 }
@@ -668,7 +605,7 @@ module.exports = {
         completedCount: progressSummary.completedCount,
         totalCount: progressSummary.totalCount,
       };
-    } catch (_) {
+    } catch {
       return {
         key: 'task_claim',
         doneToday: false,
@@ -718,7 +655,7 @@ module.exports = {
         totalCount,
         tasks,
       };
-    } catch (_) {
+    } catch {
       return {
         key: 'growth_task',
         doneToday: false,

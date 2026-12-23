@@ -14,68 +14,99 @@ service IllustratedService {
 
 // 牧场权重分。抓包确认请求体为空（正文 0 字节）。
 message GetRanchWeightScoreV2Request {}
+message RanchWeightScoreLevelV2 {
+    int32 id = 1;
+    int64 score_condition = 2;
+    repeated corepb.Item rewards = 3;
+    bool can_claim = 4;
+    bool claimed = 5;
+}
 message GetRanchWeightScoreV2Reply {
-    int32 score = 1;              // 抓包：1
-    int32 threshold = 2;          // 抓包：30
+    int64 total_score = 1;
+    int32 current_id = 2;
+    int32 calc_mode = 3;
+    repeated RanchWeightScoreLevelV2 levels = 4;
 }
 
-// 牧场图鉴等级奖励列表。抓包正文 2 字节，按 {1: <varint>} 发送。
-// 回包：{1:1 2:30 3:{1:等级 2:权重阈值 3:{1:1002 2:200} 5:1} ...}
 message GetIllustratedLevelListV2Request {
-    int32 illustrated_type = 1;   // 牧场图鉴
-}
-message IllustratedLevelReward {
-    int64 item_id = 1;            // 1002
-    int32 count = 2;              // 200
+    int32 type = 1;
 }
 message IllustratedLevelEntry {
-    int32 level = 1;              // 1,2,3...
-    int32 weight_threshold = 2;   // 20 / 40 / 60
-    repeated IllustratedLevelReward rewards = 3;
-    int32 state = 5;              // 1 = 可领？
+    int32 level = 1;
+    int32 point_condition = 2;
+    repeated corepb.Item rewards = 3;
+    bool can_claim = 4;
+    bool claimed = 5;
 }
 message GetIllustratedLevelListV2Reply {
-    int32 illustrated_type = 1;
-    int32 current_weight = 2;
+    int32 current_level = 1;
+    int32 total_progress = 2;
     repeated IllustratedLevelEntry levels = 3;
 }
 
 message GetIllustratedListV2Request {
-    bool refresh = 1;
-//    bool full = 2;
-    int32 illustrated_type = 2; // 1 = crop illustrated tab, 2 = mutant illustrated tab
+    int32 rarity = 1;
+    int32 type = 2;
+}
+
+message GuaranteeProgressV2 {
+    int32 source_rarity = 1;
+    int32 cur = 2;
+    int32 total = 3;
+}
+
+message RanchGiantRecordView {
+    bool unlocked = 1;
+    int32 best_weight_x10 = 2;
+    int32 lo_x10 = 3;
+    int32 hi_x10 = 4;
+    int32 tier = 5;
+    int32 tier_reached_mask = 6;
+    int64 harvest_count = 7;
+    bool is_new = 8;
 }
 
 message IllustratedItem {
-    int64 seed_id = 1;
+    int32 seed_id = 1; // 保留面板字段名，实际为 fruit_id
     int32 illustrated_tier = 2;
     bool unlocked = 3;
-    int32 reward_score = 4;
-    int32 harvest_count = 5;
-    bytes reward_info = 6;
-    bool has_reward = 7;
+    int32 progress = 4;
+    int32 layer = 5;
+    repeated corepb.Item rewards = 6;
+    bool is_new = 7;
+    repeated GuaranteeProgressV2 guarantees = 8;
+    RanchGiantRecordView giant = 9;
 }
 
 message GetIllustratedListV2Reply {
     repeated IllustratedItem items = 1;
     int32 current_score = 2;
     int32 level = 3;
-    bytes level_reward = 4;
+    repeated corepb.Item total_rewards = 4;
     repeated int32 unlocked_tiers = 5;
-    int32 current_tier = 6;
+    int32 type = 6;
     int32 next_score = 7;
-    bool has_level_reward = 9;
-    repeated corepb.Item level_rewards = 10;
-    repeated corepb.Item next_level_rewards = 11;
+    bool has_claimable_reward = 8;
+    bool has_claimed_reward = 9;
+    repeated corepb.BuffEffect buff_effects = 10;
+    corepb.BuffEffect next_buff_effect = 11;
+    int64 ranch_weight_score = 12;
 }
 
 message ClaimAllRewardsV2Request {
-    bool only_claimable = 1;
+    int32 type = 1;
 }
 
 message ClaimAllRewardsV2Reply {
     repeated corepb.Item items = 1;
-    repeated corepb.Item bonus_items = 4;
+    repeated int32 claimed_level_ids = 2;
+    int32 current_level = 3;
+    repeated corepb.Item next_level_rewards = 4;
 }
 
-message IllustratedRewardRedDotNotifyV2 {}
+message IllustratedRewardRedDotNotifyV2 {
+    bool normal_reward_available = 1;
+    bool premium_reward_available = 2;
+    bool ranch_reward_available = 3;
+    bool ranch_weight_reward_available = 4;
+}

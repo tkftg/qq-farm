@@ -6,15 +6,19 @@ import "corepb.proto";
 
 message GetEmailListRequest {
     int32 box_type = 1;
+    int32 global_scene_id = 2;
 }
 
 message EmailItem {
     string id = 1;
     int32 mail_type = 2;
     string title = 3;
-    bool claimed = 4;
+    bool is_read = 4;
     bool has_reward = 5;
+    int64 send_time = 6;
     string subtitle = 7;
+    int64 expire_time = 8;
+    string tips = 9;
 }
 
 message GetEmailListReply {
@@ -24,6 +28,7 @@ message GetEmailListReply {
 message ReadEmailRequest {
     int32 box_type = 1;
     string email_id = 2;
+    int32 global_scene_id = 3;
 }
 
 message ReadEmailReply {}
@@ -31,6 +36,7 @@ message ReadEmailReply {}
 message ClaimEmailRequest {
     int32 box_type = 1;
     string email_id = 2;
+    int32 global_scene_id = 3;
 }
 
 message ClaimEmailReply {
@@ -39,9 +45,11 @@ message ClaimEmailReply {
 
 message BatchClaimEmailRequest {
     int32 box_type = 1;
-    string email_id = 2;
+    repeated string email_ids = 2;
+    int32 global_scene_id = 3;
 }
 
 message BatchClaimEmailReply {
     repeated corepb.Item items = 1;
+    repeated string unclaimed_email_ids = 2;
 }

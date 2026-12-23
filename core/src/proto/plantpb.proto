@@ -48,16 +48,23 @@ message LandInfo {
 
 // 土地解锁条件 (简化)
 message LandUnlockCondition {
-    int64 need_level = 1;
-    int64 need_gold = 2;
-    // ... 其他条件字段
+    int64 preceeding_land_id = 1;
+    int64 level_need = 2;
+    int64 gold_need = 3;
+    repeated corepb.Item items_need = 4;
+    repeated NeedColorCount need_color_count = 5;
+}
+
+message NeedColorCount {
+    int64 level = 1;
+    int64 count = 2;
 }
 
 // 土地升级条件 (简化)
 message LandUpgradeCondition {
-    int64 need_level = 1;
-    int64 need_gold = 2;
-    // ... 其他条件字段
+    int64 preceeding_lands_count_need = 1;
+    int64 level_need = 2;
+    repeated corepb.Item items_need = 3;
 }
 
 // ============ 植物信息 ============
@@ -106,13 +113,13 @@ message PlantExtendedStatus {
 // 背包型社交道具。字段含义依据 2026-07-12 黄金虫抓包。
 message SocialItem {
     int64 item_id = 1;
-    int64 count = 2;
-    int64 type = 3;
+    int64 type = 2;
+    int64 sub_type = 3;
     int64 owner_gid = 4;
     int64 created_at = 5;
 }
 
-message SocialItemResult {
+message LandSocialItemInfo {
     int64 land_id = 1;
     repeated corepb.Item items = 2;
 }
@@ -141,6 +148,7 @@ message LandOpDrop {
     repeated corepb.Item rewards = 2;
     repeated corepb.Item costs = 3;
     repeated int64 triggered_skill_ids = 4;
+    repeated corepb.BuffEffect buff_effects = 5;
 }
 
 message FarmReward {
@@ -226,8 +234,11 @@ message HarvestRequest {
 message HarvestReply {
     repeated LandInfo land = 1;
     repeated corepb.Item items = 2;      // 到手物品（偷菜真实数量，2026-09-28 启用）
-    // repeated Item lost_items = 3;
+    repeated corepb.Item lost_items = 3;
     repeated OperationLimit operation_limits = 4;
+    repeated corepb.Item extra_items = 6;
+    repeated LandOpDrop land_op_drops = 7;
+    repeated corepb.BuffEffect buff_effects = 8;
     int32 mode = 9;
 }
 
@@ -254,7 +265,7 @@ message FarmingRequest {
 message FarmingReply {
     repeated LandInfo land = 1;
     repeated OperationLimit operation_limits = 2;
-    repeated SocialItemResult social_rewards = 3;
+    repeated LandOpDrop land_op_drops = 3;
     repeated FarmReward farm_rewards = 4;
 }
 
@@ -320,7 +331,9 @@ message FertilizeRequest {
 message FertilizeReply {
     repeated LandInfo land = 1;
     repeated OperationLimit operation_limits = 2;
-    int64 fertilizer = 3;  // 剩余肥料时间
+    corepb.Item fertilizer = 3;
+    repeated LandOpDrop land_op_drops = 4;
+    repeated corepb.BuffEffect buff_effects = 5;
 }
 
 // --- 放虫 ---
@@ -350,14 +363,15 @@ message PutSocialItemRequest {
     int64 host_gid = 1;
     repeated int64 land_ids = 2;
     int64 item_id = 3;
-    int64 social_type = 5;
+    int32 host_type = 4;
+    int32 reason = 5;
 }
 
 message PutSocialItemReply {
     repeated LandInfo land = 1;
     repeated OperationLimit operation_limits = 2;
-    repeated SocialItemResult rewards = 3;
-    repeated SocialItemResult costs = 4;
+    repeated LandOpDrop land_op_drops = 3;
+    repeated LandSocialItemInfo land_social_item_info = 4;
 }
 
 // --- 升级土地 ---

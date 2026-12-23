@@ -97,13 +97,12 @@ function decodeIllustratedReplyRaw(rawBody) {
   // 标准化 item
   const normalized = rawItems
     .map((item) => {
+      const sub = scanProtobufMessage(item.rawBytes);
       const getFieldValue = (fieldNum) => {
-        const sub = scanProtobufMessage(Buffer.from(item.rawBytes));
         const found = sub.find((f) => f.field === fieldNum && f.wire === 0);
         return found ? Number(found.value) : 0;
       };
       const getFieldBytes = (fieldNum) => {
-        const sub = scanProtobufMessage(Buffer.from(item.rawBytes));
         const found = sub.find((f) => f.field === fieldNum && f.wire === 2);
         return found?.bytes ? Buffer.from(found.bytes) : null;
       };
@@ -111,10 +110,10 @@ function decodeIllustratedReplyRaw(rawBody) {
       const fruitId = getFieldValue(1);
       const illustratedTier = getFieldValue(2);
       const unlockFlag = getFieldValue(3);
-      const rewardScore = getFieldValue(4);
-      const extraValue = getFieldValue(5);
+      const progress = getFieldValue(4);
+      const layer = getFieldValue(5);
       const rewardInfoBytes = getFieldBytes(6);
-      const hasReward = getFieldValue(7);
+      const isNew = getFieldValue(7);
 
       return {
         fruitId,
@@ -122,10 +121,10 @@ function decodeIllustratedReplyRaw(rawBody) {
         unlockFlag,
         unlocked: unlockFlag > 0,
         planted: unlockFlag > 0,
-        rewardScore,
-        extraValue,
+        progress,
+        layer,
         rewardInfoBase64: rewardInfoBytes ? rewardInfoBytes.toString('base64') : '',
-        hasReward: hasReward > 0,
+        isNew: isNew > 0,
       };
     })
     .filter((item) => item.fruitId > 0);
@@ -141,14 +140,14 @@ function decodeIllustratedReplyRaw(rawBody) {
 
 /**
  * 获取图鉴列表
- * @param {boolean} refresh - 是否强制刷新
+ * @param {boolean} _refresh - 保留面板刷新参数，不作为筛选条件
  * @param {number} illustratedType - 图鉴类型，默认 1
  */
-async function getIllustratedListV2(refresh = false, illustratedType = 1) {
+async function getIllustratedListV2(_refresh = false, illustratedType = 1) {
   const request = types.GetIllustratedListV2Request.encode(
     types.GetIllustratedListV2Request.create({
-      refresh: !!refresh,
-      illustrated_type: Number(illustratedType) || 1,
+      rarity: 0, // 刷新由面板缓存控制，不能把它作为稀有度过滤条件
+      type: Number(illustratedType) || 1,
     })
   ).finish();
 
@@ -189,15 +188,15 @@ async function getIllustratedListV2(refresh = false, illustratedType = 1) {
         seed_id: item.fruitId,
         unlocked: item.unlocked,
         planted: item.planted,
-        planted_count: 0,
-        harvest_count: 0,
-        category: 1,
-        has_reward: item.hasReward,
+        illustrated_tier: item.illustratedTier,
+        progress: item.progress,
+        layer: item.layer,
+        is_new: item.isNew,
       }));
       return { items, __raw: raw };
     }
 
-    return { items: [], __raw: raw };
+    return { ...decoded, __raw: raw };
   } catch (err) {
     logger.error('获取图鉴列表失败', { error: err.message, stack: err.stack });
     return {
@@ -210,9 +209,9 @@ async function getIllustratedListV2(refresh = false, illustratedType = 1) {
 /**
  * 领取所有图鉴奖励
  */
-async function claimAllRewardsV2(onlyClaimable = true) {
+async function claimAllRewardsV2(type = 1) {
   const request = types.ClaimAllRewardsV2Request.encode(
-    types.ClaimAllRewardsV2Request.create({ only_claimable: !!onlyClaimable })
+    types.ClaimAllRewardsV2Request.create({ type: Number(type) || 1 })
   ).finish();
   const { body } = await sendMsgAsync(
     'gamepb.illustratedpb.IllustratedService',
@@ -227,13 +226,13 @@ async function claimAllRewardsV2(onlyClaimable = true) {
 /**
  * 汇总图鉴条目统计
  */
-function summarizeIllustratedItems(items = []) {
+function summarizeIllustratedItems(items = [], hasClaimableReward = false) {
   const list = Array.isArray(items) ? items : [];
   return {
     total: list.length,
     unlocked: list.filter((i) => !!i.unlocked).length,
     planted: list.filter((i) => !!i.planted).length,
-    claimable: list.filter((i) => !!i.has_reward).length,
+    claimable: Number(!!hasClaimableReward),
   };
 }
 

@@ -11,10 +11,10 @@ test('dog skill gift protobuf preserves pending count and claimed item', async (
   assert.equal(Number(info.pending_gift_count), 3);
 
   const claim = types.ClaimSkillGiftsReply.decode(types.ClaimSkillGiftsReply.encode({
-    item: { id: 101351, count: 3 },
+    rewards: [{ id: 101351, count: 3 }],
     claimed_count: 3
   }).finish());
-  assert.equal(Number(claim.item.id), 101351);
+  assert.equal(Number(claim.rewards[0].id), 101351);
   assert.equal(Number(claim.claimed_count), 3);
 });
 
@@ -53,7 +53,7 @@ test('dog gift claim uses the dedicated RPC once for concurrent callers', async 
       GetDogInfoRequest: messageType({}),
       GetDogInfoReply: { decode: () => ({ pending_gift_count: 2 }) },
       ClaimSkillGiftsRequest: messageType({}),
-      ClaimSkillGiftsReply: { decode: () => ({ item: { id: 101351, count: 2 }, claimed_count: 2 }) }
+      ClaimSkillGiftsReply: { decode: () => ({ rewards: [{ id: 101351, count: 7 }], compensated_items: [{ id: 1002, count: 10 }], pending_gift_count: 1, claimed_count: 2 }) }
     }
   });
   require.cache[utilsPath] = mockModule(utilsPath, { toNum: value => Number(value) || 0 });
@@ -69,6 +69,8 @@ test('dog gift claim uses the dedicated RPC once for concurrent callers', async 
       service.checkAndClaimDogSkillGifts()
     ]);
     assert.equal(first.claimed, 2);
+    assert.equal(first.pending, 1);
+    assert.equal(first.items.length, 2);
     assert.deepEqual(second, first);
     assert.deepEqual(calls, ['GetDogInfo', 'ClaimSkillGifts']);
   } finally {
@@ -112,7 +114,7 @@ test('面板狗信息读取合并并发并复用 60 秒缓存，领取后失效'
       GetDogInfoRequest: messageType({}),
       GetDogInfoReply: { decode: () => replies[Math.min(calls.length - 1, replies.length - 1)] },
       ClaimSkillGiftsRequest: messageType({}),
-      ClaimSkillGiftsReply: { decode: () => ({ item: null, claimed_count: 0 }) }
+      ClaimSkillGiftsReply: { decode: () => ({ rewards: [], claimed_count: 0 }) }
     }
   });
   require.cache[utilsPath] = mockModule(utilsPath, { toNum: value => Number(value) || 0 });

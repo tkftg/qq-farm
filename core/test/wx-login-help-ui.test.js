@@ -137,6 +137,7 @@ async function loginHarness(redirectQuery) {
     '@/components/login/LoginModals.vue': stub,
     '@/components/login/PasswordStrengthMeter.vue': stub,
     '@/components/login/UpdateLogModal.vue': stub,
+    '@/components/FarmLandscape.vue': stub,
     '@/components/ui/BaseButton.vue': stub,
     '@/components/ui/BaseInput.vue': stub,
     '@/composables/usePasswordStrength': { getPasswordStrength: () => ({ valid: true, message: '' }) },
@@ -249,6 +250,7 @@ function helpHarness(initialAccountId = '301', responder = null) {
       },
     },
     '@/api': { __esModule: true, default: apiStub },
+    '@/components/FarmLandscape.vue': stub,
     '@/components/ui/BaseButton.vue': stub,
   }).default;
   Help.render = () => null;

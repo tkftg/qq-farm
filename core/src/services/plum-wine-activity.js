@@ -536,16 +536,8 @@ async function reportShareForDouble(deps) {
     fail('PLUM_WINE_SHARE_UNAVAILABLE', '当前不可分享翻倍（今日分享次数已用完或暂未开放），请改用直接卖出');
   }
 
-  // 对齐官方 sharepb.ts 新版 ReportShareRequest（传 share_id=32），并跳过旧版 bool ReportShareReply 解码冲突
-  const shareReqType = types.PlumWineReportShareRequest || types.ReportShareRequest;
-  const payload = types.PlumWineReportShareRequest
-    ? {
-      share_id: toLong(PLUM_WINE_SHARE_ID),
-      params: [],
-      channel: 0,
-      doc_id: toLong(0),
-    }
-    : { shared: true };
+  const shareReqType = types.ReportShareRequest;
+  const payload = { share_id: toLong(PLUM_WINE_SHARE_ID), params: [], channel: 0, doc_id: toLong(0) };
   const reportReq = shareReqType.encode(shareReqType.create(payload)).finish();
   await deps.sendMsgAsync('gamepb.sharepb.ShareService', 'ReportShare', reportReq);
   return true;
@@ -769,7 +761,7 @@ async function operatePlumWine(action, input = {}, customDeps = {}) {
       };
     }
 
-    let brew = normalizeDoubleRewards(decoded.brewNode, decoded.doubleRewards);
+    const brew = normalizeDoubleRewards(decoded.brewNode, decoded.doubleRewards);
 
     if (action === 'startBrew') {
       if (brew.inProgress) {

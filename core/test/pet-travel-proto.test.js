@@ -107,3 +107,14 @@ test('修正后的 dogpb.DogInfo 与 GetDogInfoReply 保留 owned/activated 与�
     assert.equal(Number(decoded.current_deployed_dog_id), 90001);
     assert.equal(Number(decoded.pending_gift_count), 2);
 });
+
+test('旅行结算兼容单城市、隐藏城市及结伴城市列表，不丢失无道具奖励的待领状态', async () => {
+    await loadProto();
+    const { summary } = types.TravelGetTravelInfoReply.decode(Buffer.from('0a062a0408071009', 'hex'));
+    const single = analyzeTravelSummary(summary);
+    assert.equal(single.hasPendingSettle, true);
+    assert.deepEqual(single.pendingSettle.cities.map(city => city.cityId), [7, 9]);
+    const mixed = analyzeTravelSummary({ pending: { ...summary.pending, city_ids: [7, 8], hidden_city_ids: [0, 9] } });
+    assert.deepEqual(mixed.pendingSettle.cities.map(city => city.cityId), [7, 8, 9]);
+    assert.equal(analyzeTravelSummary({ pending: {} }).hasPendingSettle, false);
+});

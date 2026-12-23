@@ -6,10 +6,10 @@
  * - 批量领取邮件附件
  * - 每日自动检查并领取邮箱奖励
  */
-const { sendMsgAsync } = require('../utils/network');
+const { sendMsgAsync, getUserState } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { log, toNum } = require('../utils/utils');
-const { getItemById } = require('../config/gameConfig');
+const { getRewardSummary } = require('./reward-summary');
 
 const DAILY_KEY = 'email_rewards';
 
@@ -40,9 +40,13 @@ function isDoneToday() {
 
 // ---- RPC 调用 ----
 
-async function getEmailList(boxType = 1) {
+function mailSceneId() {
+  return toNum(getUserState()?.globalSceneId) || 1;
+}
+
+async function getEmailList(boxType = 1, sceneId = mailSceneId()) {
   const request = types.GetEmailListRequest.encode(
-    types.GetEmailListRequest.create({ box_type: Number(boxType) || 1 })
+    types.GetEmailListRequest.create({ box_type: Number(boxType) || 1, global_scene_id: sceneId })
   ).finish();
   const { body } = await sendMsgAsync('gamepb.emailpb.EmailService', 'GetEmailList', request);
   return types.GetEmailListReply.decode(body);
@@ -53,17 +57,19 @@ async function claimEmail(boxType = 1, emailId = '') {
     types.ClaimEmailRequest.create({
       box_type: Number(boxType) || 1,
       email_id: String(emailId || ''),
+      global_scene_id: mailSceneId(),
     })
   ).finish();
   const { body } = await sendMsgAsync('gamepb.emailpb.EmailService', 'ClaimEmail', request);
   return types.ClaimEmailReply.decode(body);
 }
 
-async function batchClaimEmail(boxType = 0, emailId = '') {
+async function batchClaimEmail(boxType = 0, emailIds = [], sceneId = mailSceneId()) {
   const request = types.BatchClaimEmailRequest.encode(
     types.BatchClaimEmailRequest.create({
       box_type: Number(boxType) || 0,
-      email_id: String(emailId || ''),
+      email_ids: (Array.isArray(emailIds) ? emailIds : [emailIds]).filter(Boolean).map(String),
+      global_scene_id: sceneId,
     })
   ).finish();
   const { body } = await sendMsgAsync('gamepb.emailpb.EmailService', 'BatchClaimEmail', request);
@@ -78,45 +84,9 @@ async function batchClaimEmail(boxType = 0, emailId = '') {
 function collectClaimableEmails(reply) {
   const emails = reply && Array.isArray(reply.emails) ? reply.emails : [];
   return emails.filter(
-    (e) => e && e.id && e.has_reward === true && e.claimed !== true
+    (e) => e && e.id && e.has_reward === true && e.is_read !== true
   );
 }
-
-/**
- * 标准化邮箱类型：仅允许 1（系统）或 2（玩家），否则返回 0
- */
-function normalizeBoxType(value) {
-  const num = Number(value);
-  return (num === 1 || num === 2) ? num : 0;
-}
-
-/**
- * 生成奖励摘要字符串
- * 1001 → 金币, 1002 → 经验, 500 → 点券
- */
-function getRewardSummary(items) {
-  const list = Array.isArray(items) ? items : [];
-  const parts = [];
-  for (const item of list) {
-    const id = toNum(item.id);
-    const count = toNum(item.count);
-    if (count <= 0) continue;
-    if (id === 1001 || id === 500001) {
-      parts.push(`金币${count}`);
-    } else if (id === 1002 || id === 500002) {
-      parts.push(`经验${count}`);
-    } else if (id === 500) {
-      parts.push(`点券${count}`);
-    } else {
-      const info = getItemById(id);
-      const name = info && info.name ? String(info.name) : `物品#${id}`;
-      parts.push(`${name}x${count}`);
-    }
-  }
-  return parts.join('/');
-}
-
-// ---- 主逻辑 ----
 
 /**
  * 检查并领取所有邮箱奖励
@@ -135,81 +105,26 @@ async function checkAndClaimEmails(force = false) {
   lastCheckAt = now;
 
   try {
-    // 同时获取两种邮箱类型的列表
-    const [boxType1Reply, boxType2Reply] = await Promise.all([
-      getEmailList(1).catch(() => ({ emails: [] })),
-      getEmailList(2).catch(() => ({ emails: [] })),
-    ]);
-
-    // 合并去重邮件
-    const merged = new Map();
-    const list1 = (boxType1Reply.emails || []).map((e) => ({ ...e, __boxType: 1 }));
-    const list2 = (boxType2Reply.emails || []).map((e) => ({ ...e, __boxType: 2 }));
-
-    for (const email of [...list1, ...list2]) {
-      if (!email || !email.id) continue;
-      if (!merged.has(email.id)) {
-        merged.set(email.id, email);
-        continue;
-      }
-      const existing = merged.get(email.id);
-      const existingClaimable = !!(existing && existing.has_reward === true && existing.claimed !== true);
-      const newClaimable = !!(email && email.has_reward === true && email.claimed !== true);
-      // 优先保留可领取的那个
-      if (!existingClaimable && newClaimable) {
-        merged.set(email.id, email);
-      }
-    }
-
-    const claimable = collectClaimableEmails({ emails: [...merged.values()] });
-
-    if (claimable.length === 0) {
-      markDoneToday();
-      log('邮箱', '今日暂无可领取邮箱奖励', { module: 'task', event: DAILY_KEY, result: 'none' });
-      return { claimed: 0, rewardItems: 0 };
-    }
-
+    const sceneId = mailSceneId();
+    const boxes = await Promise.all([getEmailList(1, sceneId), getEmailList(2, sceneId)]);
     const allItems = [];
     let claimed = 0;
-
-    // 按邮箱类型分组
-    const groupedByBox = new Map();
-    for (const email of claimable) {
-      const box = normalizeBoxType(email && email.__boxType);
-      if (!groupedByBox.has(box)) groupedByBox.set(box, []);
-      groupedByBox.get(box).push(email);
-    }
-
-    // 先尝试批量领取
-    for (const [boxType, emails] of groupedByBox.entries()) {
+    let requested = 0;
+    for (const [index, box] of boxes.entries()) {
+      const ids = [...new Set(collectClaimableEmails(box).map(email => email.id))];
+      if (!ids.length) continue;
+      requested += ids.length;
       try {
-        const firstId = String(emails[0] && emails[0].id || '');
-        if (firstId) {
-          const batchResult = await batchClaimEmail(boxType, firstId);
-          if (Array.isArray(batchResult.items) && batchResult.items.length > 0) {
-            allItems.push(...batchResult.items);
-          }
-          claimed += 1;
-        }
-      } catch (_) {
-        // 批量领取失败，下面逐个重试
+        const batch = await batchClaimEmail(index + 1, ids, sceneId);
+        const failed = new Set(batch.unclaimed_email_ids);
+        claimed += ids.filter(id => !failed.has(id)).length;
+        allItems.push(...(batch.items || []));
+      } catch (err) {
+        // 超时后无法断定服务端是否已发奖，下次先重新拉列表。
+        log('邮箱', err.message, { module: 'task', event: DAILY_KEY, result: 'error' });
       }
     }
-
-    // 逐个领取（回退）
-    for (const email of claimable) {
-      const boxType = normalizeBoxType(email && email.__boxType);
-      try {
-        const result = await claimEmail(boxType, String(email.id || ''));
-        if (Array.isArray(result.items) && result.items.length > 0) {
-          allItems.push(...result.items);
-        }
-        claimed += 1;
-      } catch (_) {
-        // 单个失败跳过
-      }
-    }
-
+    if (claimed === requested) markDoneToday();
     if (claimed > 0) {
       const summary = getRewardSummary(allItems);
       log('邮箱',
@@ -218,7 +133,6 @@ async function checkAndClaimEmails(force = false) {
           : `[邮箱领取] 领取成功 ${claimed} 封`,
         { module: 'task', event: DAILY_KEY, result: 'ok', count: claimed }
       );
-      markDoneToday();
     }
 
     return { claimed, rewardItems: allItems.length };

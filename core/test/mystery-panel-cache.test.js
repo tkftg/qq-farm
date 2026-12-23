@@ -344,8 +344,9 @@ test('面板三次并发读取合并为一次上游，60 秒内命中、到期�
     assert.equal(data.itemCount, 2);
     assert.equal(data.currencyId, 1001);
     assert.equal(data.currencyName, '金币');
-    assert.equal(data.price, 500);
-    assert.equal(data.originalPrice, 1000);
+    assert.equal(data.unitPrice, 500);
+    assert.equal(data.price, 1000);
+    assert.equal(data.originalPrice, 2000);
     assert.equal(data.discount, 50);
     assert.equal(data.purchased, false);
     assert.equal(data.startTime, 1000);

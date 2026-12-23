@@ -382,6 +382,25 @@ async function readBagSnapshot(deps) {
   }
 }
 
+function currencyBalance(itemId, diamond, bag) {
+  if (itemId === DEFAULT_DIAMOND_ITEM_ID) {
+    return Number.isSafeInteger(diamond) && diamond >= 0 ? diamond : null;
+  }
+  return bag?.available ? bag.counts.get(itemId) || 0 : null;
+}
+
+async function checkPurchaseBalance(deps, initialWs, itemId, cost, name) {
+  const bag = itemId === DEFAULT_DIAMOND_ITEM_ID ? null : await readBagSnapshot(deps);
+  assertConnectionStable(deps, initialWs);
+  const owned = currencyBalance(itemId, deps.getUserState()?.diamond, bag);
+  if (owned === null) {
+    fail('TRAVEL_BATTLE_PASS_BALANCE_UNKNOWN', `${name}余额尚未同步，请刷新后重试`);
+  }
+  if (owned < cost) {
+    fail('TRAVEL_BATTLE_PASS_INSUFFICIENT_CURRENCY', `${name}不足（需要 ${cost}，当前持有 ${owned}）`);
+  }
+}
+
 function summarizeSnapshot({ root, decoded, bag, timing, diamond }) {
   const fund = normalizeGrowthFundBody(decoded.body);
   const mainHead = decoded.mainNode?.head || decoded.head;
@@ -402,9 +421,7 @@ function summarizeSnapshot({ root, decoded, bag, timing, diamond }) {
       scoreBagCount: bag.counts.get(fund?.scoreItemId || SCORE_ITEM_ID) || 0,
       diamondItemId,
       diamondItemName: trimTo(diamondMeta?.name, 40) || '钻石',
-      diamondCount: diamondItemId === DEFAULT_DIAMOND_ITEM_ID
-        ? diamond ?? null
-        : (bag.available ? bag.counts.get(diamondItemId) || 0 : null),
+      diamondCount: currencyBalance(diamondItemId, diamond, bag),
     },
     rulesTitle: tips.title,
     rules: tips.lines,
@@ -552,18 +569,8 @@ async function operateTravelBattlePass(action, input = {}, customDeps = {}) {
         fail('DIAMOND_CONFIRM_REQUIRED', `解锁进阶战令需要消耗 ${fund.unlockCostCount}，请先手动二次确认`);
       }
       if (hasCost) {
-        const bag = await readBagSnapshot(deps);
+        await checkPurchaseBalance(deps, initialWs, fund.unlockCostItemId, fund.unlockCostCount, fund.unlockCost[0]?.itemName || '货币');
         assertConnectionStable(deps, initialWs);
-        if (bag.available) {
-          const owned = bag.counts.get(fund.unlockCostItemId) || 0;
-          if (owned < fund.unlockCostCount) {
-            const costName = fund.unlockCost[0]?.itemName || '货币';
-            fail(
-              'TRAVEL_BATTLE_PASS_INSUFFICIENT_CURRENCY',
-              `${costName}不足（需要 ${fund.unlockCostCount}，当前持有 ${owned}）`,
-            );
-          }
-        }
       }
       await sendTravelBattlePassOperate(OPERATIONS.unlock, {}, deps);
       log('活动', `川蜀纪行手动解锁进阶战令（消耗 ${fund.unlockCostCount}）`, {
@@ -608,18 +615,8 @@ async function operateTravelBattlePass(action, input = {}, customDeps = {}) {
       }
     }
 
-    const diamondItemId = fund.unlockCostItemId || DEFAULT_DIAMOND_ITEM_ID;
-    const bag = await readBagSnapshot(deps);
+    await checkPurchaseBalance(deps, initialWs, DEFAULT_DIAMOND_ITEM_ID, diamondCount, '钻石');
     assertConnectionStable(deps, initialWs);
-    if (bag.available) {
-      const owned = bag.counts.get(diamondItemId) || 0;
-      if (owned < diamondCount) {
-        fail(
-          'TRAVEL_BATTLE_PASS_INSUFFICIENT_CURRENCY',
-          `钻石不足（需要 ${diamondCount}，当前持有 ${owned}）`,
-        );
-      }
-    }
 
     const reply = await sendTravelBattlePassOperate(
       OPERATIONS.buyExp,

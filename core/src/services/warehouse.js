@@ -469,7 +469,7 @@ async function getCurrentTotalsFromBag() {
     const id = toNum(item.id);
     const count = toNum(item.count);
     if (id === 1001 || id === 500001) gold = count;
-    if (id === 1002 || id === 500002) exp = count;
+    if (id === 1101 || id === 500002) exp = count;
   }
   return { gold, exp };
 }
@@ -504,7 +504,7 @@ async function getBagDetail() {
     let category = 'item';
 
     if (id === 1001 || id === 500001) { name = '金币'; category = 'gold'; }
-    else if (id === 1002 || id === 500002) { name = '经验'; category = 'exp'; }
+    else if (id === 1101 || id === 500002) { name = '经验'; category = 'exp'; }
     else if (getPlantByFruitId(id)) {
       if (!name) name = `${getFruitName(id)  }果实`;
       category = 'fruit';
@@ -527,7 +527,8 @@ async function getBagDetail() {
     const effectivePrice = directSell ? Number(directSell[2]) : (info ? Number(info.price) || 0 : 0);
     const priceUnit =
       effectivePriceId === 1005 ? '金豆豆' :
-      effectivePriceId === 200 ? '点券' : '金';
+      effectivePriceId === 1004 ? '钻石' :
+      effectivePriceId === 1002 || effectivePriceId === 200 ? '点券' : '金';
 
     if (!merged.has(id)) {
       const intimacyMeta = getIntimacyItemMeta(id);

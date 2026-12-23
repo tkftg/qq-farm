@@ -2,18 +2,10 @@ const { PlantPhase, PHASE_NAMES } = require('../config/config');
 const { getPlantName, getKnownPlantName, getItemById, getPlantExp, getPlantByIdOrSeedId, getPlantGrowTime, getPlantGrowPhases, getSeedImageBySeedId, isSeedItem, getMutantDisplayPlantId, getMutantPlantImageByPhase, getMutantEffectsByIds } = require('../config/gameConfig');
 const { toNum, toTimeSec, getServerTimeSec, logWarn } = require('../utils/utils');
 const { getAllLands } = require('./farm-api');
-const { normalizeFarmSocialEvents } = require('../config/intimacy-items');
+const { normalizeFarmSocialEvents, hasLandSocialItem } = require('../config/intimacy-items');
 
-const GOLDEN_BUG_ITEM_ID = 301101;
-const GOLDEN_BUG_SOCIAL_TYPE = 2;
+const GOLDEN_BUG_IDS = new Set([301101]);
 const MATURE_PHASE_RECORD_ID = 19;
-
-function hasGoldenBug(plant) {
-  return !!(plant && Array.isArray(plant.social_items) && plant.social_items.some(item => (
-    toNum(item && item.item_id) === GOLDEN_BUG_ITEM_ID &&
-    toNum(item && item.type) === GOLDEN_BUG_SOCIAL_TYPE
-  )));
-}
 
 // ─── 辅助函数 ───
 
@@ -252,7 +244,7 @@ function analyzeLands(lands, debug = false) {
       continue;
     }
 
-    if (hasGoldenBug(plant)) result.needGoldenBug.push(landId);
+    if (hasLandSocialItem(plant, GOLDEN_BUG_IDS)) result.needGoldenBug.push(landId);
 
     const plantName = plant.name || '未知作物';
     const debugLabel = `土地#${landId}(${plantName})`;

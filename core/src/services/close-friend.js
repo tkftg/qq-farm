@@ -16,7 +16,7 @@ const {
     isSeedItem,
 } = require('../config/gameConfig');
 const {
-    FRIEND_LAND_MUTEX_ITEM_IDS,
+    hasLandSocialItem,
     INTIMACY_ITEMS,
     getInteractTypeLabel,
     getIntimacyItemMeta,
@@ -919,11 +919,7 @@ function collectFriendLandTargetsForIntimacy(lands = [], onlyLandIds = null) {
         if (!phaseInfo) continue;
         if (phaseInfo.phase === PlantPhase.MATURE || phaseInfo.phase === PlantPhase.DEAD) continue;
 
-        const cropEvents = Array.isArray(plant.crop_social_events) ? plant.crop_social_events : [];
-        const legacyItems = Array.isArray(plant.social_items) ? plant.social_items : [];
-        const hasMutexItem = cropEvents.some(ev => FRIEND_LAND_MUTEX_ITEM_IDS.has(toNum(ev?.item_id)))
-            || legacyItems.some(it => FRIEND_LAND_MUTEX_ITEM_IDS.has(toNum(it?.item_id)));
-        if (hasMutexItem) continue;
+        if (hasLandSocialItem(plant)) continue;
 
         targets.push(landId);
     }

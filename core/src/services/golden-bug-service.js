@@ -46,7 +46,7 @@ async function putGoldenBug(gid, landId) {
       host_gid: toLong(gid),
       land_ids: [toLong(landId)],
       item_id: toLong(GOLDEN_BUG_ITEM_ID),
-      social_type: toLong(GOLDEN_BUG_SOCIAL_TYPE),
+      reason: GOLDEN_BUG_SOCIAL_TYPE,
     })
   ).finish();
   const { body } = await sendMsgAsync(

@@ -8,6 +8,7 @@ const SERVICE = 'gamepb.mysteryshoppb.MysteryShopService';
 const CURRENCY_NAMES = {
   1001: '金币',
   1002: '点券',
+  1004: '钻石',
   1005: '金豆豆',
 };
 
@@ -21,30 +22,39 @@ function nextAutoBuyCheckDelayMs() {
   return AUTO_BUY_CHECK_INTERVAL_MS - spread + Math.floor(Math.random() * (spread * 2 + 1));
 }
 
-function normalizeNPC(reply) {
-  const npc = reply?.npc;
+function normalizeCard(reply, npc) {
+  const itemCount = toNum(npc?.item_count);
   const itemId = toNum(npc?.item_id);
   const itemInfo = getItemById(itemId);
   const endTime = toNum(reply?.end_time);
   const purchased = !!npc?.purchased;
 
   return {
-    active: !!reply?.active && !purchased && (!endTime || endTime * 1000 > Date.now()),
+    active: !!reply?.active && itemId > 0 && itemCount > 0 && !purchased && (!endTime || endTime * 1000 > Date.now()),
     npcId: toNum(npc?.npc_id),
     itemId,
     itemType: toNum(npc?.item_type),
     itemName: itemInfo?.name || `物品${itemId}`,
     itemImage: getItemImageById(itemId),
-    itemCount: toNum(npc?.item_count),
+    itemCount,
     currencyId: toNum(npc?.currency_id),
     currencyName: CURRENCY_NAMES[toNum(npc?.currency_id)] || `货币${toNum(npc?.currency_id)}`,
-    price: toNum(npc?.price),
-    originalPrice: toNum(npc?.original_price),
+    unitPrice: toNum(npc?.price),
+    price: toNum(npc?.price) * itemCount,
+    originalPrice: toNum(npc?.original_price) * itemCount,
     discount: toNum(npc?.discount),
     purchased,
     startTime: toNum(reply?.start_time),
     endTime,
   };
+}
+
+function normalizeNPC(reply) {
+  const cards = reply?.cards ?? (reply?.npc ? [reply.npc] : []);
+  const offers = cards.map(card => normalizeCard(reply, card));
+  // 旧面板和横幅仍读取顶层商品，商城可以展示所有选项。
+  const primary = offers.find(card => card.active) || offers[0] || normalizeCard(reply, null);
+  return { ...primary, offers };
 }
 
 async function getActiveMysteryShop() {
@@ -120,11 +130,10 @@ async function buyMysteryShopGoods(npcId) {
   const { body } = await sendMsgAsync(SERVICE, 'Buy', request);
   invalidatePanelMysteryCache();
   const reply = types.BuyMysteryShopReply.decode(body);
+  const rewards = (reply.rewards || []).map(item => ({ itemId: toNum(item.id), count: toNum(item.count) }));
   return {
-    reward: {
-      itemId: toNum(reply?.reward?.item_id),
-      count: toNum(reply?.reward?.count),
-    },
+    rewards,
+    reward: rewards[0] || { itemId: toNum(reply.reward?.item_id), count: toNum(reply.reward?.count) },
     purchased: !!reply?.npc?.purchased,
   };
 }
@@ -156,6 +165,10 @@ async function checkAndAutoBuyMysteryShop() {
   try {
     const offer = await getActiveMysteryShop();
     if (!offer.active) return { skipped: true, reason: 'inactive' };
+    // 多选一时不代替用户决定消耗哪种货币、购买哪张卡。
+    if (offer.offers.filter(card => card.active).length > 1) {
+      return { skipped: true, reason: 'multiple_offers', offer };
+    }
     if (!isCurrencyAllowed(offer.currencyId, automation)) {
       log('商城', `神秘商人自动购买已跳过：未允许使用${offer.currencyName}`, {
         module: 'shop', event: '神秘商人自动购买', result: 'skip', currencyId: offer.currencyId

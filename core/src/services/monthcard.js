@@ -7,8 +7,8 @@
  */
 const { sendMsgAsync } = require('../utils/network');
 const { types } = require('../utils/proto');
-const { log, toNum } = require('../utils/utils');
-const { getItemById } = require('../config/gameConfig');
+const { log } = require('../utils/utils');
+const { getRewardSummary } = require('./reward-summary');
 
 const DAILY_KEY = 'month_card_gift';
 
@@ -39,31 +39,6 @@ function markDoneToday() {
 
 function isDoneToday() {
   return doneDateKey === getDateKey();
-}
-
-// ---- 奖励摘要 ----
-// 1001→金币, 1002→经验, 200→点券
-
-function getRewardSummary(items) {
-  const list = Array.isArray(items) ? items : [];
-  const parts = [];
-  for (const item of list) {
-    const id = toNum(item.id);
-    const count = toNum(item.count);
-    if (count <= 0) continue;
-    if (id === 1001 || id === 500001) {
-      parts.push(`金币${count}`);
-    } else if (id === 1002 || id === 500002) {
-      parts.push(`经验${count}`);
-    } else if (id === 200) {
-      parts.push(`点券${count}`);
-    } else {
-      const info = getItemById(id);
-      const name = info && info.name ? String(info.name) : `物品#${id}`;
-      parts.push(`${name}x${count}`);
-    }
-  }
-  return parts.join('/');
 }
 
 // ---- RPC 调用 ----
@@ -102,16 +77,16 @@ async function performDailyMonthCardGift(force = false) {
     const reply = await getMonthCardInfos();
     const infos = Array.isArray(reply && reply.infos) ? reply.infos : [];
 
-    lastHasCard = infos.length > 0;
+    lastHasCard = infos.some(info => info?.is_active);
 
     // 筛选可领取的月卡
     const claimable = infos.filter(
-      (info) => info && info.can_claim && Number(info.goods_id || 0) > 0
+      (info) => info?.is_active && (info.has_reward_items || info.has_active_rewards) && Number(info.goods_id || 0) > 0
     );
 
     lastHasClaimable = claimable.length > 0;
 
-    if (!infos.length) {
+    if (!lastHasCard) {
       markDoneToday();
       lastResult = 'none';
       log('月卡', '当前没有月卡或已过期', { module: 'task', event: DAILY_KEY, result: 'none' });
@@ -146,7 +121,7 @@ async function performDailyMonthCardGift(force = false) {
 
     if (claimed > 0) {
       lastClaimAt = Date.now();
-      markDoneToday();
+      if (claimed === claimable.length) markDoneToday();
       lastResult = 'ok';
       return true;
     }

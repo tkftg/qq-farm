@@ -297,7 +297,22 @@ test('川蜀纪行操作安全校验（免费领奖与钻石二次确认）', as
     err => err.business === true && err.code === 'TRAVEL_BATTLE_PASS_PRICE_CHANGED',
   );
 
-  // 4) 确认后解锁与购买等级成功
+  // 背包中的 1000 不能覆盖官方余额 360，未知余额也不能发起扣费。
+  await assert.rejects(
+    operateTravelBattlePass('unlock', { confirmDiamond: true }, deps),
+    err => err.code === 'TRAVEL_BATTLE_PASS_INSUFFICIENT_CURRENCY',
+  );
+  const state = deps.getUserState();
+  deps.getUserState = () => ({ ...state, diamond: null });
+  await assert.rejects(
+    operateTravelBattlePass('buyExp', { levelCount: 1, confirmDiamond: true }, deps),
+    err => err.code === 'TRAVEL_BATTLE_PASS_BALANCE_UNKNOWN',
+  );
+  assert.equal(operateCalls.length, 2);
+
+  // 4) 官方余额足够且已确认，背包无钻石条目也允许购买。
+  deps.getUserState = () => ({ ...state, diamond: 1000 });
+  deps.getBag = async () => ({ items: [] });
   const unlockRes = await operateTravelBattlePass('unlock', { confirmDiamond: true }, deps);
   assert.equal(unlockRes.ok, true);
   assert.equal(unlockRes.command, 75);

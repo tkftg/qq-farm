@@ -10,7 +10,7 @@
 const { sendMsgAsync, networkEvents } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { log, toNum } = require('../utils/utils');
-const { getItemById } = require('../config/gameConfig');
+const { formatSingleReward, getRewardSummary } = require('./reward-summary');
 
 const DAILY_KEY = 'vip_daily_gift';
 const VIP_MALL_SLOT_TYPE = 4;
@@ -79,37 +79,6 @@ function markDoneToday() {
 
 function isDoneToday() {
   return doneDateKey === getDateKey();
-}
-
-// ---- 奖励摘要 ----
-// 1001→金币, 1002→经验, 500→点券
-
-function formatSingleReward(id, count = 1) {
-  const numericId = toNum(id);
-  const numericCount = toNum(count);
-  if (numericId <= 0 || numericCount <= 0) return '';
-  if (numericId === 1001 || numericId === 500001) {
-    return `金币${numericCount}`;
-  }
-  if (numericId === 1002 || numericId === 500002) {
-    return `经验${numericCount}`;
-  }
-  if (numericId === 500) {
-    return `点券${numericCount}`;
-  }
-  const info = getItemById(numericId);
-  const name = info && info.name ? String(info.name) : `物品#${numericId}`;
-  return numericCount > 1 ? `${name}x${numericCount}` : `${name}x1`;
-}
-
-function getRewardSummary(items) {
-  const list = Array.isArray(items) ? items : [];
-  const parts = [];
-  for (const item of list) {
-    const label = formatSingleReward(item && item.id, item && item.count);
-    if (label) parts.push(label);
-  }
-  return parts.join('/');
 }
 
 function getClaimReplySummary(reply) {

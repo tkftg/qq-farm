@@ -1,4 +1,4 @@
-const { getItemById } = require('../config/gameConfig');
+const { getRewardSummary } = require('./reward-summary');
 const { sendMsgAsync } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { toNum, toLong } = require('../utils/utils');
@@ -115,12 +115,11 @@ async function checkAndClaimDogSkillGifts(pendingCountHint) {
       if (pendingCount <= 0) return { claimed: 0, pending: 0, item: null };
 
       const reply = await claimSkillGifts();
-      const item = reply && reply.item || null;
-      const claimed = Math.max(0, toNum(reply && reply.claimed_count)) || Math.max(0, toNum(item && item.count));
-      const itemId = toNum(item && item.id);
-      const itemName = getItemById(itemId)?.name || (itemId > 0 ? `物品#${itemId}` : '同气连枝礼包');
-      if (claimed > 0) logger.info(`拾取${itemName} x${claimed}`, { itemId, count: claimed });
-      return { claimed, pending: Math.max(0, pendingCount - claimed), item };
+      const items = [...(reply.rewards || []), ...(reply.compensated_items || [])];
+      const claimed = Math.max(0, toNum(reply.claimed_count));
+      const pending = getPendingGiftCount(reply);
+      if (claimed > 0) logger.info(`拾取同气连枝礼包 ${getRewardSummary(items)}`, { count: claimed });
+      return { claimed, pending, item: items[0] || null, items };
     } catch (error) {
       logger.warn(`拾取同气连枝礼包失败: ${error?.message || error}`);
       return {

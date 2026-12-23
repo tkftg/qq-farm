@@ -80,6 +80,8 @@ export interface ShopMallItem {
 }
 
 export interface MysteryShopOffer {
+  offers?: MysteryShopOffer[]
+  unitPrice?: number
   active: boolean
   npcId: number
   itemId: number

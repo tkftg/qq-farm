@@ -91,6 +91,10 @@ function ripeLand(landId, plantId = DOGTAIL_PLANT) {
 
 async function loadServices() {
   await require('../src/utils/proto').loadProto();
+  // 本用例只验证收获日志，隔离默认作物黑白名单。
+  const store = require('../src/models/store');
+  store.getStealWhitelist = () => [];
+  store.getPlantBlacklist = () => [];
   return require('../src/services/friend-visit');
 }
 

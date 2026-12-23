@@ -44,6 +44,7 @@ const {
 const {
   normalizeFarmSocialEvents,
   normalizeCropSocialEvents,
+  hasLandSocialItem,
 } = require('../config/intimacy-items');
 const { inspectFriendLands, getFriendRipeSnapshot } = require('./fertilizer-watch');
 
@@ -53,9 +54,6 @@ const RELATION_NAMES = {
   3: '兄弟',
   4: '死党',
 };
-
-const GOLDEN_BUG_ITEM_ID = 301101;
-const GOLDEN_BUG_SOCIAL_TYPE = 2;
 
 // ===== Analyze friend lands =====
 
@@ -107,13 +105,7 @@ function analyzeFriendLands(lands, myGid, friendName = '', options = {}) {
     if (!currentPhase) continue;
 
     const phase = currentPhase.phase;
-    const socialItems = Array.isArray(plant.social_items) ? plant.social_items : [];
-    const alreadyHasGoldenBug = socialItems.some(item => (
-      toNum(item && item.item_id) === GOLDEN_BUG_ITEM_ID &&
-      toNum(item && item.type) === GOLDEN_BUG_SOCIAL_TYPE
-    ));
-
-    if (phase !== PlantPhase.MATURE && phase !== PlantPhase.DEAD && !alreadyHasGoldenBug) {
+    if (phase !== PlantPhase.MATURE && phase !== PlantPhase.DEAD && !hasLandSocialItem(plant)) {
       result.canPutGoldenBug.push(landId);
     }
 

@@ -89,8 +89,11 @@ message Reward {
 }
 
 message SettleView {
+    int64 city_id = 1;
+    int64 hidden_city_id = 2;
     repeated int64 event_id = 3;
     repeated Reward rewards = 4;
+    // 保留结伴旅行回包的扩展字段。
     int64 partner_gid = 5;
     repeated int64 city_ids = 6;
     repeated int64 hidden_city_ids = 7;

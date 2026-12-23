@@ -77,5 +77,7 @@ test('an empty custom user agent is preserved and omitted from the QQ handshake'
     assert.equal(protocol.userAgent, '');
     assert.equal(headers['User-Agent'], undefined);
     assert.equal(headers.Origin, 'https://gate-obt.nqf.qq.com');
-    assert.equal(headers.Referer, 'https://appservice.qq.com/1112386029/1.17.0.3/page-frame.html');
+    const version = require('../src/config/config').CONFIG.clientVersion.split('_')[0];
+    assert.match(version, /^\d+(?:\.\d+)+$/);
+    assert.equal(headers.Referer, `https://appservice.qq.com/1112386029/${version}/page-frame.html`);
 });

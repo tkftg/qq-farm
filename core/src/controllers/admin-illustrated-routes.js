@@ -94,7 +94,11 @@ function registerAdminIllustratedRoutes({
           }),
         ),
       );
-      const summary = summarizeIllustratedItems(items);
+      const summary = {
+        ...summarizeIllustratedItems(items),
+        hasClaimableReward: !!illustratedList?.has_claimable_reward,
+        hasClaimedReward: !!illustratedList?.has_claimed_reward,
+      };
 
       adminLogger.info("图鉴列表返回", {
         total: summary.total,

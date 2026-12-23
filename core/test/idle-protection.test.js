@@ -83,7 +83,7 @@ function wireHarness() {
     process: { env: { FARM_ACCOUNT_ID: 'synthetic-idle-account' } },
     getStoreModule: () => ({ getPauseRemainMs: () => paused }),
     ws: { readyState: 1, send: () => { sent++; } }, WebSocket: { OPEN: 1 },
-    clientSeq: 1, pendingCallbacks: new Map(),
+    sendChain: Promise.resolve(), clientSeq: 1, pendingCallbacks: new Map(),
     encodeMsg: async () => Buffer.from('synthetic'),
     requestGovernor: { checkRequest: () => { governed++; return { allowed: true }; }, recordSent: () => { recorded++; } },
     networkScheduler: { setTimeoutTask: (key, delay, fn) => timers.set(key, fn), clear: key => timers.delete(key) },
@@ -113,6 +113,7 @@ test('wire guard blocks all business paths without budget accounting, heartbeat 
 test('a pause beginning during encoding cancels the queued send and clears callbacks and timeouts', async () => {
   const h = wireHarness(); h.blockEncoding();
   const pending = h.context.sendMsgAsync('gamepb.plantpb.PlantService', 'Harvest', Buffer.alloc(0));
+  await Promise.resolve(); // 等待串行队列进入 encodeMsg
   h.pause(60_000); h.release();
   await assert.rejects(pending, { code: 'LOCAL_BUSINESS_PAUSED' });
   assert.deepEqual(h.counters(), { sent: 0, governed: 1, recorded: 0 });
@@ -124,7 +125,7 @@ test('real unified scheduling converts a long nap to protection and resumes at i
   const ctx = {
     unifiedSchedulerRunning: true, loginReady: true, Date: { now: () => now },
     nextFarmRunAt: now + 180_000, nextHelpRunAt: now + 240_000,
-    nextPastureRunAt: now + 200_000, pastureTaskRunning: false, runPastureTick: async () => {},
+    nextPetTravelRunAt: now + 220_000, nextPastureRunAt: now + 200_000, pastureTaskRunning: false, runPastureTick: async () => {},
     pauseRemainMsNow: () => Math.max(0, protectedUntil - now),
     getFriendQuietHours: () => ({ idleProtectionEnabled: true }),
     setIdleProtectionUntil: n => { protectedUntil = n; }, planIdleProtection: protection.planIdleProtection,
@@ -150,7 +151,7 @@ test('queued push fast-lane rechecks protection before harvest, with normal beha
     getPauseRemainMs: () => paused, toNum: Number, isPriorityGid: () => true,
     friendActivity: { isFriendOnlineRecently: () => true }, fastLaneRipeLandIds: () => [1],
     fastLaneRecent: new Map(), fastLaneInFlight: new Map([[42, oldRun]]),
-    getStealDelaySeconds: () => 0,
+    getStealDelaySeconds: () => 0, getStealWhitelist: () => [], getPlantBlacklist: () => [],
     stealHarvest: async () => { calls++; return {}; }, sumHarvestItemCount: () => ({ total: 1 }),
     recordOperation() {}, log() {}, recordEvent() {}, fastLaneDailyText: () => '', sellAllFruits: async () => {},
   };

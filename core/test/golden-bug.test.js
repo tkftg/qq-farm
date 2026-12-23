@@ -27,8 +27,8 @@ test.before(async () => {
 test('farming reply decodes the captured 720 exp golden bug clear reward', () => {
   const reply = proto.farmingReply.decode(Buffer.from('1a0a0801120608cd0810d005', 'hex'));
 
-  assert.equal(Number(reply.social_rewards[0].items[0].id), 1101);
-  assert.equal(Number(reply.social_rewards[0].items[0].count), 720);
+  assert.equal(Number(reply.land_op_drops[0].rewards[0].id), 1101);
+  assert.equal(Number(reply.land_op_drops[0].rewards[0].count), 720);
 });
 
 test('golden bug request matches the captured client payload', () => {
@@ -36,7 +36,7 @@ test('golden bug request matches the captured client payload', () => {
     host_gid: 1212748551,
     land_ids: [24],
     item_id: 301101,
-    social_type: 2,
+    reason: 2,
   })).finish();
 
   assert.equal(payload.toString('hex'), '0887a6a4c20412011818adb0122802');
@@ -48,10 +48,10 @@ test('golden bug reply decodes its limit, reward, cost, and land marker', () => 
   assert.equal(Number(reply.operation_limits[0].id), 10015);
   assert.equal(Number(reply.operation_limits[0].day_times), 1);
   assert.equal(Number(reply.operation_limits[0].day_times_lt), 100);
-  assert.equal(Number(reply.rewards[0].items[0].id), 1101);
-  assert.equal(Number(reply.rewards[0].items[0].count), 30);
-  assert.equal(Number(reply.costs[0].items[0].id), 301101);
-  assert.equal(Number(reply.costs[0].items[0].count), 1);
+  assert.equal(Number(reply.land_op_drops[0].rewards[0].id), 1101);
+  assert.equal(Number(reply.land_op_drops[0].rewards[0].count), 30);
+  assert.equal(Number(reply.land_social_item_info[0].items[0].id), 301101);
+  assert.equal(Number(reply.land_social_item_info[0].items[0].count), 1);
   assert.equal(Number(reply.land[0].plant.social_items[0].item_id), 301101);
   assert.equal(Number(reply.land[0].plant.social_items[0].owner_gid), 1214475911);
 });
@@ -64,7 +64,7 @@ test('land analyzers keep golden bugs separate from ordinary insects', () => {
       id: 1020029,
       phases: [{ phase: 3, begin_time: 1 }],
       insect_owners: [],
-      social_items: [{ item_id: 301101, type: 2, owner_gid: 123 }],
+      social_items: [{ item_id: 301101, type: 1, sub_type: 2, owner_gid: 123 }],
     },
   };
 
@@ -76,6 +76,13 @@ test('land analyzers keep golden bugs separate from ordinary insects', () => {
   assert.deepEqual(friend.canPutGoldenBug, []);
 
   land.plant.social_items = [];
+  land.plant.crop_social_events = [{ item_id: 301101 }];
+  assert.deepEqual(analyzeLands([land]).needGoldenBug, [7]);
+  assert.deepEqual(analyzeFriendLands([land], 456).canPutGoldenBug, []);
+  land.plant.crop_social_events = [{ item_id: 301102 }];
+  assert.deepEqual(analyzeLands([land]).needGoldenBug, []);
+  assert.deepEqual(analyzeFriendLands([land], 456).canPutGoldenBug, []);
+  land.plant.crop_social_events = [];
   assert.deepEqual(analyzeFriendLands([land], 456).canPutGoldenBug, [7]);
 });
 

@@ -6,8 +6,7 @@ const assert = require('node:assert/strict');
 // warehouse 每轮打 "bag contains items missing from local item index"。
 // 规律已由 14 条已登记条目验证：1040000+X ↔ 植物 1020000+X。
 // 1041435 有官方 Plant 行（森野柿子）所以逐条登记；
-// 1042254 的植物 1022254 在所有配置里都不存在，只能按 ID 结构推导出占位名，
-// 不允许猜中文名。
+// 1042254 与 1022254 后续已在活动配置中登记，未知编号仍需保留占位名。
 
 const { getItemById, getPlantById, getAllPlants, loadConfigs } = require('../src/config/gameConfig');
 
@@ -29,14 +28,18 @@ test('1041435 登记为黄金·森野柿子，且植物有官方行', () => {
   assert.equal(plant.fruit.id, 41435);
 });
 
-test('1042254 的植物缺失时只给占位名，不编造中文名', () => {
-  const item = getItemById(1042254);
-  assert.ok(item, '1042254 应能识别为黄金果实');
+test('1042254 优先使用已登记的天山红枫，缺失植物的编号仍给占位名', () => {
+  const registered = getItemById(1042254);
+  assert.equal(registered.name, '黄金·天山红枫');
+  assert.equal(registered.type, 17);
+  assert.ok(!registered.derived);
+  assert.equal(getPlantById(1022254).name, '天山红枫');
+  const item = getItemById(1049999);
   assert.equal(item.type, 17);
-  assert.equal(item.asset_name, 'gold/Crop_2254');
+  assert.equal(item.asset_name, 'gold/Crop_9999');
   assert.equal(item.derived, true);
-  assert.equal(item.name, '黄金果实2254');
-  assert.ok(!getPlantById(1022254), '1022254 不应被凭空造出来');
+  assert.equal(item.name, '黄金果实9999');
+  assert.ok(!getPlantById(1029999));
 });
 
 test('推导规则覆盖整个 104 段且不越界', () => {

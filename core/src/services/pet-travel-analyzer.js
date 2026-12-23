@@ -425,7 +425,13 @@ function analyzeTravelSummary(summary, dogInfoReply = null, nowMs = Date.now()) 
 
     const pendingRaw = safe.pending || null;
     const pendingRewards = normalizeRewardList(pendingRaw && pendingRaw.rewards);
-    const pendingCities = (Array.isArray(pendingRaw && pendingRaw.city_ids) ? pendingRaw.city_ids : [])
+    const pendingCityIds = [
+        pendingRaw?.city_id,
+        ...(Array.isArray(pendingRaw?.city_ids) ? pendingRaw.city_ids : []),
+        pendingRaw?.hidden_city_id,
+        ...(Array.isArray(pendingRaw?.hidden_city_ids) ? pendingRaw.hidden_city_ids : []),
+    ].map(toNum).filter(cid => cid > 0);
+    const pendingCities = [...new Set(pendingCityIds)]
         .map(cid => ({ cityId: toNum(cid), name: getCityMeta(cid)?.name || `城市#${cid}` }));
     const hasPendingSettle = activePhase === TRAVEL_PET_PHASE.PENDING_CLAIM
         || pendingRewards.length > 0

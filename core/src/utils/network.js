@@ -485,7 +485,7 @@ function summarizeLandsForLog(lands) {
         if (insect) bits.push(`虫by[${insect}]`);
         if (stealers) bits.push(`偷by[${stealers}]`);
         const items = (p.social_items || [])
-            .map(it => `${toNum(it && it.owner_gid)}:${toNum(it && it.item_id)}x${toNum(it && it.count)}`)
+            .map(it => `${toNum(it && it.owner_gid)}:${toNum(it && it.item_id)}`)
             .filter(Boolean);
         if (items.length) bits.push(`道具[${items.join(',')}]`);
         return bits.join(' ');

@@ -140,6 +140,7 @@ const STAR_SUB_ACTIVITY_DEFS = [
 const QINGMEI_ACTIVITY_ID = 2026081200;
 const QINGMEI_SEED_CLAIM_ACTIVITY_ID = 2026081201;
 const QINGMEI_WINE_ACTIVITY_ID = 2026081202;
+const QINGMEI_SHARE_ID = 11; // confShareID.QingMeiNiangJiuActivity
 const QINGMEI_SEED_CLAIM_CMD = 4;
 const QINGMEI_SEED_CLAIM_TYPE = 3;
 const QINGMEI_WINE_PREVIEW_CMD = 14;
@@ -1313,20 +1314,11 @@ async function reportQingmeiShareForDouble() {
   }
 
   const reportRequest = types.ReportShareRequest.encode(
-    types.ReportShareRequest.create({ shared: true })
+    types.ReportShareRequest.create({ share_id: QINGMEI_SHARE_ID })
   ).finish();
   const { body: reportBody } = await sendMsgAsync('gamepb.sharepb.ShareService', 'ReportShare', reportRequest);
-  const reportResult = types.ReportShareReply.decode(reportBody);
-
-  if (reportResult && Object.hasOwn(reportResult, 'success') && !reportResult.success) {
-    throw new Error('青梅酿分享上报失败');
-  }
-
-  return {
-    canShare: !!checkResult?.can_share,
-    shared: true,
-    success: reportResult?.success !== false,
-  };
+  types.ReportShareReply.decode(reportBody);
+  return { canShare: !!checkResult?.can_share, shared: true, success: true };
 }
 
 async function getSeasonInfoRaw() {

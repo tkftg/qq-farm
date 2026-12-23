@@ -86,12 +86,9 @@ const currentDiamond = computed(() => statusStore.currentStatusReady
   ? status.value?.status?.diamond ?? userDiamond.value
   : userDiamond.value)
 const isAnyLoading = computed(() => loading.value || rareLoading.value || petLoading.value || decorationLoading.value || mallLoading.value || mysteryLoading.value)
-const mysteryBalance = computed(() => {
-  if (mysteryOffer.value?.currencyId === 1002)
-    return currentCoupon.value
-  if (mysteryOffer.value?.currencyId === 1005)
-    return userGoldBean.value
-  return currentGold.value
+const activeMysteryOffers = computed(() => {
+  const shop = mysteryOffer.value
+  return shop ? (shop.offers ?? [shop]).filter(offer => offer.active) : []
 })
 const {
   canAffordGoods,
@@ -864,9 +861,10 @@ onUnmounted(() => {
         </div>
         <ShopEmptyState v-if="!mysteryOffer?.active" :message="activeEmptyMessage" />
         <MysteryGoodsCard
-          v-else
-          :offer="mysteryOffer"
-          :balance="mysteryBalance"
+          v-for="offer in activeMysteryOffers"
+          :key="offer.npcId"
+          :offer="offer"
+          :balance="[1001, 1002, 1004, 1005].includes(offer.currencyId) ? getMallCurrencyBalance(offer) : 0"
           :loading="confirmLoading"
           @buy="confirmBuyMysteryGoods"
           @abandon="confirmAbandonMysteryMerchant"
