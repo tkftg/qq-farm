@@ -455,7 +455,10 @@ onMounted(() => {
         <h4 class="mb-3 text-sm font-semibold text-gray-900 dark:text-gray-100">
           成就目标列表 ({{ achieveData?.completedGoalCount ?? 0 }}/{{ achieveData?.totalGoalCount ?? 0 }})
         </h4>
-        <div v-if="!achieveData?.goals?.length" class="py-8 text-center text-sm text-gray-400">
+        <div v-if="achieveData?.unavailableReason" class="py-8 text-center text-sm text-amber-600 dark:text-amber-300">
+          {{ achieveData.unavailableReason }}
+        </div>
+        <div v-else-if="!achieveData?.goals?.length" class="py-8 text-center text-sm text-gray-400">
           暂无成就目标数据（请确保账号在线并已开启当前赛季）
         </div>
         <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2">

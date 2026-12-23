@@ -2480,6 +2480,7 @@ function normalizeSeasonInfo(rawBody) {
 
   return {
     ...passport,
+    seasonId: getProtoNumber(seasonEntries, 1),
     seasonTitle: getProtoString(seasonEntries, 2, HELU_TITLE),
     seasonStatus: getProtoNumber(seasonEntries, 3),
     startTime: getProtoNumber(seasonEntries, 5),
@@ -3429,6 +3430,8 @@ module.exports = {
   HELU_DRAW_CMD,
   getActivityGroup,
   listActivityGroups,
+  getSeasonPassport,
+  getSeasonInfo: getSeasonPassport,
   normalizeCoreItem,
   getActivityDiscoveryList,
   getActivityGroupSnapshot,

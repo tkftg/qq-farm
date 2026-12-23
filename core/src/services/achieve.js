@@ -14,12 +14,12 @@ const { getItemById, getItemImageById } = require('../config/gameConfig');
 const { isAutomationOn } = require('../models/store');
 const { getRewardSummary } = require('./reward-summary');
 const { createModuleLogger } = require('./logger');
-const { getSeasonInfo } = require('./activity');
+const { getSeasonPassport, getSeasonInfo } = require('./activity');
 
 const ACHIEVE_SERVICE = 'gamepb.achievepb.AchieveService';
 const SCOPE_KIND_SEASON = 1;
-const FALLBACK_SEASON_ID = 2026060100;
 const PANEL_CACHE_MS = 30 * 1000;
+const AUTO_ERROR_COOLDOWN_MS = 30 * 60 * 1000;
 
 const logger = createModuleLogger('achieve');
 
@@ -27,6 +27,7 @@ let cachedOverview = null;
 let cachedOverviewAt = 0;
 let cachedScopeKey = '';
 let autoClaimRunning = false;
+let autoCooldownUntil = 0;
 
 function normalizeItem(raw) {
     const id = toNum(raw?.id);
@@ -43,16 +44,31 @@ function normalizeItem(raw) {
 async function resolveScope(scopeKind = SCOPE_KIND_SEASON, scopeId = 0) {
     const kind = toNum(scopeKind) || SCOPE_KIND_SEASON;
     let id = toNum(scopeId);
+    let seasonTitle = '';
     if (id <= 0 && kind === SCOPE_KIND_SEASON) {
         try {
-            const season = await getSeasonInfo();
-            id = toNum(season?.seasonId || season?.season_id || season?.id);
+            const seasonFetcher = typeof getSeasonInfo === 'function' ? getSeasonInfo : getSeasonPassport;
+            if (typeof seasonFetcher === 'function') {
+                const season = await seasonFetcher();
+                id = toNum(season?.seasonId || season?.season_id || season?.id);
+                seasonTitle = String(season?.seasonTitle || season?.title || '');
+            }
         } catch {
-            // 读取赛季信息失败时回退默认赛季 ID
+            // 读取赛季信息失败
         }
-        if (id <= 0) id = FALLBACK_SEASON_ID;
     }
-    return { scopeKind: kind, scopeId: id };
+    return { scopeKind: kind, scopeId: id, seasonTitle };
+}
+
+function isScopeUnavailableError(err) {
+    const code = Number(err?.code || 0);
+    const msg = String(err?.message || '');
+    return code === 1038001
+        || code === 1038002
+        || code === 1020001
+        || msg.includes('1038001')
+        || msg.includes('1038002')
+        || msg.includes('1020001');
 }
 
 function normalizeScopeView(scope, fallbackKind, fallbackId) {
@@ -138,6 +154,16 @@ function invalidateAchieveCache() {
 
 async function getAchieveOverview({ scopeKind = SCOPE_KIND_SEASON, scopeId = 0, force = false } = {}) {
     const scope = await resolveScope(scopeKind, scopeId);
+    if (scope.scopeId <= 0) {
+        return {
+            ...normalizeScopeView(null, scope.scopeKind, 0),
+            available: false,
+            seasonTitle: scope.seasonTitle,
+            unavailableReason: '当前暂无进行中的赛季成就',
+            fetchedAt: Date.now(),
+        };
+    }
+
     const key = `${scope.scopeKind}:${scope.scopeId}`;
     const now = Date.now();
     if (!force && cachedOverview && cachedScopeKey === key && now - cachedOverviewAt < PANEL_CACHE_MS) {
@@ -150,14 +176,38 @@ async function getAchieveOverview({ scopeKind = SCOPE_KIND_SEASON, scopeId = 0, 
             scope_id: toLong(scope.scopeId),
         })
     ).finish();
-    const { body } = await sendMsgAsync(ACHIEVE_SERVICE, 'GetScopeView', req);
-    const reply = types.AchieveGetScopeViewReply.decode(body);
-    const normalized = normalizeScopeView(reply?.scope, scope.scopeKind, scope.scopeId);
+    try {
+        const { body } = await sendMsgAsync(ACHIEVE_SERVICE, 'GetScopeView', req, 15_000, {
+            breakerExemptBusinessError: true,
+        });
+        const reply = types.AchieveGetScopeViewReply.decode(body);
+        const normalized = {
+            ...normalizeScopeView(reply?.scope, scope.scopeKind, scope.scopeId),
+            available: true,
+            seasonTitle: scope.seasonTitle,
+            unavailableReason: '',
+        };
 
-    cachedOverview = normalized;
-    cachedOverviewAt = Date.now();
-    cachedScopeKey = key;
-    return normalized;
+        cachedOverview = normalized;
+        cachedOverviewAt = Date.now();
+        cachedScopeKey = key;
+        return normalized;
+    } catch (err) {
+        if (isScopeUnavailableError(err)) {
+            const unavailable = {
+                ...normalizeScopeView(null, scope.scopeKind, scope.scopeId),
+                available: false,
+                seasonTitle: scope.seasonTitle,
+                unavailableReason: `当前赛季(#${scope.scopeId})暂未开启成就画卷`,
+                fetchedAt: Date.now(),
+            };
+            cachedOverview = unavailable;
+            cachedOverviewAt = Date.now();
+            cachedScopeKey = key;
+            return unavailable;
+        }
+        throw err;
+    }
 }
 
 async function claimAchieveGoal(goalId = 0, { scopeKind = SCOPE_KIND_SEASON, scopeId = 0 } = {}) {
@@ -256,11 +306,20 @@ async function checkAndClaimAchieveRewards() {
     if (!isConnected()) return { skipped: true, reason: 'disconnected' };
     if (!isAutomationOn('achieve_auto_claim')) return { skipped: true, reason: 'disabled' };
     if (autoClaimRunning) return { skipped: true, reason: 'busy' };
+    if (Date.now() < autoCooldownUntil) return { skipped: true, reason: 'cooldown' };
 
     autoClaimRunning = true;
     try {
-        return await claimAllAchieveRewards({ silent: false });
+        const res = await claimAllAchieveRewards({ silent: false });
+        if (res?.overview?.available === false) {
+            autoCooldownUntil = Date.now() + AUTO_ERROR_COOLDOWN_MS;
+        }
+        return res;
     } catch (err) {
+        if (isScopeUnavailableError(err)) {
+            autoCooldownUntil = Date.now() + AUTO_ERROR_COOLDOWN_MS;
+            return { ok: false, skipped: true, reason: 'scope_unavailable', error: String(err?.message || err) };
+        }
         logger.warn(`自动领取成就奖励失败: ${err?.message || err}`);
         return { ok: false, error: String(err?.message || err) };
     } finally {
