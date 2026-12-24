@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package gamepb.guidepb;
+
+import "corepb.proto";
+
+// 新手/弱引导任务服务（对照 2026-12-23 PC QQ 源码 guidepb.ts）
+service GuideService {
+    rpc SetCurrNode(SetCurrNodeRequest) returns (SetCurrNodeReply);
+    rpc GetInfo(GetInfoRequest) returns (GetInfoReply);
+    rpc SetWeakGuideNodeComplete(SetWeakGuideNodeCompleteRequest) returns (SetWeakGuideNodeCompleteReply);
+    rpc ClaimWeakGuideReward(ClaimWeakGuideRewardRequest) returns (ClaimWeakGuideRewardReply);
+}
+
+message SetCurrNodeRequest {
+    int64 node_id = 1;
+}
+
+message SetCurrNodeReply {}
+
+message GetInfoRequest {}
+
+message WeakGuideNode {
+    int64 id = 1;
+    int32 status = 2; // 1=已完成可领奖, 3=已领取
+    repeated corepb.Item items = 3;
+}
+
+message GuideInfo {
+    int64 curr_node_id = 1;
+    repeated WeakGuideNode weak_guide_nodes = 2;
+    int64 guide_version = 3;
+}
+
+message GetInfoReply {
+    GuideInfo info = 1;
+}
+
+message SetWeakGuideNodeCompleteRequest {
+    int64 node_id = 1;
+}
+
+message SetWeakGuideNodeCompleteReply {
+    WeakGuideNode node = 1;
+}
+
+message ClaimWeakGuideRewardRequest {
+    int64 node_id = 1;
+}
+
+message ClaimWeakGuideRewardReply {
+    WeakGuideNode node = 1;
+}

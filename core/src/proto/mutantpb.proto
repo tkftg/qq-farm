@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package gamepb.mutantpb;
+
+import "corepb.proto";
+
+// 变异图鉴服务（对照 2026-12-23 PC QQ 源码 mutantpb.ts）
+service MutantService {
+    rpc GetSystemOpenInfo(GetSystemOpenInfoRequest) returns (GetSystemOpenInfoReply);
+    rpc ReadMutantBook(ReadMutantBookRequest) returns (ReadMutantBookReply);
+}
+
+message GetSystemOpenInfoRequest {}
+
+message GetSystemOpenInfoReply {
+    string tips = 1;
+    repeated corepb.Item reward = 2;
+}
+
+message ReadMutantBookRequest {
+    int32 book_type = 1;
+}
+
+message ReadMutantBookReply {
+    int32 code = 1;
+}

@@ -508,6 +508,123 @@ function registerAdminExtraFeaturesRoutes({
             sendProviderError(res, error);
         }
     });
+
+    // ==================== ⑨ 牧场装饰与装饰奖励 ====================
+    app.get('/api/ranch-decor', async (req, res) => {
+        const accountId = requireAccessibleAccount(req, res, getAccountIdFromRequest, canAccessAccount);
+        if (!accountId) return;
+        try {
+            const force = req.query.force === '1' || req.query.force === 'true';
+            const clearRedDot = req.query.clearRedDot === '1' || req.query.clearRedDot === 'true';
+            res.json({ ok: true, data: await provider.getRanchDecorOverview(accountId, { force, clearRedDot }) });
+        } catch (error) {
+            sendProviderError(res, error);
+        }
+    });
+
+    app.post('/api/ranch-decor/place', async (req, res) => {
+        const accountId = requireAccessibleAccount(req, res, getAccountIdFromRequest, canAccessAccount);
+        if (!accountId) return;
+        try {
+            res.json({ ok: true, data: await provider.placeRanchDecor(accountId, req.body || {}) });
+        } catch (error) {
+            sendProviderError(res, error);
+        }
+    });
+
+    app.post('/api/ranch-decor/recall', async (req, res) => {
+        const accountId = requireAccessibleAccount(req, res, getAccountIdFromRequest, canAccessAccount);
+        if (!accountId) return;
+        try {
+            res.json({ ok: true, data: await provider.recallRanchDecor(accountId, req.body?.entityId) });
+        } catch (error) {
+            sendProviderError(res, error);
+        }
+    });
+
+    app.post('/api/ranch-decor/claim', async (req, res) => {
+        const accountId = requireAccessibleAccount(req, res, getAccountIdFromRequest, canAccessAccount);
+        if (!accountId) return;
+        try {
+            res.json({ ok: true, data: await provider.claimRanchDecorRewards(accountId) });
+        } catch (error) {
+            sendProviderError(res, error);
+        }
+    });
+
+    // ==================== ⑩ 地块扫雪 / 社交道具清理 ====================
+    app.get('/api/land-social', async (req, res) => {
+        const accountId = requireAccessibleAccount(req, res, getAccountIdFromRequest, canAccessAccount);
+        if (!accountId) return;
+        try {
+            res.json({ ok: true, data: await provider.getOwnLandSocialItems(accountId) });
+        } catch (error) {
+            sendProviderError(res, error);
+        }
+    });
+
+    app.post('/api/land-social/clean', async (req, res) => {
+        const accountId = requireAccessibleAccount(req, res, getAccountIdFromRequest, canAccessAccount);
+        if (!accountId) return;
+        try {
+            const body = req.body || {};
+            res.json({
+                ok: true,
+                data: await provider.cleanLandSocialItems(accountId, {
+                    landIds: Array.isArray(body.landIds) ? body.landIds : [],
+                    itemIds: Array.isArray(body.itemIds) ? body.itemIds : [],
+                }),
+            });
+        } catch (error) {
+            sendProviderError(res, error);
+        }
+    });
+
+    // ==================== ⑪ 变异图鉴 ====================
+    app.get('/api/mutant-book', async (req, res) => {
+        const accountId = requireAccessibleAccount(req, res, getAccountIdFromRequest, canAccessAccount);
+        if (!accountId) return;
+        try {
+            res.json({ ok: true, data: await provider.getMutantBookOverview(accountId) });
+        } catch (error) {
+            sendProviderError(res, error);
+        }
+    });
+
+    app.post('/api/mutant-book/read', async (req, res) => {
+        const accountId = requireAccessibleAccount(req, res, getAccountIdFromRequest, canAccessAccount);
+        if (!accountId) return;
+        try {
+            res.json({ ok: true, data: await provider.markMutantBookRead(accountId, Number(req.body?.bookType) || 0) });
+        } catch (error) {
+            sendProviderError(res, error);
+        }
+    });
+
+    // ==================== ⑫ 弱引导任务领奖 ====================
+    app.get('/api/guide', async (req, res) => {
+        const accountId = requireAccessibleAccount(req, res, getAccountIdFromRequest, canAccessAccount);
+        if (!accountId) return;
+        try {
+            res.json({ ok: true, data: await provider.getGuideOverview(accountId) });
+        } catch (error) {
+            sendProviderError(res, error);
+        }
+    });
+
+    app.post('/api/guide/claim', async (req, res) => {
+        const accountId = requireAccessibleAccount(req, res, getAccountIdFromRequest, canAccessAccount);
+        if (!accountId) return;
+        try {
+            const nodeId = Number(req.body?.nodeId) || 0;
+            const data = nodeId > 0
+                ? await provider.claimWeakGuideReward(accountId, nodeId)
+                : await provider.claimAllWeakGuideRewards(accountId);
+            res.json({ ok: true, data });
+        } catch (error) {
+            sendProviderError(res, error);
+        }
+    });
 }
 
 module.exports = { registerAdminExtraFeaturesRoutes };

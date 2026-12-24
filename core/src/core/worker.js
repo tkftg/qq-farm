@@ -384,6 +384,9 @@ async function runDailyRoutines(force = false) {
         await require('../services/solar-terms-v2').checkAndClaimSolarTermsV2().catch(() => null);
         await require('../services/weather').checkAndAutoCollectWeather().catch(() => null);
         await require('../services/order').checkAndAutoSubmitOrders().catch(() => null);
+        await require('../services/ranch-decor').checkAndClaimRanchDecorRewards().catch(() => null);
+        await require('../services/land-social-clean').checkAndCleanOwnSocialItems().catch(() => null);
+        await require('../services/guide').checkAndClaimWeakGuideRewards().catch(() => null);
     } catch (err) {
         log('系统', `每日任务调度失败: ${  err.message}`, {
             module: 'system',
@@ -2696,6 +2699,40 @@ async function handleApiCall(msg) {
                 break;
             case 'submitAllSubmittableOrders':
                 result = await require('../services/order').submitAllSubmittableOrders({ silent: false });
+                break;
+            case 'getRanchDecorOverview':
+                result = await require('../services/ranch-decor').getRanchDecorOverview(args[0] || {});
+                break;
+            case 'placeRanchDecor':
+                result = await require('../services/ranch-decor').placeRanchDecor(args[0] || {});
+                break;
+            case 'recallRanchDecor':
+                result = await require('../services/ranch-decor').recallRanchDecor(args[0]);
+                break;
+            case 'claimRanchDecorRewards':
+                result = await require('../services/ranch-decor').claimRanchDecorRewards();
+                break;
+            case 'getOwnLandSocialItems':
+                result = await require('../services/land-social-clean').getOwnLandSocialItems();
+                break;
+            case 'cleanLandSocialItems':
+                result = await require('../services/land-social-clean').cleanLandSocialItems(args[0] || {});
+                require('../services/farm-land-analyzer').invalidatePanelLandsCache();
+                break;
+            case 'getMutantBookOverview':
+                result = await require('../services/mutant-book').getMutantBookOverview();
+                break;
+            case 'markMutantBookRead':
+                result = await require('../services/mutant-book').markMutantBookRead(args[0] || 0);
+                break;
+            case 'getGuideOverview':
+                result = await require('../services/guide').getGuideOverview();
+                break;
+            case 'claimWeakGuideReward':
+                result = await require('../services/guide').claimWeakGuideReward(args[0]);
+                break;
+            case 'claimAllWeakGuideRewards':
+                result = await require('../services/guide').claimAllWeakGuideRewards();
                 break;
             case 'getMsgBoardMessages':
                 result = await require('../services/msgboard').getMessageList(args[0] || {});

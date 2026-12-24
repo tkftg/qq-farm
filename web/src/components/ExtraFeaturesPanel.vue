@@ -18,6 +18,10 @@ const extraPanels = {
   friends: defineAsyncComponent(() => import('./tools/Social.vue')),
   community: defineAsyncComponent(() => import('./tools/Community.vue')),
   benefits: defineAsyncComponent(() => import('./tools/Benefits.vue')),
+  ranchDecor: defineAsyncComponent(() => import('./tools/RanchDecor.vue')),
+  landSocial: defineAsyncComponent(() => import('./tools/LandSocialClean.vue')),
+  mutantBook: defineAsyncComponent(() => import('./tools/MutantBook.vue')),
+  weakGuide: defineAsyncComponent(() => import('./tools/WeakGuide.vue')),
 }
 const DogCare = defineAsyncComponent(() => import('./tools/DogCare.vue'))
 type SubTabKey = keyof typeof extraPanels | 'achieve' | 'solar' | 'weather' | 'orders' | 'giftcode' | 'dog'
@@ -37,6 +41,10 @@ const SUB_TABS: Array<{ key: SubTabKey, label: string, icon: string }> = [
   { key: 'friends', label: '游戏好友', icon: 'i-carbon-user-multiple' },
   { key: 'community', label: '社区', icon: 'i-carbon-group' },
   { key: 'benefits', label: '福利中心', icon: 'i-carbon-gift' },
+  { key: 'ranchDecor', label: '牧场装饰', icon: 'i-carbon-star' },
+  { key: 'landSocial', label: '地块扫雪', icon: 'i-carbon-snow-scattered' },
+  { key: 'mutantBook', label: '变异图鉴', icon: 'i-carbon-book' },
+  { key: 'weakGuide', label: '弱引导领奖', icon: 'i-carbon-checkmark-outline' },
 ]
 
 const accountStore = useAccountStore()

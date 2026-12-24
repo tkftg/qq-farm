@@ -76,6 +76,9 @@ async function performLoad() {
         getResourcePath('proto', 'giftcode.proto'),
         getResourcePath('proto', 'orderpb.proto'),
         getResourcePath('proto', 'msgboardpb.proto'),
+        getResourcePath('proto', 'ranchdecorpb.proto'),
+        getResourcePath('proto', 'mutantpb.proto'),
+        getResourcePath('proto', 'guidepb.proto'),
         getResourcePath('proto', 'avatarframepb.proto'),
         getResourcePath('proto', 'skinpb.proto'),
         getResourcePath('proto', 'qqgrouppb.proto'),
@@ -122,6 +125,8 @@ async function performLoad() {
     resolved.PutWeedsReply = newRoot.lookupType('gamepb.plantpb.PutWeedsReply');
     resolved.PutSocialItemRequest = newRoot.lookupType('gamepb.plantpb.PutSocialItemRequest');
     resolved.PutSocialItemReply = newRoot.lookupType('gamepb.plantpb.PutSocialItemReply');
+    resolved.CleanSocialItemsRequest = newRoot.lookupType('gamepb.plantpb.CleanSocialItemsRequest');
+    resolved.CleanSocialItemsReply = newRoot.lookupType('gamepb.plantpb.CleanSocialItemsReply');
     resolved.UpgradeLandRequest = newRoot.lookupType('gamepb.plantpb.UpgradeLandRequest');
     resolved.UpgradeLandReply = newRoot.lookupType('gamepb.plantpb.UpgradeLandReply');
     resolved.UnlockLandRequest = newRoot.lookupType('gamepb.plantpb.UnlockLandRequest');
@@ -461,6 +466,30 @@ async function performLoad() {
             for (const def of msgBoardPkg.nestedArray) {
                 if (!def.name || !(def instanceof protobuf.Type)) continue;
                 resolved[`MsgBoard${def.name}`] = def;
+            }
+        }
+        // 牧场装饰（gamepb.ranchdecorpb）使用 `RanchDecor<Name>` 前缀
+        const ranchDecorPkg = newRoot.lookup('gamepb.ranchdecorpb');
+        if (ranchDecorPkg) {
+            for (const def of ranchDecorPkg.nestedArray) {
+                if (!def.name || !(def instanceof protobuf.Type)) continue;
+                resolved[`RanchDecor${def.name}`] = def;
+            }
+        }
+        // 变异图鉴（gamepb.mutantpb）使用 `Mutant<Name>` 前缀
+        const mutantPkg = newRoot.lookup('gamepb.mutantpb');
+        if (mutantPkg) {
+            for (const def of mutantPkg.nestedArray) {
+                if (!def.name || !(def instanceof protobuf.Type)) continue;
+                resolved[`Mutant${def.name}`] = def;
+            }
+        }
+        // 弱引导（gamepb.guidepb）使用 `Guide<Name>` 前缀
+        const guidePkg = newRoot.lookup('gamepb.guidepb');
+        if (guidePkg) {
+            for (const def of guidePkg.nestedArray) {
+                if (!def.name || !(def instanceof protobuf.Type)) continue;
+                resolved[`Guide${def.name}`] = def;
             }
         }
     }

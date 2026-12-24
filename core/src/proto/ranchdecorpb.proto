@@ -1,0 +1,115 @@
+syntax = "proto3";
+
+package gamepb.ranchdecorpb;
+
+import "corepb.proto";
+
+// 牧场装饰与装饰奖励服务（对照 2026-12-23 PC QQ 源码 ranchdecorpb.ts）
+service RanchDecorService {
+    rpc GetRanchDecorPanel(GetRanchDecorPanelRequest) returns (GetRanchDecorPanelReply);
+    rpc PlaceDecor(PlaceDecorRequest) returns (PlaceDecorReply);
+    rpc RecallDecor(RecallDecorRequest) returns (RecallDecorReply);
+    rpc ClaimDecorRewards(ClaimDecorRewardsRequest) returns (ClaimDecorRewardsReply);
+}
+
+message DecorPos {
+    int32 pos_x = 1;
+    int32 pos_y = 2;
+}
+
+message DecorRewardView {
+    int32 pending_count = 1;
+    int32 max_count = 2;
+    int64 next_reward_at_ms = 3;
+    int64 interval_ms = 4;
+}
+
+message RoamingAnimalDecorData {
+    corepb.Item item = 1;
+}
+
+message GridBuildingDecorData {
+    DecorPos pos = 1;
+    int32 rotation = 2;
+}
+
+message RanchDecorItemView {
+    int32 kind = 1;
+    bool is_placed = 2;
+    int64 entity_id = 3;
+    int64 item_uid = 4;
+    int64 item_id = 5;
+    int64 placed_at_ms = 6;
+    int64 unequip_ready_at_ms = 7;
+    DecorRewardView reward = 8;
+    RoamingAnimalDecorData roaming_animal = 10;
+    GridBuildingDecorData grid_building = 11;
+}
+
+message AuraSeriesView {
+    int32 series_id = 1;
+    int32 attr_id = 2;
+    int32 placed_count = 3;
+    int32 active_threshold = 4;
+    int64 bond_bonus_bp = 5;
+    int64 unit_bonus_bp = 6;
+    int64 total_bonus_bp = 7;
+}
+
+message RanchDecorSceneSnapshot {
+    int32 slot_limit = 1;
+    repeated RanchDecorItemView decors = 2;
+    repeated AuraSeriesView auras = 3;
+    bool has_unviewed_new = 4;
+    map<int32, int64> equipped_facility_skins = 5;
+    int64 snapshot_at_ms = 6;
+}
+
+message GetRanchDecorPanelRequest {
+    int64 host_gid = 1;
+    bool clear_entry_red_dot = 2;
+}
+
+message GetRanchDecorPanelReply {
+    RanchDecorSceneSnapshot snapshot = 1;
+}
+
+message GridBuildingPlacement {
+    DecorPos pos = 1;
+    int32 rotation = 2;
+}
+
+message PlaceDecorRequest {
+    int64 item_uid = 1;
+    int32 kind = 2;
+    GridBuildingPlacement grid_building = 10;
+}
+
+message PlaceDecorReply {
+    RanchDecorItemView entity = 1;
+    RanchDecorSceneSnapshot snapshot = 2;
+}
+
+message RecallDecorRequest {
+    int64 entity_id = 1;
+}
+
+message RecallDecorReply {
+    corepb.Item returned_item = 1;
+    bool compensated_by_mail = 2;
+    RanchDecorSceneSnapshot snapshot = 3;
+}
+
+message ClaimDecorRewardsRequest {}
+
+message ClaimedDecorReward {
+    int64 entity_id = 1;
+    int32 claimed_count = 2;
+}
+
+message ClaimDecorRewardsReply {
+    repeated corepb.Item rewards = 1;
+    bool compensated_by_mail = 2;
+    RanchDecorSceneSnapshot snapshot = 3;
+    repeated ClaimedDecorReward claimed = 4;
+}

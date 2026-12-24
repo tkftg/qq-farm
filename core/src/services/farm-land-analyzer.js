@@ -584,9 +584,19 @@ async function getLandsDetail() {
       const needBug = (plant.insect_owners && plant.insect_owners.length > 0) ||
         (toTimeSec(currentPhase.insect_time) > 0 && toTimeSec(currentPhase.insect_time) <= serverTime);
 
-      // 变异效果
+      // 变异效果与地块社交道具（雪球/黄金虫/足球/乌云等）
       const mutantEffects = getMutantEffectsByIds(mutantConfigIds);
       const qixiDew = getQixiDewStatus(plant);
+      const socialItems = [
+        ...(Array.isArray(plant.social_items) ? plant.social_items : []),
+        ...(Array.isArray(plant.crop_social_events) ? plant.crop_social_events : []),
+      ]
+        .map(si => ({
+          itemId: toNum(si?.item_id),
+          name: getItemById(toNum(si?.item_id))?.name || `道具#${toNum(si?.item_id)}`,
+          ownerGid: toNum(si?.owner_gid ?? si?.owner_id),
+        }))
+        .filter(si => si.itemId > 0);
       let landExp = null;
       try {
         const { calculateLandPlantedExp } = require('./planted-exp-efficiency');
@@ -603,7 +613,7 @@ async function getLandsDetail() {
         level, maxLevel, landsLevel, landSize, landType, landTypeName,
         couldUnlock, couldUpgrade,
         occupiedByMaster, masterLandId, occupiedLandIds,
-        plantSize, mutantEffects, qixiDew,
+        plantSize, mutantEffects, socialItems, qixiDew,
         exp: landExp ? landExp.seasonExp : getPlantExp(plantId),
         expPerHour: landExp ? Number(landExp.expPerHour.toFixed(2)) : 0,
         landBuff: landExp ? landExp.landBuff : null,

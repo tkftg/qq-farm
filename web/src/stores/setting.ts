@@ -30,6 +30,9 @@ export interface AutomationConfig {
   solar_terms_v2_auto_claim?: boolean
   weather_auto_collect?: boolean
   order_auto_submit?: boolean
+  ranch_decor_auto_claim?: boolean
+  clean_social_items_auto?: boolean
+  weak_guide_auto_claim?: boolean
   fertilizer?: string
   fertilizer_multi_season?: boolean
   fertilizer_land_types?: string[]

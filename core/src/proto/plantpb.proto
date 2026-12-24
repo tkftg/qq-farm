@@ -374,6 +374,19 @@ message PutSocialItemReply {
     repeated LandSocialItemInfo land_social_item_info = 4;
 }
 
+// --- 清理地块社交互动物品（雪球 10024、黄金虫 301101、足球 301102、乌云 5006 等） ---
+message CleanSocialItemsRequest {
+    repeated int64 land_ids = 1;
+    repeated int64 item_ids = 2;
+}
+
+message CleanSocialItemsReply {
+    repeated LandInfo land = 1;
+    repeated OperationLimit operation_limits = 2;
+    repeated LandOpDrop land_op_drops = 3;
+    repeated LandSocialItemInfo land_social_item_info = 4;
+}
+
 // --- 升级土地 ---
 message UpgradeLandRequest {
     int64 land_id = 1;
