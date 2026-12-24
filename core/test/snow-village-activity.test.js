@@ -149,14 +149,15 @@ test('雪乡围炉开服前优雅降级预览，并完成4品+作物与雪乡变
   const preLaunchNowMs = Date.parse('2026-12-23T23:55:00+08:00');
   const emptyList = types.SnowVillageListReply.encode(types.SnowVillageListReply.create({ groups: [] })).finish();
 
-  // 找一个 4 品及以上作物和 1 个低品级作物用于体检断言
-  const allPlants = gameConfig.getAllPlants();
-  const highPlant = allPlants.find(p => (gameConfig.getItemById(p.seed_id)?.rarity || 0) >= 4);
-  const lowPlant = allPlants.find(p => {
-    const r = gameConfig.getItemById(p.seed_id)?.rarity || 0;
-    return r > 0 && r < 4;
-  });
-  assert.ok(highPlant && lowPlant, '应存在 4 品+与低品级植物样本');
+  // 严格按官方 mutant_probability 校验：黑布林（group 4002）与 4 品油菜达标，1~3 品白萝卜/土豆不达标
+  assert.equal(snow.isSnowMutationEligiblePlant(20017), true, '黑布林种子(20017)应支持雪乡变异');
+  assert.equal(snow.isSnowMutationEligiblePlant(20099), true, '4品油菜种子(20099)应支持雪乡变异');
+  assert.equal(snow.isSnowMutationEligiblePlant(20002), false, '1品白萝卜种子(20002)不支持雪乡变异');
+  assert.equal(snow.isSnowMutationEligiblePlant(20005), false, '3品土豆种子(20005)不支持雪乡变异');
+
+  const highPlant = gameConfig.getPlantBySeedId(20017); // 黑布林
+  const lowPlant = gameConfig.getPlantBySeedId(20002); // 1品白萝卜
+  assert.ok(highPlant && lowPlant, '应存在黑布林与1品白萝卜样本');
 
   const data = await snow.getSnowVillageActivity({
     isConnected: () => true,
@@ -420,17 +421,16 @@ test('雪乡祈愿自动化默认关闭、保留日上限、十连优先、未�
 test('四品优先不覆盖普通配置，延期后恢复并禁止分享、抽奖、购券', async (t) => {
   const { opts, deps, advance, run, ops, replies, shop } = await snowFixture(t);
   const { preferSnowSeeds } = require('../src/services/planting-service');
-  const seeds = gameConfig.getAllPlants().map(p => ({ seedId: Number(p.seed_id) }));
-  const rare = seeds.find(s => gameConfig.getItemById(s.seedId)?.rarity >= 4);
-  const normal = seeds.find(s => gameConfig.getItemById(s.seedId)?.rarity === 1);
-  assert.ok(rare && normal);
-  const list = [normal, rare];
+  const blackPlum = { seedId: 20017 }; // 黑布林（group 4002，可触发雪乡变异）
+  const rape = { seedId: 20099 }; // 4品油菜（可触发雪乡变异）
+  const radish = { seedId: 20002 }; // 1品白萝卜（不可触发雪乡变异）
+  const list = [radish, blackPlum, rape];
   assert.deepEqual(preferSnowSeeds(list), list);
   opts.snow_village_prefer_rare = true;
   await snow.runSnowVillageAutomation(deps);
-  assert.deepEqual(preferSnowSeeds(list), [rare]);
-  assert.deepEqual(preferSnowSeeds(list, true), [rare, normal]);
-  assert.deepEqual(preferSnowSeeds([normal]), [normal]);
+  assert.deepEqual(preferSnowSeeds(list), [blackPlum, rape]);
+  assert.deepEqual(preferSnowSeeds(list, true), [blackPlum, rape, radish]);
+  assert.deepEqual(preferSnowSeeds([radish]), [radish]);
   shop.shop.goods.push({ id: 888, item: [{ id: 1056, count: 1 }], bonus_need: 50 });
   replies[108] = { wish_set_skip_anim: {} };
   assert.equal((await run('setSkipAnim', { value: true })).ok, true);

@@ -25,6 +25,7 @@ const {
   getItemById,
   getItemImageById,
   getPlantById,
+  getPlantByIdOrSeedId,
 } = require('../config/gameConfig');
 const { getOwnPlantedLandsSnapshot } = require('./planted-exp-efficiency');
 
@@ -57,7 +58,14 @@ const ITEM_CATALYST_RARE_ID = 5013; // 珍品催化剂
 const ITEM_SNOW_SKIN_SET_ID = 200000; // 雪乡围炉套装
 
 const SNOW_MUTANT_EFFECT_ID = 19; // mutant_effect id=19 雪乡变异
-const SNOW_MUTANT_MIN_RARITY = 4; // 4品及以上作物触发雪乡变异收获额外得祈愿券×1
+const SNOW_MUTANT_MIN_LAYER = 4; // 4品（layer>=4）及以上普通作物及含雪乡变异组的稀有/活动作物（如黑布林）
+const DEFAULT_SNOW_MUTANT_GROUP_IDS = [
+  1002, 1003, 1004,
+  2001, 2002, 2003, 2004,
+  3001, 3002, 3003, 3004,
+  4001, 4002, 4003, 4004,
+  5001, 5004, 6004,
+];
 
 const SINGLE_WISH_COST = 10;
 const TEN_WISH_COST = 100;
@@ -461,6 +469,58 @@ async function readSnowVillageInventory(deps) {
   };
 }
 
+let cachedSnowMutantGroupSet = null;
+
+function getSnowMutantGroupSet() {
+  if (cachedSnowMutantGroupSet) return cachedSnowMutantGroupSet;
+  const staticCfg = loadStaticConfig();
+  const ids = Array.isArray(staticCfg?.snowMutantGroupIds) && staticCfg.snowMutantGroupIds.length > 0
+    ? staticCfg.snowMutantGroupIds
+    : DEFAULT_SNOW_MUTANT_GROUP_IDS;
+  cachedSnowMutantGroupSet = new Set(ids.map(Number).filter(n => n > 0));
+  return cachedSnowMutantGroupSet;
+}
+
+/**
+ * 严格按官方 2026-12-23 mutant_probability（"雪乡变异"）与 Plant.mutant_group_ids 判定作物是否可触发雪乡变异。
+ * - 普通作物：4品（ItemInfo.layer >= 4，从 13 级油菜起）及以上全部包含雪乡变异组；1~3品低阶作物不含。
+ * - 稀有/珍品/天工/活动作物（如黑布林 group=4002）：按 mutant_group_ids 精确命中；若新活动植物暂未写
+ *   mutant_group_ids，则兜底按 layer >= 4 或（无品阶数字且 rarity >= 2）判定。
+ */
+function isSnowMutationEligiblePlant(plantOrId) {
+  let plantCfg = null;
+  let fallbackSeedId = 0;
+  if (plantOrId && typeof plantOrId === 'object') {
+    plantCfg = plantOrId;
+    fallbackSeedId = num64(plantOrId.seed_id ?? plantOrId.seedId);
+  } else {
+    const id = num64(plantOrId);
+    if (id <= 0) return false;
+    plantCfg = getPlantByIdOrSeedId(id) || null;
+    fallbackSeedId = num64(plantCfg?.seed_id) || id;
+  }
+
+  const rawGroups = plantCfg?.mutant_group_ids;
+  if (rawGroups != null && String(rawGroups).trim() !== '') {
+    const groupSet = getSnowMutantGroupSet();
+    const groups = String(rawGroups)
+      .split(';')
+      .map(s => Number(s.trim()))
+      .filter(n => n > 0);
+    if (groups.length > 0) {
+      return groups.some(g => groupSet.has(g));
+    }
+  }
+
+  const seedItem = fallbackSeedId > 0 ? getItemById(fallbackSeedId) : null;
+  const fruitId = num64(plantCfg?.fruit?.id);
+  const fruitItem = fruitId > 0 ? getItemById(fruitId) : null;
+  const layer = num64(seedItem?.layer) || num64(fruitItem?.layer);
+  if (layer > 0) return layer >= SNOW_MUTANT_MIN_LAYER;
+  const rarity = num64(seedItem?.rarity) || num64(fruitItem?.rarity);
+  return rarity >= 2;
+}
+
 function buildFarmMutationCheck(deps) {
   const lands = typeof deps.getOwnPlantedLandsSnapshot === 'function'
     ? list(deps.getOwnPlantedLandsSnapshot())
@@ -482,14 +542,13 @@ function buildFarmMutationCheck(deps) {
     plantedCount += 1;
 
     const plantCfg = getPlantById(num64(plant.id));
-    const seedId = num64(plantCfg?.seed_id);
-    const seedItem = seedId > 0 ? getItemById(seedId) : null;
-    const rarity = num64(seedItem?.rarity);
-    if (rarity >= SNOW_MUTANT_MIN_RARITY) {
-      qualifiedCount += 1;
-    } else if (rarity > 0) {
-      lowRarityCount += 1;
-      if (plantCfg?.name && sampleLowCrops.size < 3) sampleLowCrops.add(plantCfg.name);
+    if (plantCfg) {
+      if (isSnowMutationEligiblePlant(plantCfg)) {
+        qualifiedCount += 1;
+      } else {
+        lowRarityCount += 1;
+        if (plantCfg.name && sampleLowCrops.size < 3) sampleLowCrops.add(plantCfg.name);
+      }
     }
 
     const mutants = list(plant.mutant_config_ids).map(num64);
@@ -499,22 +558,22 @@ function buildFarmMutationCheck(deps) {
   }
 
   let status = 'unknown';
-  let tip = '进入农田或等待巡查同步土地后，将自动检测当前作物是否满足雪乡变异掉券条件（需 4 品及以上作物）。';
+  let tip = '进入农田或等待巡查同步土地后，将自动检测当前作物是否满足雪乡变异掉券条件（4 品及以上普通作物及黑布林等活动/稀有作物）。';
   if (plantedCount > 0) {
     if (qualifiedCount === plantedCount) {
       status = 'optimal';
-      tip = `当前全部 ${plantedCount} 块在种作物均达到 4 品及以上，满足「雪乡变异」收获额外掉落祈愿券×1 条件。`;
+      tip = `当前全部 ${plantedCount} 块在种作物均满足「雪乡变异」收获额外掉落祈愿券×1 条件。`;
     } else if (qualifiedCount > 0) {
       status = 'partial';
-      tip = `当前 ${qualifiedCount}/${plantedCount} 块在种作物为 4 品及以上；另有 ${lowRarityCount} 块低品级作物${sampleLowCrops.size ? `（如 ${Array.from(sampleLowCrops).join('、')}）` : ''}无法触发雪乡变异掉券。`;
+      tip = `当前 ${qualifiedCount}/${plantedCount} 块在种作物可触发雪乡变异；另有 ${lowRarityCount} 块低品阶作物${sampleLowCrops.size ? `（如 ${Array.from(sampleLowCrops).join('、')}）` : ''}无法触发雪乡变异掉券。`;
     } else {
       status = 'warning';
-      tip = `当前在种 ${plantedCount} 块作物均低于 4 品${sampleLowCrops.size ? `（如 ${Array.from(sampleLowCrops).join('、')}）` : ''}，活动期间建议改种 4 品及以上作物以白嫖雪乡变异祈愿券。`;
+      tip = `当前在种 ${plantedCount} 块作物均低于 4 品${sampleLowCrops.size ? `（如 ${Array.from(sampleLowCrops).join('、')}）` : ''}，活动期间建议改种 4 品及以上作物（如 13 级油菜以上或黑布林）以白嫖雪乡变异祈愿券。`;
     }
   }
 
   return {
-    minRarity: SNOW_MUTANT_MIN_RARITY,
+    minRarity: SNOW_MUTANT_MIN_LAYER,
     plantedCount,
     qualifiedCount,
     lowRarityCount,
@@ -1424,6 +1483,7 @@ module.exports = {
   decodeSnowVillageList,
   decodeSnowVillageGroup,
   extractSnowVillageNodesFromGroups,
+  isSnowMutationEligiblePlant,
   buildFarmMutationCheck,
   getSnowVillageActivity,
   operateSnowVillage,

@@ -619,13 +619,14 @@ async function plantSeeds(seedId, landIds, options = {}) {
  * @param {Array} bagSeeds - 背包种子列表
  * @param {Array} priorityList - 优先级种子 ID 列表
  */
-// 不改变用户的常规策略。仅在同一来源、同一占地的可用种子中优先选择四品以上。
+// 不改变用户的常规策略。仅在同一来源、同一占地的可用种子中优先选择可触发雪乡变异的作物（四品及以上普通作物及黑布林等活动/稀有作物）。
 function preferSnowSeeds(seeds, bag = false) {
-  if (!seeds.length || !require('./snow-village-activity').rarePlantingActive()) return seeds;
+  const snowVillage = require('./snow-village-activity');
+  if (!seeds.length || !snowVillage.rarePlantingActive()) return seeds;
   const high = [];
   const rest = [];
   for (const seed of seeds) {
-    const eligible = Number(getItemById(seed.seedId)?.rarity) >= 4;
+    const eligible = snowVillage.isSnowMutationEligiblePlant(seed.seedId);
     (eligible ? high : rest).push(seed);
   }
   if (!high.length) return seeds;
