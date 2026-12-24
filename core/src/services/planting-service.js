@@ -1,7 +1,7 @@
 const { sendMsgAsync, getUserState, getWsErrorState } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { toNum, toLong, toTimeSec, getServerTimeSec, log, logWarn } = require('../utils/utils');
-const { getPlantNameBySeedId, getPlantGrowTime, formatGrowTime, getAllSeeds, getPlantBySeedId, getPlantById } = require('../config/gameConfig');
+const { getPlantNameBySeedId, getPlantGrowTime, formatGrowTime, getItemById, getAllSeeds, getPlantBySeedId, getPlantById } = require('../config/gameConfig');
 const {
   getPlantingStrategy,
   getPreferredSeed,
@@ -401,10 +401,10 @@ async function plantPrioritized2x2Crops(emptyLandIds, lands, accountId) {
   }
   const userState = getUserState();
   const userLevel = Number(userState && userState.level) || 0;
-  const sortedSize2Seeds = sortBagSeedsForPlanting(
+  const sortedSize2Seeds = preferSnowSeeds(sortBagSeedsForPlanting(
     bagSeeds.filter(seed => Number(seed?.count) > 0 && Number(seed?.plantSize) === 2),
     getBagSeedPriority(accountId)
-  ).map(seed => ({ ...seed, count: Number(seed.count) || 0 }));
+  ), true).map(seed => ({ ...seed, count: Number(seed.count) || 0 }));
   const lockedByLevelSeeds = sortedSize2Seeds.filter(seed => isSeedLockedByLevel(seed, userLevel));
   const size2Seeds = sortedSize2Seeds.filter(seed => !isSeedLockedByLevel(seed, userLevel));
 
@@ -619,6 +619,19 @@ async function plantSeeds(seedId, landIds, options = {}) {
  * @param {Array} bagSeeds - 背包种子列表
  * @param {Array} priorityList - 优先级种子 ID 列表
  */
+// 不改变用户的常规策略。仅在同一来源、同一占地的可用种子中优先选择四品以上。
+function preferSnowSeeds(seeds, bag = false) {
+  if (!seeds.length || !require('./snow-village-activity').rarePlantingActive()) return seeds;
+  const high = [];
+  const rest = [];
+  for (const seed of seeds) {
+    const eligible = Number(getItemById(seed.seedId)?.rarity) >= 4;
+    (eligible ? high : rest).push(seed);
+  }
+  if (!high.length) return seeds;
+  return bag ? high.concat(rest) : high;
+}
+
 function sortBagSeedsForPlanting(bagSeeds, priorityList) {
   const priorityMap = new Map();
   const priorities = Array.isArray(priorityList) ? priorityList : [];
@@ -668,7 +681,7 @@ async function plantFromBagSeeds(emptyLandIds, accountId = getCurrentAccountId()
   );
 
   // 列表内种子按用户顺序排前，列表外种子不丢弃
-  const availableSeeds = sortBagSeedsForPlanting(usableBagSeeds, seedPriority);
+  const availableSeeds = preferSnowSeeds(sortBagSeedsForPlanting(usableBagSeeds, seedPriority), true);
 
   if (availableSeeds.length === 0) {
     const hasAnySeeds = allSeeds.some(s => Number(s && s.count) > 0);
@@ -754,7 +767,7 @@ async function plantFromBagSeeds(emptyLandIds, accountId = getCurrentAccountId()
  * 根据种植策略查找最佳种子
  * @param {string} overrideStrategy - 覆盖策略（可选）
  */
-async function findBestSeed(overrideStrategy, accountId = getCurrentAccountId()) {
+async function findBestSeed(overrideStrategy, accountId = getCurrentAccountId(), autoPlant = false) {
   const seedShopId = await getSeedShopId();
   let shopInfo;
   try {
@@ -762,7 +775,7 @@ async function findBestSeed(overrideStrategy, accountId = getCurrentAccountId())
   } catch (err) {
     logWarn('商店', `查询种子商店失败: ${err.message}，使用本地备选列表`);
     // 回退到本地种子数据
-    return await findBestSeedFromLocal(overrideStrategy, accountId);
+    return await findBestSeedFromLocal(overrideStrategy, accountId, autoPlant);
   }
   if (!shopInfo.goods_list || shopInfo.goods_list.length === 0) {
     logWarn('商店', '种子商店无商品');
@@ -770,7 +783,7 @@ async function findBestSeed(overrideStrategy, accountId = getCurrentAccountId())
   }
 
   const userState = getUserState();
-  const candidates = [];
+  const unlockedSeeds = [];
 
   // 筛选可购买的种子
   for (const goods of shopInfo.goods_list) {
@@ -793,12 +806,15 @@ async function findBestSeed(overrideStrategy, accountId = getCurrentAccountId())
 
     const seedId = toNum(goods.item_id);
     if (getPlantSizeBySeedId(seedId) !== 1) continue;
-    candidates.push({
+    unlockedSeeds.push({
       goods, goodsId: toNum(goods.id), seedId,
       price: toNum(goods.price), requiredLevel
     });
   }
 
+  const affordable = unlockedSeeds.filter(seed => seed.price <= userState.gold);
+  const preferred = autoPlant ? preferSnowSeeds(affordable) : affordable;
+  const candidates = preferred === affordable ? unlockedSeeds : preferred;
   if (candidates.length === 0) {
     logWarn('商店', '没有可购买的种子');
     return null;
@@ -855,7 +871,7 @@ async function findBestSeed(overrideStrategy, accountId = getCurrentAccountId())
 /**
  * 从背包库存中查找最佳种子（商店不可用时的回退）
  */
-async function findBestSeedFromLocal(overrideStrategy, accountId = getCurrentAccountId()) {
+async function findBestSeedFromLocal(overrideStrategy, accountId = getCurrentAccountId(), autoPlant = false) {
   const userState = getUserState();
   const allSeeds = getAllSeeds();
   if (!allSeeds || allSeeds.length === 0) return null;
@@ -879,7 +895,7 @@ async function findBestSeedFromLocal(overrideStrategy, accountId = getCurrentAcc
     return null;
   }
 
-  const availableSeeds = allSeeds.reduce((list, seed) => {
+  const ownedSeeds = allSeeds.reduce((list, seed) => {
     const seedId = Number(seed && seed.seedId) || 0;
     if (seedId <= 0 || !ownedSeedMap.has(seedId)) return list;
     if (getPlantSizeBySeedId(seedId) !== 1) return list;
@@ -892,6 +908,9 @@ async function findBestSeedFromLocal(overrideStrategy, accountId = getCurrentAcc
     return list;
   }, []);
 
+  const availableSeeds = autoPlant && require('./snow-village-activity').rarePlantingActive()
+    ? preferSnowSeeds(ownedSeeds.filter(s => s.requiredLevel <= userState.level))
+    : ownedSeeds;
   if (availableSeeds.length === 0) {
     logWarn('商店', '商店不可用且本地种子库与背包库存未匹配到可种植种子，已跳过本轮自动种植');
     return null;
@@ -1106,7 +1125,7 @@ async function autoPlantEmptyLands(deadLandIds, emptyLandIds, lands = []) {
 async function plantFromShop(landIds, userState, overrideStrategy, accountId = getCurrentAccountId()) {
   let bestSeed;
   try {
-    bestSeed = await findBestSeed(overrideStrategy, accountId);
+    bestSeed = await findBestSeed(overrideStrategy, accountId, true);
   } catch (err) {
     logWarn('商店', `查询失败: ${err.message}`);
     return { plantedLands: [], plantedCount: 0, occupiedCount: 0 };
@@ -1246,6 +1265,7 @@ module.exports = {
   PLANTING_STRATEGY_LABELS,
   getPlantingStrategyLabel,
   sortBagSeedsForPlanting,
+  preferSnowSeeds,
   plantFromBagSeeds,
   findBestSeed,
   getAvailableSeeds,

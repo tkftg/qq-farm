@@ -3,6 +3,7 @@ const { registerAdminActivityUpdateRoutes } = require('./admin-activity-update-r
 const { registerAdminMapleMarketActivityRoutes } = require('./admin-maple-market-activity-routes');
 const { registerAdminTravelBattlePassRoutes } = require('./admin-travel-battle-pass-routes');
 const { registerAdminPlumWineActivityRoutes } = require('./admin-plum-wine-activity-routes');
+const { registerAdminSnowVillageActivityRoutes } = require('./admin-snow-village-activity-routes');
 const { registerAdminInviteGiftActivityRoutes } = require('./admin-invite-gift-activity-routes');
 const { registerAdminOfficialAnnouncementRoutes } = require('./admin-official-announcement-routes');
 const { createActivityReadCache } = require('./activity-read-cache');
@@ -32,6 +33,7 @@ function registerAdminActivityRoutes({
   registerAdminMapleMarketActivityRoutes(routeContext);
   registerAdminTravelBattlePassRoutes(routeContext);
   registerAdminPlumWineActivityRoutes(routeContext);
+  registerAdminSnowVillageActivityRoutes(routeContext);
   registerAdminInviteGiftActivityRoutes(routeContext);
   registerAdminActivityUpdateRoutes({ app, provider, store, requireAdminToken });
 }

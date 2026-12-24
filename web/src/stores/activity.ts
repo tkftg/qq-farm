@@ -989,6 +989,163 @@ export interface InviteGiftQueryState {
   error: string
 }
 
+export interface SnowVillageItemView {
+  itemId: number
+  count: number
+  name: string
+  rarity?: number
+  image?: string
+  desc?: string
+}
+
+export interface SnowVillagePoolEntry extends SnowVillageItemView {
+  goodsId: number
+  groupId: number
+  weight: number
+  probability: string
+  isBigReward: boolean
+  owned: boolean
+}
+
+export interface SnowVillageShopGoods {
+  id: number
+  name: string
+  desc: string
+  order: number
+  categoryTag: string
+  purchaseLimit: number
+  purchasedCount: number
+  remaining: number
+  soldOut: boolean
+  blockedByOwnership: boolean
+  awards: SnowVillageItemView[]
+  costs: SnowVillageItemView[]
+  primaryAward: SnowVillageItemView | null
+  primaryCost: SnowVillageItemView | null
+  affordable: boolean
+  canBuy: boolean
+  bonusNeed: number
+  bonusProgress: number
+  bonusRewards: SnowVillageItemView[]
+  isTicketGoods: boolean
+  maxCount: number
+  maxAffordable: number
+  bonusRemaining: number
+}
+
+export interface SnowVillageShareMilestone {
+  tierId: number
+  threshold: number
+  state: number
+  claimable: boolean
+  claimed: boolean
+  rewards: SnowVillageItemView[]
+}
+
+export type SnowAutomationKey = 'snow_village_prefer_rare' | 'snow_village_auto_wish' | 'snow_village_auto_ticket'
+
+export interface SnowToolsResult {
+  ok: boolean
+  uid?: string
+  query?: string
+  claimers?: Array<{ name: string, time: number, rewards: string }>
+  offer?: { id: number, name: string, remaining: number | null, limit: number, ready: boolean, canClaim: boolean, soldOut: boolean, expired: boolean, safe: boolean } | null
+  remote?: boolean
+  totals?: Array<{ name: string, count: number }>
+  records?: Array<{ timestamp: number, name?: string, count?: number, awards: SnowVillageItemView[] }>
+}
+
+export interface SnowVillageActivityData {
+  activityId: number
+  shopActivityId: number
+  shareActivityId: number
+  title: string
+  onlineFound: boolean
+  welcome: { claimed: boolean, items: SnowVillageItemView[] } | null
+  timing: {
+    beginTime: number
+    settleStartTime: number
+    endTime: number
+    phase: 'upcoming' | 'active' | 'settling' | 'ended'
+    phaseLabel: string
+    inWishWindow: boolean
+    inExchangeWindow: boolean
+  }
+  inventory: {
+    available: boolean
+    ticketCount: number
+    diamondCount: number | null
+    permanentTicketCount: number
+    limitedTicketCount: number
+    discountTicketCount: number
+    stardustCount: number
+    shareGiftCount: number
+    seedPackCount: number
+    catalystCount: number
+  }
+  farmCheck: {
+    drops: Array<{ id: number, desc: string, item: SnowVillageItemView | null, count: number, limit: number }>
+    minRarity: number
+    plantedCount: number
+    qualifiedCount: number
+    lowRarityCount: number
+    snowMutatedCount: number
+    status: 'unknown' | 'optimal' | 'partial' | 'warning'
+    tip: string
+  }
+  wish: {
+    available: boolean
+    totalWishCount: number
+    dailyWishCount: number
+    dailyWishLimit: number
+    dailyRemaining: number
+    specialProgress: number
+    specialThreshold: number
+    specialRemaining: number
+    ownedGoods: number[]
+    singleCost: number
+    tenCost: number
+    canWishSingle: boolean
+    canWishTen: boolean
+    settleShown: boolean
+    skipAnim: boolean
+    normalPool: SnowVillagePoolEntry[]
+    specialPool: SnowVillagePoolEntry[]
+  }
+  shop: {
+    available: boolean
+    goods: SnowVillageShopGoods[]
+    preview: { name: string, price: number, shortage: number | null } | null
+    ticketGoods: SnowVillageShopGoods[]
+    exchangeGoods: SnowVillageShopGoods[]
+  }
+  shareReward: {
+    activityId: number
+    available: boolean
+    currentScore: number
+    dailyClaimedCount: number
+    dailyClaimLimit: number
+    poolClaimedCount: number
+    poolClaimLimit: number
+    milestones: SnowVillageShareMilestone[]
+    claimableMilestoneCount: number
+    hasClaimableMilestone: boolean
+    gifts: Array<{ uid: string, itemId: number, claimed: number, limit: number }>
+    itemLinksCount: number
+    open: boolean
+  }
+  automation: {
+    autoWish: boolean
+    autoTicket: boolean
+    preferRare: boolean
+    status: string
+    autoClaimMilestones: boolean
+    lastClaimSummary: string
+  }
+  ruleSections: Array<{ id: number, title: string, lines: string[] }>
+  updatedAt: number
+}
+
 export const useActivityStore = defineStore('activity', () => {
   const mapleMarketActivity = ref<MapleMarketActivityData | null>(null)
   const mapleMarketLoading = ref(false)
@@ -1010,6 +1167,11 @@ export const useActivityStore = defineStore('activity', () => {
   const plumWineError = ref('')
   const plumWineRetired = ref<{ reason: 'unavailable' | 'expired', message: string } | null>(null)
   const plumWineOperating = ref('')
+  const snowVillageActivity = ref<SnowVillageActivityData | null>(null)
+  const snowVillageLoading = ref(false)
+  const snowVillageError = ref('')
+  const snowVillageRetired = ref<{ reason: 'unavailable' | 'expired', message: string } | null>(null)
+  const snowVillageOperating = ref('')
   const inviteGiftActivity = ref<InviteGiftActivityData | null>(null)
   const inviteGiftLoading = ref(false)
   const inviteGiftError = ref('')
@@ -1027,6 +1189,8 @@ export const useActivityStore = defineStore('activity', () => {
   let travelOperateSeq = 0
   let plumWineFetchSeq = 0
   let plumWineOperateSeq = 0
+  let snowVillageFetchSeq = 0
+  let snowVillageOperateSeq = 0
   let inviteGiftFetchSeq = 0
   let inviteGiftOperateSeq = 0
   const querySeq: Record<MapleMarketQueryKind, number> = { stall: 0, shop: 0, records: 0 }
@@ -1038,6 +1202,7 @@ export const useActivityStore = defineStore('activity', () => {
     ++fetchSeq
     ++travelFetchSeq
     ++plumWineFetchSeq
+    ++snowVillageFetchSeq
     ++inviteGiftFetchSeq
     ++querySeq.stall
     ++querySeq.shop
@@ -1047,6 +1212,7 @@ export const useActivityStore = defineStore('activity', () => {
     mapleMarketLoading.value = false
     travelBattlePassLoading.value = false
     plumWineLoading.value = false
+    snowVillageLoading.value = false
     inviteGiftLoading.value = false
   }
 
@@ -1070,6 +1236,10 @@ export const useActivityStore = defineStore('activity', () => {
     plumWineError.value = ''
     plumWineRetired.value = null
     plumWineOperating.value = ''
+    snowVillageActivity.value = null
+    snowVillageError.value = ''
+    snowVillageRetired.value = null
+    snowVillageOperating.value = ''
     inviteGiftActivity.value = null
     inviteGiftError.value = ''
     inviteGiftRetired.value = null
@@ -1471,6 +1641,88 @@ export const useActivityStore = defineStore('activity', () => {
     }
   }
 
+  async function fetchSnowVillageActivity(accountId: string, options: { force?: boolean } = {}) {
+    if (!accountId)
+      return { ok: false, error: '未选择账号' }
+    if (options.force && snowVillageRetired.value)
+      snowVillageRetired.value = null
+    activeAccountId = String(accountId)
+    const reqId = ++snowVillageFetchSeq
+    const lifecycle = activityLifecycleSeq
+    snowVillageLoading.value = true
+    snowVillageError.value = ''
+    try {
+      const { data } = await api.get('/api/activity/snow-village', {
+        headers: { 'x-account-id': accountId },
+      })
+      if (reqId !== snowVillageFetchSeq || lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      if (data?.unavailable) {
+        snowVillageActivity.value = null
+        snowVillageRetired.value = {
+          reason: data.expired ? 'expired' : 'unavailable',
+          message: String(data.error || '雪乡围炉暂不可用'),
+        }
+        return { ok: false, unavailable: true, error: snowVillageRetired.value.message }
+      }
+      if (data?.ok && data.activity) {
+        snowVillageActivity.value = data.activity
+        snowVillageRetired.value = null
+        return { ok: true, activity: data.activity }
+      }
+      snowVillageError.value = String(data?.error || '读取雪乡围炉活动失败')
+      return { ok: false, error: snowVillageError.value }
+    }
+    catch (err: any) {
+      if (reqId !== snowVillageFetchSeq || lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      snowVillageError.value = String(err?.response?.data?.error || err?.message || '读取雪乡围炉活动失败')
+      return { ok: false, error: snowVillageError.value }
+    }
+    finally {
+      if (reqId === snowVillageFetchSeq)
+        snowVillageLoading.value = false
+    }
+  }
+
+  async function operateSnowVillage(accountId: string, action: string, input: Record<string, unknown> = {}) {
+    if (!accountId)
+      return { ok: false, error: '未选择账号' }
+    if (snowVillageOperating.value)
+      return { ok: false, error: '已有操作正在执行中，请稍候' }
+    const opId = ++snowVillageOperateSeq
+    const lifecycle = activityLifecycleSeq
+    snowVillageOperating.value = action
+    try {
+      const { data } = await api.post('/api/activity/snow-village/operate', { action, input }, {
+        headers: { 'x-account-id': accountId },
+      })
+      if (lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      if (data?.ok) {
+        if (!['getHistory', 'getShareLogs', 'getGiftDetail', 'getExchanges', 'getTicketOffer'].includes(action))
+          await fetchSnowVillageActivity(accountId, { force: true })
+        if (lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+          return { ok: false, cancelled: true }
+        return data
+      }
+      return { ok: false, error: String(data?.error || '操作失败'), ...(data || {}) }
+    }
+    catch (err: any) {
+      if (lifecycle !== activityLifecycleSeq || activeAccountId !== String(accountId))
+        return { ok: false, cancelled: true }
+      return {
+        ok: false,
+        error: String(err?.response?.data?.error || err?.message || '操作失败'),
+        code: err?.response?.data?.code,
+      }
+    }
+    finally {
+      if (opId === snowVillageOperateSeq)
+        snowVillageOperating.value = ''
+    }
+  }
+
   return {
     mapleMarketActivity,
     mapleMarketLoading,
@@ -1488,6 +1740,11 @@ export const useActivityStore = defineStore('activity', () => {
     plumWineError,
     plumWineRetired,
     plumWineOperating,
+    snowVillageActivity,
+    snowVillageLoading,
+    snowVillageError,
+    snowVillageRetired,
+    snowVillageOperating,
     inviteGiftActivity,
     inviteGiftLoading,
     inviteGiftError,
@@ -1501,6 +1758,8 @@ export const useActivityStore = defineStore('activity', () => {
     operateTravelBattlePass,
     fetchPlumWineActivity,
     operatePlumWine,
+    fetchSnowVillageActivity,
+    operateSnowVillage,
     fetchInviteGiftActivity,
     queryInviteGift,
     operateInviteGift,

@@ -26,6 +26,13 @@ message GetMallListBySlotTypeResponse {
 }
 
 // 商品信息
+message MallShareInfo {
+  int64 share_id = 1;
+  int64 share_free_count = 2;
+  int32 share_status = 3;
+  bool share_only = 4;
+}
+
 message MallGoods {
   int32 goods_id = 1;        // 商品ID
   string name = 2;           // 商品名称
@@ -39,6 +46,9 @@ message MallGoods {
   bool is_activity = 10;     // 是否为活动商品
   int64 end_time = 11;       // 活动结束时间（Unix 秒）
   bool enabled = 12;         // 商品是否启用
+  int64 ad_id = 17;
+  bool ad_only = 18;
+  MallShareInfo share = 19;
 }
 
 // 限购信息（MallGoods.limit 是它的序列化字节）
@@ -61,6 +71,8 @@ message PurchaseResponse {
   repeated corepb.Item reward_items = 3; // 奖励物品
   bool is_first_buy = 4;                 // 是否首次购买
   PurchaseLimit restriction = 5;         // 最新限购计数
+  bool share_free = 6;
+  MallShareInfo share = 7;
 }
 
 // 月卡信息

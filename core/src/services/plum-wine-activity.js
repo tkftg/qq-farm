@@ -34,6 +34,7 @@ const OPERATIONS = {
   claimSeed: [PLUM_WINE_SIGNIN_ACTIVITY_ID, 4, 'daily_signin_claim'],
   startBrew: [PLUM_WINE_BREW_ACTIVITY_ID, 14, 'double_rewards_start'],
   stepBrew: [PLUM_WINE_BREW_ACTIVITY_ID, 15, 'double_rewards_step'],
+  stepAllBrew: [PLUM_WINE_BREW_ACTIVITY_ID, 131, 'double_rewards_step_all'],
   claimReward: [PLUM_WINE_BREW_ACTIVITY_ID, 16, 'double_rewards_claim'],
 };
 
@@ -599,7 +600,42 @@ async function ensureBrewStartedAndStepAll(initialBrew, safeInput, deps, initial
   const steps = [];
   if (!alreadyFinished) {
     const remainingSteps = Math.max(0, (brew.stepCount || 3) - brew.step);
-    const maxLoops = Math.min(MAX_BREW_STEP_LOOPS, Math.max(remainingSteps, 10));
+    let fastStepAllHandled = false;
+    // 2026-12-23 官方客户端新增 DOUBLE_REWARDS_STEP_ALL (cmd=131, field 236)：
+    // 多步精酿优先尝试单次一键步进，若服务端暂未开启或未返回步骤明细则无缝回退到逐次 stepBrew (cmd=15)
+    if (remainingSteps > 1 && deps.preferStepAllCmd === true) {
+      try {
+        assertConnectionStable(deps, initialWs);
+        const allReply = await sendPlumWineOperate(OPERATIONS.stepAllBrew, {}, deps);
+        const fastList = list(allReply?.double_rewards_step_all?.steps);
+        if (fastList.length > 0) {
+          for (const stepRsp of fastList) {
+            const stepMult = num64(stepRsp.step_multiplier);
+            const factor = formatStepFactor(stepMult, brew.baseMultiplier);
+            const boosted = stepMult > (num64(brew.baseMultiplier) || 100) || factor > 1;
+            const item = {
+              step: num64(stepRsp.step),
+              stepMultiplier: stepMult,
+              factor,
+              stepAmount: num64(stepRsp.step_amount),
+              boosted,
+              finished: stepRsp.finished === true,
+            };
+            steps.push(item);
+            brew.step = item.step || (brew.step + 1);
+            brew.currentAmount = item.stepAmount || brew.currentAmount;
+            if (item.finished) {
+              brew.canStep = false;
+              brew.canClaim = true;
+            }
+          }
+          fastStepAllHandled = brew.canClaim === true || (brew.stepCount > 0 && brew.step >= brew.stepCount);
+        }
+      } catch {
+        // 回退到逐次 stepBrew (cmd=15)
+      }
+    }
+    const maxLoops = fastStepAllHandled ? 0 : Math.min(MAX_BREW_STEP_LOOPS, Math.max(remainingSteps, 10));
     for (let i = 0; i < maxLoops; i += 1) {
       assertConnectionStable(deps, initialWs);
       const stepReply = await sendPlumWineOperate(OPERATIONS.stepBrew, {}, deps);

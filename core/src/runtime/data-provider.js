@@ -303,6 +303,8 @@ function createDataProvider(deps) {
         operateTravelBattlePass: (ref, action, input) => callWorkerApi(resolveAccountId(ref), 'operateTravelBattlePass', action, input),
         getPlumWineActivity: (ref) => callWorkerApi(resolveAccountId(ref), 'getPlumWineActivity'),
         operatePlumWine: (ref, action, input) => callWorkerApi(resolveAccountId(ref), 'operatePlumWine', action, input),
+        getSnowVillageActivity: (ref) => callWorkerApi(resolveAccountId(ref), 'getSnowVillageActivity'),
+        operateSnowVillage: (ref, action, input) => callWorkerApi(resolveAccountId(ref), 'operateSnowVillage', action, input),
         getInviteGiftActivity: (ref) => callWorkerApi(resolveAccountId(ref), 'getInviteGiftActivity'),
         queryInviteGift: (ref, kind) => callWorkerApi(resolveAccountId(ref), 'queryInviteGift', kind),
         operateInviteGift: (ref, action, input) => callWorkerApi(resolveAccountId(ref), 'operateInviteGift', action, input),

@@ -1,0 +1,376 @@
+syntax = "proto3";
+
+package gamepb.snowvillagepb;
+
+import "corepb.proto";
+
+// 雪乡围炉主题装扮祈愿（2026122201 族，client_id 211/212/215）协议定义
+// 字段号与命令字均对照 2026-12-23 PC QQ 小程序展开源码 activitypb.ts / ActivityEnum.ts 提取。
+
+message SnowVillageActivityHead {
+    int64 activity_id = 1;
+    int64 parent_id = 2;
+    int32 type = 3;
+    string title = 4;
+    string payload = 5;
+    int64 begin_time = 6;
+    int64 end_time = 7;
+    int64 client_id = 8;
+    int32 status = 20;
+    int64 splash_order = 21;
+    bool splashed = 22;
+    bool has_red_dot = 23;
+    int64 settle_start_time = 24;
+}
+
+message ShopItemInfo {
+    int64 id = 1;
+    int64 count = 2;
+}
+
+message CondHint {
+    string cond_type = 1;
+    string params = 2;
+    bool satisfied = 3;
+    int64 current = 4;
+    int64 target = 5;
+}
+
+message ShopGoodsInfo {
+    int64 id = 1;
+    repeated ShopItemInfo item = 2;
+    repeated ShopItemInfo cost = 3;
+    int64 purchase_limit = 4;
+    int64 purchased_count = 5;
+    int64 order = 6;
+    string name = 7;
+    string desc = 8;
+    int64 diamond_cost_count = 9;
+    int64 background_type = 10;
+    int64 restriction_type = 11;
+    string category_tag = 12;
+    repeated CondHint cond_hints = 13;
+    int64 bonus_need = 14;
+    repeated corepb.Item bonus_reward = 15;
+    int64 bonus_progress = 16;
+    bool is_hide = 17;
+    bool blocked_by_ownership = 18;
+}
+
+// ActivityData 字段 102
+message ActivityBodyShop {
+    repeated ShopGoodsInfo goods = 1;
+}
+
+// ActivityData 字段 120（有福同享礼包）
+message ShareRewardDailyView {
+    int32 claimed_count = 1;
+    bool first_share_awarded = 2;
+    bool daily_reward_claimed = 3;
+    int32 claim_limit = 4;
+}
+
+message ShareRewardPoolView {
+    int32 claimed_count = 1;
+    int32 claim_limit = 2;
+}
+
+message ShareRewardMilestoneView {
+    int64 tier_id = 1;
+    int64 threshold = 2;
+    repeated corepb.Item rewards = 3;
+    int32 state = 4;
+}
+
+message ShareRewardRedDots {
+    bool daily = 1;
+    bool milestone = 2;
+    bool unread_host_log = 3;
+    bool first_share = 4;
+    bool unread_guest_log = 5;
+}
+
+message ShareRewardSummary {
+    int64 score_item_id = 1;
+    int64 current_score = 2;
+    ShareRewardDailyView daily = 3;
+    ShareRewardPoolView my_pool = 4;
+    repeated ShareRewardMilestoneView milestones = 5;
+    int64 daily_reward = 6;
+    int64 first_share_reward = 7;
+    ShareRewardRedDots red_dots = 8;
+}
+
+message ShareRewardItemLinkSummary {
+    int64 item_id = 1;
+    int64 item_uid = 2;
+    int32 claimed_count = 3;
+    int32 claim_limit = 4;
+}
+
+message ActivityBodyShareReward {
+    ShareRewardSummary summary = 1;
+    repeated ShareRewardItemLinkSummary item_links = 2;
+}
+
+// ActivityData 字段 133（雪乡围炉祈愿）
+message ActivityBodyWish {
+    int64 total_wish_count = 1;
+    int64 special_progress = 2;
+    repeated int64 owned_goods = 3;
+    bool skip_anim = 4;
+    bool settle_shown = 5;
+    int64 daily_wish_count = 6;
+}
+
+message SnowSigninReward {
+    int64 id = 1;
+    string desc = 2;
+    repeated corepb.Item item = 3;
+}
+
+message SnowSignin {
+    bool claimed_today = 1;
+    repeated SnowSigninReward rewards = 2;
+}
+
+message SnowSigninClaimReq {
+    int64 reward_id = 1;
+}
+
+message SnowSigninClaimRsp {
+    repeated corepb.Item awards = 1;
+}
+
+message SnowDropDisplay {
+    int64 id = 1;
+    int64 display_item_id = 2;
+    corepb.Item gain_item = 3;
+    string desc = 4;
+    int64 daily_limit = 5;
+    int64 drop_count = 6;
+}
+
+message SnowRandomDrop {
+    repeated SnowDropDisplay displays = 1;
+}
+
+message SnowVillageActivityData {
+    SnowSignin daily_signin = 103;
+    SnowRandomDrop random_drop = 117;
+    SnowVillageActivityHead head = 1;
+    ActivityBodyShop shop = 102;
+    ActivityBodyShareReward share_reward = 120;
+    ActivityBodyWish wish = 133;
+}
+
+message SnowVillageActivityGroup {
+    SnowVillageActivityHead head = 1;
+    repeated SnowVillageActivityData children = 2;
+    ActivityBodyShop shop = 102;
+    ActivityBodyShareReward share_reward = 120;
+    ActivityBodyWish wish = 133;
+}
+
+message SnowVillageListReply {
+    repeated SnowVillageActivityGroup groups = 1;
+}
+
+message SnowVillageGetGroupReply {
+    SnowVillageActivityGroup group = 1;
+}
+
+// ─── Operate 请求/响应子消息 ───
+
+message ShopBuyReq {
+    int64 goods_id = 1;
+    int64 count = 2;
+}
+
+message ShopBuyRsp {
+    repeated corepb.Item awards = 1;
+    repeated corepb.Item costs = 2;
+}
+
+message ShareRewardActorView {
+    int64 gid = 1;
+    string name = 2;
+    string avatar = 3;
+    int64 avatar_frame_id = 4;
+    int64 level = 5;
+}
+
+message ShareRewardLogView {
+    int64 seq = 1;
+    int32 kind = 2;
+    ShareRewardActorView actor = 3;
+    int64 score = 4;
+    int64 created_at = 5;
+    string ark_token = 6;
+    repeated corepb.Item rewards = 7;
+}
+
+message ShareRewardClaimMilestonesReq {}
+
+message ShareRewardClaimMilestonesRsp {
+    repeated corepb.Item rewards = 2;
+}
+
+message ShareRewardGetLogsReq {
+    int32 page = 1;
+    int32 page_size = 2;
+    int32 tab = 3;
+}
+
+message ShareRewardGetLogsRsp {
+    repeated ShareRewardLogView logs = 1;
+    int32 total = 2;
+}
+
+message ShareRewardArk {
+    int64 host_gid = 1;
+    string share_key = 2;
+    string share_open_id = 3;
+    int32 ark_biz_type = 4;
+    bytes ark_biz_param = 5;
+}
+
+message ShareRewardArkClickParam {
+    int64 activity_id = 1;
+    string ark_token = 2;
+}
+
+message ShareRewardShareRsp {
+    ShareRewardArk ark = 1;
+    int64 granted_score = 2;
+}
+
+message ShareRewardResolveArkReq {
+    string ark_token = 1;
+}
+
+message ShareRewardResolveArkRsp {
+    int32 result = 1;
+    bool show_popup = 2;
+    ShareRewardActorView host = 3;
+    int64 granted_score = 4;
+    ShareRewardPoolView pool = 5;
+    ShareRewardDailyView daily = 6;
+    int64 activity_id = 7;
+    repeated corepb.Item rewards = 8;
+    string ark_token = 9;
+}
+
+// ShareRewardShareReq 与 GetLinkReq 的字段完全相同。
+message ShareRewardGetLinkReq {
+    int64 item_uid = 1;
+    int64 item_id = 2;
+}
+
+message ShareRewardClaimerView {
+    ShareRewardActorView actor = 1;
+    int64 part_id = 2;
+    repeated corepb.Item rewards = 3;
+    int64 claimed_at = 4;
+}
+
+message ShareRewardItemLinkView {
+    int32 claimed_count = 1;
+    int32 claim_limit = 2;
+    repeated ShareRewardClaimerView claimers = 3;
+}
+
+message ShareRewardGetLinkRsp {
+    ShareRewardItemLinkView link = 1;
+}
+
+message WishDoReq {
+    int64 count = 1;
+}
+
+message WishResult {
+    repeated corepb.Item items = 1;
+    bool is_new = 2;
+    int32 source = 3;
+    int64 goods_id = 4;
+    repeated corepb.Item costs = 5;
+}
+
+message WishCostSourceStatus {
+    int64 cost_source_id = 1;
+    int64 item_id = 2;
+    int64 required_count = 3;
+    int64 available_count = 4;
+    int64 shortage_count = 5;
+    bool satisfied = 6;
+    int64 discount_used = 7;
+}
+
+message WishDoRsp {
+    repeated WishResult normal_rewards = 1;
+    repeated WishResult special_rewards = 2;
+    repeated corepb.Item drop_rewards = 3;
+    repeated corepb.Item costs = 4;
+    int64 discount_ticket_used = 5;
+    int64 total_wish_count = 6;
+    int64 special_progress = 7;
+    repeated int64 newly_owned_goods = 8;
+    repeated WishCostSourceStatus cost_sources = 9;
+    int64 daily_wish_count = 11;
+}
+
+message WishGetHistoryReq {}
+
+message WishRecord {
+    int64 timestamp = 1;
+    WishResult results = 2;
+}
+
+message WishGetHistoryRsp {
+    repeated WishRecord records = 1;
+}
+
+message WishSetSkipAnimReq {
+    bool skip_anim = 1;
+}
+
+message WishSetSkipAnimRsp {}
+
+message WishSetSettleShownReq {
+    bool settle_shown = 1;
+}
+
+message WishSetSettleShownRsp {}
+
+message SnowVillageOperateRequest {
+    int64 id = 1;
+    int64 cmd = 2;
+    ShopBuyReq shop_buy = 101;
+    SnowSigninClaimReq daily_signin_claim = 103;
+    ShareRewardGetLinkReq share_reward_share = 153;
+    ShareRewardResolveArkReq share_reward_resolve = 156;
+    ShareRewardClaimMilestonesReq share_reward_claim_milestones = 154;
+    ShareRewardGetLogsReq share_reward_get_logs = 155;
+    WishDoReq wish_do = 231;
+    WishGetHistoryReq wish_get_history = 232;
+    WishSetSkipAnimReq wish_set_skip_anim = 233;
+    WishSetSettleShownReq wish_set_settle_shown = 234;
+    ShareRewardGetLinkReq share_reward_get_link = 235;
+}
+
+message SnowVillageOperateReply {
+    int64 id = 1;
+    int32 cmd = 2;
+    SnowVillageActivityData activity = 3;
+    ShopBuyRsp shop_buy = 101;
+    SnowSigninClaimRsp daily_signin_claim = 104;
+    ShareRewardShareRsp share_reward_share = 153;
+    ShareRewardResolveArkRsp share_reward_resolve = 156;
+    ShareRewardClaimMilestonesRsp share_reward_claim_milestones = 154;
+    ShareRewardGetLogsRsp share_reward_get_logs = 155;
+    WishDoRsp wish_do = 231;
+    WishGetHistoryRsp wish_get_history = 232;
+    WishSetSkipAnimRsp wish_set_skip_anim = 233;
+    WishSetSettleShownRsp wish_set_settle_shown = 234;
+    ShareRewardGetLinkRsp share_reward_get_link = 235;
+}

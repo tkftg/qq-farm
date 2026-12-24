@@ -72,6 +72,11 @@ export interface AutomationConfig {
   travel_battle_pass_auto_claim?: boolean
   // 限时活动：琼酿换万金
   plum_wine_auto_claim_seed?: boolean
+  // 限时活动：雪乡围炉
+  snow_village_auto_claim_milestones?: boolean
+  snow_village_auto_wish?: boolean
+  snow_village_prefer_rare?: boolean
+  snow_village_auto_ticket?: boolean
   // 常驻：宠物旅行
   pet_travel?: boolean
   pet_travel_auto_settle?: boolean
@@ -518,7 +523,8 @@ export const useSettingStore = defineStore('setting', () => {
         const nextAuto = data.data && typeof data.data === 'object'
           ? { ...settings.value.automation, ...data.data }
           : { ...settings.value.automation, ...patch }
-        settings.value.automation = nextAuto
+        if (isCurrentAccount(accountId))
+          settings.value.automation = nextAuto
         return { ok: true, data: nextAuto }
       }
       return { ok: false, error: data?.error || '保存失败' }

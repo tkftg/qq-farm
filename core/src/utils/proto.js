@@ -54,6 +54,7 @@ async function performLoad() {
         getResourcePath('proto', 'maple-market.proto'),
         getResourcePath('proto', 'travel-battle-pass.proto'),
         getResourcePath('proto', 'plum-wine.proto'),
+        getResourcePath('proto', 'snow-village.proto'),
         getResourcePath('proto', 'invite-gift.proto'),
         getResourcePath('proto', 'pet-diary.proto'),
         getResourcePath('proto', 'mysteryshoppb.proto'),
@@ -259,6 +260,11 @@ async function performLoad() {
     resolved.PlumWineOperateRequest = newRoot.lookupType('gamepb.plumwinepb.PlumWineOperateRequest');
     resolved.PlumWineOperateReply = newRoot.lookupType('gamepb.plumwinepb.PlumWineOperateReply');
     resolved.PlumWineReportShareRequest = newRoot.lookupType('gamepb.plumwinepb.PlumWineReportShareRequest');
+    resolved.SnowVillageArkClickParam = newRoot.lookupType('gamepb.snowvillagepb.ShareRewardArkClickParam');
+    resolved.SnowVillageListReply = newRoot.lookupType('gamepb.snowvillagepb.SnowVillageListReply');
+    resolved.SnowVillageGetGroupReply = newRoot.lookupType('gamepb.snowvillagepb.SnowVillageGetGroupReply');
+    resolved.SnowVillageOperateRequest = newRoot.lookupType('gamepb.snowvillagepb.SnowVillageOperateRequest');
+    resolved.SnowVillageOperateReply = newRoot.lookupType('gamepb.snowvillagepb.SnowVillageOperateReply');
     resolved.InviteGiftGetGroupReply = newRoot.lookupType('gamepb.invitegiftpb.InviteGiftGetGroupReply');
     resolved.InviteGiftOperateRequest = newRoot.lookupType('gamepb.invitegiftpb.InviteGiftOperateRequest');
     resolved.InviteGiftOperateReply = newRoot.lookupType('gamepb.invitegiftpb.InviteGiftOperateReply');

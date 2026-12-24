@@ -92,6 +92,12 @@ message DoubleRewardsStepRsp {
     bool finished = 4;
 }
 
+message DoubleRewardsStepAllReq {}
+
+message DoubleRewardsStepAllRsp {
+    repeated DoubleRewardsStepRsp steps = 1;
+}
+
 message DoubleRewardsClaimReq {
     int32 claim_type = 1;
 }
@@ -109,6 +115,7 @@ message PlumWineOperateRequest {
     DoubleRewardsStartReq double_rewards_start = 112;
     DoubleRewardsStepReq double_rewards_step = 113;
     DoubleRewardsClaimReq double_rewards_claim = 114;
+    DoubleRewardsStepAllReq double_rewards_step_all = 236;
 }
 
 message PlumWineOperateReply {
@@ -119,6 +126,7 @@ message PlumWineOperateReply {
     DoubleRewardsStartRsp double_rewards_start = 113;
     DoubleRewardsStepRsp double_rewards_step = 114;
     DoubleRewardsClaimRsp double_rewards_claim = 115;
+    DoubleRewardsStepAllRsp double_rewards_step_all = 236;
 }
 
 // 琼酿换万金分享上报请求（对齐新版 sharepb.ReportShareRequest 结构，避免与旧 sharepb.proto 冲突）

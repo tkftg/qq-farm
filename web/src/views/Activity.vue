@@ -9,6 +9,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import InviteGiftActivityPanel from '@/components/activity/InviteGiftActivityPanel.vue'
 import MapleMarketActivityPanel from '@/components/activity/MapleMarketActivityPanel.vue'
 import PlumWineActivityPanel from '@/components/activity/PlumWineActivityPanel.vue'
+import type { SnowAutomationKey } from '@/stores/activity'
+import SnowVillageActivityPanel from '@/components/activity/SnowVillageActivityPanel.vue'
 import TravelBattlePassPanel from '@/components/activity/TravelBattlePassPanel.vue'
 import AdminActivityUpdatePanel from '@/components/admin/AdminActivityUpdatePanel.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -40,6 +42,11 @@ const {
   plumWineError,
   plumWineRetired,
   plumWineOperating,
+  snowVillageActivity,
+  snowVillageLoading,
+  snowVillageError,
+  snowVillageRetired,
+  snowVillageOperating,
   inviteGiftActivity,
   inviteGiftLoading,
   inviteGiftError,
@@ -48,15 +55,18 @@ const {
   inviteGiftQueries,
 } = storeToRefs(activityStore)
 
-type ActivityTabKey = 'plum-wine' | 'invite-gift' | 'travel-battle-pass' | 'maple-market'
+type ActivityTabKey = 'snow-village' | 'plum-wine' | 'invite-gift' | 'travel-battle-pass' | 'maple-market'
 
-const activeTab = ref<ActivityTabKey>('plum-wine')
+const activeTab = ref<ActivityTabKey>('snow-village')
 const showExpiredActivities = ref(false)
 const showActivityAnalysis = ref(false)
 const actionFeedback = ref<{ ok: boolean, message: string } | null>(null)
 const mapleAutoSaving = ref(false)
 const travelAutoSaving = ref(false)
 const plumWineAutoSaving = ref(false)
+const snowVillageAutoSaving = ref(false)
+const snowVillageHistory = ref<any[] | undefined>(undefined)
+const snowVillageShareLogs = ref<any[] | undefined>(undefined)
 let autoRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let isUnmounted = false
 
@@ -74,6 +84,18 @@ function isActivityExpiredOrRetired(activity: any, retired: { reason: string, me
 }
 
 const allTabs = computed(() => [
+  {
+    key: 'snow-village' as ActivityTabKey,
+    label: '雪乡围炉',
+    icon: 'i-carbon-snow-scattered',
+    badge: snowVillageActivity.value?.shareReward?.hasClaimableMilestone
+      ? '可领'
+      : (snowVillageActivity.value?.farmCheck?.snowMutatedCount || 0) > 0
+          ? `变异${snowVillageActivity.value?.farmCheck?.snowMutatedCount}`
+          : '',
+    hidden: isActivityExpiredOrRetired(snowVillageActivity.value, snowVillageRetired.value),
+    loading: snowVillageLoading.value,
+  },
   {
     key: 'plum-wine' as ActivityTabKey,
     label: '琼酿换万金',
@@ -138,6 +160,8 @@ watch(visibleTabs, (tabs) => {
 const activeLoading = computed(() => {
   if (!visibleTabs.value.length)
     return anyActivityLoading.value
+  if (activeTab.value === 'snow-village')
+    return snowVillageLoading.value
   if (activeTab.value === 'plum-wine')
     return plumWineLoading.value
   if (activeTab.value === 'invite-gift')
@@ -155,7 +179,8 @@ function clearAutoRefreshTimer() {
 }
 
 async function loadAllActivities(accountId: string, options: { force?: boolean } = {}) {
-  const [plumWineRes, inviteGiftRes, travelRes, mapleRes] = await Promise.all([
+  const [snowRes, plumWineRes, inviteGiftRes, travelRes, mapleRes] = await Promise.all([
+    activityStore.fetchSnowVillageActivity(accountId, options),
     activityStore.fetchPlumWineActivity(accountId, options),
     activityStore.fetchInviteGiftActivity(accountId, options),
     activityStore.fetchTravelBattlePassActivity(accountId, options),
@@ -164,6 +189,7 @@ async function loadAllActivities(accountId: string, options: { force?: boolean }
   if (isUnmounted || currentAccountId.value !== accountId)
     return
   const availability: Array<[ActivityTabKey, boolean]> = [
+    ['snow-village', snowRes.ok],
     ['plum-wine', plumWineRes.ok],
     ['invite-gift', inviteGiftRes.ok],
     ['travel-battle-pass', travelRes.ok],
@@ -186,6 +212,8 @@ watch(currentAccountId, (id) => {
   clearAutoRefreshTimer()
   actionFeedback.value = null
   showExpiredActivities.value = false
+  snowVillageHistory.value = undefined
+  snowVillageShareLogs.value = undefined
   activityStore.clearActivityData()
   if (id) {
     void loadAllActivities(id)
@@ -203,6 +231,8 @@ onBeforeUnmount(() => {
 onMounted(() => {
   if (
     currentAccountId.value
+    && !snowVillageActivity.value
+    && !snowVillageLoading.value
     && !plumWineActivity.value
     && !plumWineLoading.value
     && !inviteGiftActivity.value
@@ -223,6 +253,10 @@ function refreshActivity() {
   actionFeedback.value = null
   if (!visibleTabs.value.length) {
     void loadAllActivities(currentAccountId.value, { force: true })
+    return
+  }
+  if (activeTab.value === 'snow-village') {
+    void activityStore.fetchSnowVillageActivity(currentAccountId.value, { force: true })
     return
   }
   if (activeTab.value === 'plum-wine') {
@@ -282,6 +316,61 @@ async function handlePlumWineOperate(action: string, input: Record<string, unkno
   actionFeedback.value = {
     ok: result?.ok === true,
     message: String((result as any)?.message || (result as any)?.error || (result?.ok ? '操作成功' : '操作失败')),
+  }
+}
+
+async function handleSnowVillageOperate(action: string, input: Record<string, unknown>) {
+  if (!currentAccountId.value)
+    return
+  actionFeedback.value = null
+  const result = await activityStore.operateSnowVillage(currentAccountId.value, action, input)
+  if ((result as any)?.cancelled)
+    return
+  if (result?.ok && action === 'getHistory') {
+    snowVillageHistory.value = Array.isArray((result as any).records) ? (result as any).records : []
+  }
+  if (result?.ok && action === 'getShareLogs') {
+    snowVillageShareLogs.value = Array.isArray((result as any).logs) ? (result as any).logs : []
+  }
+  actionFeedback.value = {
+    ok: result?.ok === true,
+    message: String((result as any)?.message || (result as any)?.error || (result?.ok ? '操作成功' : '操作失败')),
+  }
+  return result
+}
+
+async function handleToggleSnowVillageAuto(value: boolean, key: SnowAutomationKey | 'snow_village_auto_claim_milestones' = 'snow_village_auto_claim_milestones') {
+  const accountId = currentAccountId.value
+  if (!accountId || snowVillageAutoSaving.value)
+    return
+  snowVillageAutoSaving.value = true
+  actionFeedback.value = null
+  try {
+    const res = await settingStore.updateAutomation(accountId, { [key]: value })
+    if (currentAccountId.value !== accountId)
+      return
+    if (!res.ok) {
+      actionFeedback.value = {
+        ok: false,
+        message: String(res.error || '保存雪乡自动化设置失败'),
+      }
+      return
+    }
+    actionFeedback.value = {
+      ok: true,
+      message: value ? '雪乡自动化选项已开启' : '雪乡自动化选项已关闭',
+    }
+    if (value) {
+      clearAutoRefreshTimer()
+      autoRefreshTimer = setTimeout(() => {
+        autoRefreshTimer = null
+        if (!isUnmounted && currentAccountId.value === accountId)
+          void activityStore.fetchSnowVillageActivity(accountId, { force: true })
+      }, 2500)
+    }
+  }
+  finally {
+    snowVillageAutoSaving.value = false
   }
 }
 
@@ -508,6 +597,40 @@ async function handleToggleTravelAuto(value: boolean) {
           <p>当前暂无进行中的限时活动。</p>
         </div>
       </div>
+
+      <template v-else-if="activeTab === 'snow-village'">
+        <div v-if="snowVillageLoading && !snowVillageActivity" role="status" class="loading-state rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+          正在读取「雪乡围炉」活动数据...
+        </div>
+        <div v-else-if="snowVillageRetired" class="empty-state panel-frame p-8 text-center text-sm text-gray-500">
+          {{ snowVillageRetired.message }}
+        </div>
+        <div v-else-if="snowVillageError && !snowVillageActivity" class="panel-frame p-8 text-center text-sm text-red-600 dark:text-red-400">
+          <p>{{ snowVillageError }}</p>
+          <div class="mt-3">
+            <BaseButton variant="secondary" size="sm" @click="refreshActivity">
+              重新读取
+            </BaseButton>
+          </div>
+        </div>
+        <SnowVillageActivityPanel
+          v-else
+          :key="currentAccountId"
+          :activity="snowVillageActivity"
+          :automation="settings?.automation"
+          :request="handleSnowVillageOperate"
+          @option="handleToggleSnowVillageAuto"
+          :loading="snowVillageLoading"
+          :operating="snowVillageOperating"
+          :auto-claim-milestones="settings?.automation?.snow_village_auto_claim_milestones !== false"
+          :auto-saving="snowVillageAutoSaving"
+          :history-records="snowVillageHistory"
+          :share-logs="snowVillageShareLogs"
+          @refresh="refreshActivity"
+          @operate="handleSnowVillageOperate"
+          @toggle-auto="handleToggleSnowVillageAuto"
+        />
+      </template>
 
       <template v-else-if="activeTab === 'plum-wine'">
         <div v-if="plumWineLoading && !plumWineActivity" role="status" class="loading-state rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">

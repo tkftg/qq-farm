@@ -325,6 +325,12 @@ const DEFAULT_AUTOMATION = {
     // ─── 限时活动：琼酿换万金（PlumWine / QingMeiActivity）───
     plum_wine_auto_claim_seed: true,
 
+    // ─── 限时活动：雪乡围炉（SnowVillage / SkinLottery）───
+    snow_village_auto_claim_milestones: true,
+    snow_village_auto_wish: false,
+    snow_village_prefer_rare: false,
+    snow_village_auto_ticket: false,
+
     // ─── 常驻：宠物旅行（TravelService）───
     pet_travel: true,
     pet_travel_auto_settle: true,

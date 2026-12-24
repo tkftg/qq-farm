@@ -108,19 +108,29 @@ const ground = computed(() => getLandTexture(land.value || {}))
 
 const mutantEffects = computed(() => {
   const effects = Array.isArray(land.value?.mutantEffects) ? land.value.mutantEffects : []
+  const knownLocalIcons = new Set([
+    'crystal', 'dark', 'desert', 'frozen', 'golden', 'haha', 'ice', 'lotus',
+    'love', 'lucky', 'luxury', 'mian', 'moist', 'moon', 'shinning', 'snow', 'tata',
+  ])
   return effects
     .map((effect: any) => {
-      const icon = String(effect?.icon || '').trim()
+      const rawIcon = String(effect?.icon || '').trim()
+      const iconMatch = rawIcon.match(/\/([^/]+)\/spriteFrame$/i)
+      const shortIcon = iconMatch ? iconMatch[1]! : rawIcon
+      const normalizedIcon = shortIcon === 'snowSkin' ? 'snow' : shortIcon
+      const id = Number(effect?.id) || 0
+      const name = String(effect?.name || effect?.effect_name || normalizedIcon || '变异').trim()
+      const hasLocalIcon = Boolean(normalizedIcon && knownLocalIcons.has(normalizedIcon))
       return {
-        id: Number(effect?.id) || 0,
-        name: String(effect?.name || effect?.effect_name || icon || '变异').trim(),
-        icon,
-        image: icon ? `/game-config/seed_images_named/mutant/${icon}.png` : '',
+        id,
+        name,
+        icon: normalizedIcon,
+        image: hasLocalIcon ? `/game-config/seed_images_named/mutant/${normalizedIcon}.png` : '',
         tag: String(effect?.tag || '').trim(),
         description: String(effect?.description || effect?.desc || effect?.tips || '').trim(),
       }
     })
-    .filter((effect: any) => effect.icon)
+    .filter((effect: any) => effect.id > 0 || effect.name)
 })
 
 const hasGoldenMutation = computed(() => mutantEffects.value.some((effect: any) =>
@@ -338,15 +348,26 @@ function getIsometricBubbleClass(targetLand: any) {
       v-if="mutantEffects.length > 0"
       class="land-mutant-effects absolute left-1 top-5 flex flex-col gap-1"
     >
-      <img
+      <template
         v-for="effect in mutantEffects"
         :key="`${land.id}-${effect.id}-${effect.icon}`"
-        :src="effect.image"
-        :alt="effect.name"
-        :title="effect.tag && effect.tag !== '无' ? `${effect.name} · ${effect.tag}` : effect.name"
-        class="h-4 w-4 rounded-sm object-contain drop-shadow-sm"
-        loading="lazy"
       >
+        <img
+          v-if="effect.image"
+          :src="effect.image"
+          :alt="effect.name"
+          :title="effect.tag && effect.tag !== '无' ? `${effect.name} · ${effect.tag}` : effect.name"
+          class="h-4 w-4 rounded-sm object-contain drop-shadow-sm"
+          loading="lazy"
+        >
+        <span
+          v-else
+          :title="effect.tag && effect.tag !== '无' ? `${effect.name} · ${effect.tag}` : effect.name"
+          class="h-4 w-4 inline-flex items-center justify-center rounded-sm bg-pink-500/90 text-[10px] text-white font-bold shadow-sm"
+        >
+          {{ effect.name.slice(0, 1) }}
+        </span>
+      </template>
     </div>
 
     <div
@@ -526,7 +547,8 @@ function getIsometricBubbleClass(targetLand: any) {
               :key="`bubble-${land.id}-${effect.id}-${effect.icon}`"
               class="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-xs text-pink-700 shadow-sm dark:bg-gray-900 dark:text-pink-200"
             >
-              <img :src="effect.image" :alt="effect.name" class="h-4 w-4 object-contain">
+              <img v-if="effect.image" :src="effect.image" :alt="effect.name" class="h-4 w-4 object-contain">
+              <span v-else class="i-carbon-star-filled h-3.5 w-3.5 text-pink-500" />
               <span class="font-medium">{{ effect.name }}</span>
               <span v-if="effect.tag && effect.tag !== '无'" class="text-xs text-pink-700 dark:text-pink-300">· {{ effect.tag }}</span>
             </div>

@@ -132,6 +132,12 @@ const {
     getPlumWineClaimSeedDailyState,
 } = require('../services/plum-wine-activity');
 const {
+    performDailySnowVillageAutoClaim,
+    getSnowVillageDailyState,
+    runSnowVillageAutomation,
+    snowVillageOptionsChanged,
+} = require('../services/snow-village-activity');
+const {
     resetSessionGains,
     recordOperation,
     initStatsWithPersistence,
@@ -372,6 +378,7 @@ async function runDailyRoutines(force = false) {
         await runDailyRoutineStep('maple_market_share_boost', performDailyMapleMarketShareBoost, getMapleMarketShareBoostDailyState, force);
         await runDailyRoutineStep('travel_battle_pass_claim', performDailyTravelBattlePassClaim, getTravelBattlePassClaimDailyState, force);
         await runDailyRoutineStep('plum_wine_claim_seed', performDailyPlumWineClaimSeed, getPlumWineClaimSeedDailyState, force);
+        await runDailyRoutineStep('snow_village_claim_milestones', performDailySnowVillageAutoClaim, getSnowVillageDailyState, force);
         // 成就奖励、节气 V2、天气免费采集、订单自动提交（各自内部按开关与冷却判定）
         await require('../services/achieve').checkAndClaimAchieveRewards().catch(() => null);
         await require('../services/solar-terms-v2').checkAndClaimSolarTermsV2().catch(() => null);
@@ -391,18 +398,21 @@ function stopDailyRoutineTimer() {
     workerScheduler.clear('maple_market_daily_after_save');
     workerScheduler.clear('travel_battle_pass_daily_after_save');
     workerScheduler.clear('plum_wine_daily_after_save');
+    workerScheduler.clear('snow_village_daily_after_save');
 }
 
 function startDailyRoutineTimer() {
     stopDailyRoutineTimer();
     // A paused start is still pending; the interval must catch it up after resume.
     lastDailyRunDate = pauseRemainMsNow() > 0 ? '' : getLocalDateKey();
+    if (loginReady && !friendSyncPaused && pauseRemainMsNow() <= 0) runSnowVillageAutomation().catch(() => null);
     // 完成态按账号落盘；worker/主进程重启不再把当天已完成项目强制重查一遍。
     runDailyRoutines(false).catch(() => null);
 
     // 每 60 秒检查一次日期是否变化
     workerScheduler.setIntervalTask('daily_routine_interval', 60000, () => {
         if (!loginReady || pauseRemainMsNow() > 0) return;
+        if (!friendSyncPaused) runSnowVillageAutomation().catch(() => null);
         const today = getLocalDateKey();
         if (today === lastDailyRunDate) return;
         lastDailyRunDate = today;
@@ -1675,6 +1685,27 @@ function applyRuntimeConfig(config, syncStatusAfter = false) {
                 });
             }
 
+            const snowVillageClaimTurnedOn = prevAuto?.snow_village_auto_claim_milestones === false && newAuto?.snow_village_auto_claim_milestones !== false;
+            if (['snow_village_auto_wish', 'snow_village_auto_ticket', 'snow_village_prefer_rare']
+                .some(key => prevAuto?.[key] !== newAuto?.[key])) {
+                snowVillageOptionsChanged(newAuto);
+                if (loginReady && !friendSyncPaused && pauseRemainMsNow() <= 0)
+                    runSnowVillageAutomation().catch(() => null);
+            }
+            if (snowVillageClaimTurnedOn) {
+                workerScheduler.setTimeoutTask('snow_village_daily_after_save', 1500, async () => {
+                    if (!loginReady || friendSyncPaused || pauseRemainMsNow() > 0) return;
+                    try {
+                        await runDailyRoutineStep(
+                            'snow_village_claim_milestones',
+                            performDailySnowVillageAutoClaim,
+                            getSnowVillageDailyState,
+                            true,
+                        );
+                    } catch { /* ignore */ }
+                });
+            }
+
             // 每日任务从关变开 → 立即执行一次
             const prevDailyEnabled = isDailyRoutineEnabled(prevAuto);
             const newDailyEnabled = isDailyRoutineEnabled(newAuto);
@@ -2935,6 +2966,16 @@ async function handleApiCall(msg) {
             case 'operatePlumWine': {
                 const { operatePlumWine } = require('../services/plum-wine-activity');
                 result = await operatePlumWine(args[0], args[1]);
+                break;
+            }
+            case 'getSnowVillageActivity': {
+                const { getSnowVillageActivity } = require('../services/snow-village-activity');
+                result = await getSnowVillageActivity();
+                break;
+            }
+            case 'operateSnowVillage': {
+                const { operateSnowVillage } = require('../services/snow-village-activity');
+                result = await operateSnowVillage(args[0], args[1]);
                 break;
             }
             case 'getInviteGiftActivity': {

@@ -427,6 +427,11 @@ function getOwnPlantedExpSummary(fallbackPlayerLevel = 0) {
   return { ...lastSummary };
 }
 
+/** 只读获取当前缓存的自家地块列表（供活动体检复用，零额外请求） */
+function getOwnPlantedLandsSnapshot() {
+  return Array.from(ownLandsMap.values());
+}
+
 module.exports = {
   resolveLandBuffBps,
   calcLevelScaledPlantExp,
@@ -437,4 +442,5 @@ module.exports = {
   clearOwnPlantedLands,
   resetOwnPlantedLands,
   getOwnPlantedExpSummary,
+  getOwnPlantedLandsSnapshot,
 };

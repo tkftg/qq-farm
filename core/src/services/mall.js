@@ -545,7 +545,7 @@ async function buyFreeGifts(force = false) {
     }
 
     const freeGoods = goodsList.filter(
-      (g) => !!g && g.is_free === true && Number(g.goods_id || 0) > 0
+      (g) => !!g && g.is_free === true && !(toNum(g.share?.share_id) > 0) && Number(g.goods_id || 0) > 0
     );
 
     if (!freeGoods.length) {
