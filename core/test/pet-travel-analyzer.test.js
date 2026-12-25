@@ -298,10 +298,14 @@ test('GetDogInfoReply 正确解析已激活但 owned=false 的宠物与自定义
     assert.equal(byId.get(90001).originName, '田园犬');
     assert.equal(byId.get(90001).customName, '阿黄');
 
-    // 2) 看家中(current_deployed_dog_id) 即使服务端 activated=false 也视作已激活并保留自定义昵称
+    // 2) 看家中(current_deployed_dog_id) 即使服务端 activated=false 也视作已激活；
+    //    但官方禁止直接派看家犬出游（1049009），因此 canDepart=false、canSwapToDepart=true
     assert.equal(byId.get(90031).owned, true);
     assert.equal(byId.get(90031).activated, true);
-    assert.equal(byId.get(90031).canDepart, true);
+    assert.equal(byId.get(90031).isDeployed, true);
+    assert.equal(byId.get(90031).canGuard, true);
+    assert.equal(byId.get(90031).canDepart, false);
+    assert.equal(byId.get(90031).canSwapToDepart, true);
     assert.equal(byId.get(90031).name, '比熊犬');
     assert.equal(byId.get(90031).customName, '');
 
@@ -319,4 +323,99 @@ test('GetDogInfoReply 正确解析已激活但 owned=false 的宠物与自定义
 
     // 5) 信件显示优先用自定义昵称
     assert.equal(a.letters[0].dogName, '阿黄');
+});
+
+test('selectGuardReplacementDog 与 selectAutoDog：排除看家犬直接出游，开启自动换狗时优先换疲劳狗看家', () => {
+    const nowMs = 1_800_000_000_000;
+    const nowSec = Math.floor(nowMs / 1000);
+
+    // 场景 1：比熊犬(500)在看家，柯基(200)空闲，牧羊犬(100)疲劳中，斑点狗(200)疲劳更久
+    const dogInfo = {
+        current_deployed_dog_id: 90031,
+        dogs: [
+            { id: 90031, name: '比熊犬', owned: true, activated: true },
+            { id: 90011, name: '柯基', owned: true, activated: true },
+            { id: 90002, name: '牧羊犬', owned: true, activated: true },
+            { id: 90003, name: '斑点狗', owned: true, activated: true },
+        ],
+    };
+    const summary = {
+        travel_profile: { level: 10, exp: 0 },
+        travel_state: {
+            phase: {},
+            fatigue_until: {
+                90002: nowSec + 1200,
+                90003: nowSec + 2400,
+            },
+        },
+        items: [],
+        goods_list: [],
+    };
+    const analysis = analyzer.analyzeTravelSummary(summary, dogInfo, nowMs);
+
+    // 替补看家优先选疲劳最久的斑点狗
+    const guard1 = analyzer.selectGuardReplacementDog(analysis, 90031);
+    assert.equal(guard1.dogId, 90003);
+
+    // fastest + allowSwapGuard=true：选速度最快的比熊犬出发，并附带把疲劳斑点狗换上看家
+    const pickFastest = analyzer.selectAutoDog(analysis, { strategy: 'fastest', allowSwapGuard: true });
+    assert.equal(pickFastest.dogId, 90031);
+    assert.equal(pickFastest.swapGuardDog.dogId, 90003);
+
+    // fastest + allowSwapGuard=false：绝不选看家犬，直接选空闲的柯基
+    const pickNoSwap = analyzer.selectAutoDog(analysis, { strategy: 'fastest', allowSwapGuard: false });
+    assert.equal(pickNoSwap.dogId, 90011);
+    assert.equal(pickNoSwap.swapGuardDog, null);
+
+    // idle_first + allowSwapGuard=true：有空闲非看家狗柯基时优先不换狗
+    const pickIdleFirst = analyzer.selectAutoDog(analysis, { strategy: 'idle_first', allowSwapGuard: true });
+    assert.equal(pickIdleFirst.dogId, 90011);
+    assert.equal(pickIdleFirst.swapGuardDog, null);
+
+    // 场景 2：双狗（比熊犬看家未疲劳 + 牧羊犬疲劳中），idle_first 也能换疲劳牧羊犬看家释放比熊犬
+    const twoDogAnalysis = analyzer.analyzeTravelSummary({
+        travel_profile: { level: 10, exp: 0 },
+        travel_state: { phase: {}, fatigue_until: { 90002: nowSec + 1800 } },
+        items: [],
+        goods_list: [],
+    }, {
+        current_deployed_dog_id: 90031,
+        dogs: [
+            { id: 90031, name: '比熊犬', owned: true, activated: true },
+            { id: 90002, name: '牧羊犬', owned: true, activated: true },
+        ],
+    }, nowMs);
+    const pickTwo = analyzer.selectAutoDog(twoDogAnalysis, { strategy: 'idle_first', allowSwapGuard: true });
+    assert.equal(pickTwo.dogId, 90031);
+    assert.equal(pickTwo.swapGuardDog.dogId, 90002);
+    assert.equal(analyzer.selectAutoDog(twoDogAnalysis, { strategy: 'idle_first', allowSwapGuard: false }), null);
+
+    // 场景 3：仅有 1 只狗且正在看家时，无论策略如何都不撤空看家位
+    const soloGuard = analyzer.analyzeTravelSummary({
+        travel_profile: { level: 1, exp: 0 },
+        travel_state: { phase: {}, fatigue_until: {} },
+        items: [],
+        goods_list: [],
+    }, {
+        current_deployed_dog_id: 90001,
+        dogs: [{ id: 90001, name: '田园犬', owned: true, activated: true }],
+    }, nowMs);
+    assert.equal(analyzer.selectGuardReplacementDog(soloGuard, 90001), null);
+    assert.equal(analyzer.selectAutoDog(soloGuard, { strategy: 'fastest', allowSwapGuard: true }), null);
+
+    // 场景 4：无疲劳狗时，替补看家优先选速度最慢的闲置狗
+    const noFatigueAnalysis = analyzer.analyzeTravelSummary({
+        travel_profile: { level: 10, exp: 0 },
+        travel_state: { phase: {}, fatigue_until: {} },
+        items: [],
+        goods_list: [],
+    }, {
+        current_deployed_dog_id: 90031,
+        dogs: [
+            { id: 90031, name: '比熊犬', owned: true, activated: true },
+            { id: 90011, name: '柯基', owned: true, activated: true },
+            { id: 90002, name: '牧羊犬', owned: true, activated: true },
+        ],
+    }, nowMs);
+    assert.equal(analyzer.selectGuardReplacementDog(noFatigueAnalysis, 90031).dogId, 90002);
 });

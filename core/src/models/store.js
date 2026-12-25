@@ -336,6 +336,8 @@ const DEFAULT_AUTOMATION = {
     pet_travel_auto_settle: true,
     pet_travel_auto_letter: true,
     pet_travel_auto_depart: true,
+    // 看家犬未疲劳且有其他可看家宠物（优先疲劳狗）时，自动换狗看家并派原看家犬出发
+    pet_travel_auto_swap_guard: true,
     // 缺食物时仅允许金币（1001）自动购买，钻石（1004）只能手动确认购买
     pet_travel_auto_buy_food: true,
     pet_travel_auto_toy: true,

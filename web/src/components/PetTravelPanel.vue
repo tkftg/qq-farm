@@ -640,11 +640,13 @@ onMounted(() => {
                     class="rounded px-2 py-0.5 text-[11px] font-medium"
                     :class="dog.canDepart
                       ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
-                      : dog.phase > 0
-                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
-                        : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'"
+                      : dog.canSwapToDepart
+                        ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300'
+                        : dog.phase > 0
+                          ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
+                          : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'"
                   >
-                    {{ dog.canDepart ? '可出发' : dog.phase > 0 ? dog.phaseName : '不可用' }}
+                    {{ dog.canDepart ? '可出发' : dog.canSwapToDepart ? '看家中·可换出' : dog.phase > 0 ? dog.phaseName : '不可用' }}
                   </span>
                 </div>
               </div>

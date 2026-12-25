@@ -1490,7 +1490,7 @@ function scheduleUnifiedNextTick() {
         const until = planIdleProtection({
             enabled: getFriendQuietHours().idleProtectionEnabled,
             now, farmAt: nextFarmRunAt, helpAt: nextHelpRunAt,
-            pastureAt: nextPastureRunAt,
+            pastureAt: nextPastureRunAt, petTravelAt: nextPetTravelRunAt,
             ownDueAt: ownHarvestDueAt(), stealDueAt: resolveStealDueAt(now),
             horizonMs: nextIdleHorizonMs(now), activeMs: effectiveWakeBeforeMs(now),
         });

@@ -32,9 +32,9 @@ const manualAcceptGid = ref('')
 const manualSendGid = ref('')
 
 const DOG_STRATEGIES = [
-  { value: 'fastest', label: '速度最快优先', hint: '优先派速度最高的可用宠物（同速优先非看家宠）。' },
-  { value: 'idle_first', label: '闲置非看家宠优先', hint: '优先不正在看家的可用宠物，再按速度降序。' },
-  { value: 'preferred', label: '指定宠物优先', hint: '优先派遣指定宠物，不可用时回退速度最快。' },
+  { value: 'fastest', label: '速度最快优先', hint: '优先派速度最高的宠物；若最快宠物正在看家且开启自动换狗，会优先换疲劳狗顶替看家后出发。' },
+  { value: 'idle_first', label: '闲置非看家宠优先', hint: '优先派未在看家的空闲宠物；若非看家宠均在疲劳且开启自动换狗，会换疲劳狗看家并派原看家犬出发。' },
+  { value: 'preferred', label: '指定宠物优先', hint: '优先派遣指定宠物（看家中时自动换疲劳/闲置狗顶替），不可用时回退速度最快。' },
 ]
 
 const FOOD_STRATEGIES = [

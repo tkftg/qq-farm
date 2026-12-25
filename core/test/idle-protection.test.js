@@ -53,6 +53,8 @@ test('protection only covers idle time, never an already due target or known har
   assert.equal(protection.planIdleProtection({ ...base, stealDueAt: now - 1 }), 0);
   assert.equal(protection.planIdleProtection({ ...base, ownDueAt: now + 120_000 }), now + 110_000);
   assert.equal(protection.planIdleProtection({ ...base, stealDueAt: now + 90_000 }), now + 88_500);
+  assert.equal(protection.planIdleProtection({ ...base, petTravelAt: now + 100_000 }), now + 100_000);
+  assert.equal(protection.planIdleProtection({ ...base, petTravelAt: now + 30_000 }), 0);
 });
 
 test('saved setting defaults off, roundtrips the range and preserves a longer manual pause', () => {
@@ -177,10 +179,11 @@ for (const pausedAtStartup of [false, true]) test(`daily routines catch up after
   let paused = pausedAtStartup; let day = 'synthetic-day-one'; let tick;
   const runs = [];
   const ctx = {
-    loginReady: true, lastDailyRunDate: '', stopDailyRoutineTimer() {},
+    loginReady: true, friendSyncPaused: false, lastDailyRunDate: '', stopDailyRoutineTimer() {},
     getLocalDateKey: () => day, pauseRemainMsNow: () => paused ? 60_000 : 0,
     runDailyRoutines: async () => { if (!paused) runs.push(day); },
     runBadOnceOnStartup: async () => {},
+    runSnowVillageAutomation: async () => {},
     workerScheduler: { setIntervalTask: (_key, _ms, fn) => { tick = fn; } },
   };
   vm.createContext(ctx); vm.runInContext(actualFunction('core/worker.js', 'startDailyRoutineTimer'), ctx);

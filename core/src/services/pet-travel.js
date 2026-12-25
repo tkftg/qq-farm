@@ -64,6 +64,7 @@ module.exports = {
     TRAVEL_FRIEND_BUSY_STATE: analyzer.TRAVEL_FRIEND_BUSY_STATE,
     resolveGoodsCurrency: analyzer.resolveGoodsCurrency,
     analyzeTravelSummary: analyzer.analyzeTravelSummary,
+    selectGuardReplacementDog: analyzer.selectGuardReplacementDog,
     selectAutoDog: analyzer.selectAutoDog,
     selectAutoFood: analyzer.selectAutoFood,
     selectAutoToy: analyzer.selectAutoToy,

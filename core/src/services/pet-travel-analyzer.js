@@ -373,8 +373,9 @@ function normalizeDogList(travelState, dogInfoReply, nowSec) {
         const phase = toNum(phaseMap[String(base.dogId)] ?? phaseMap[base.dogId]);
         const fatigueUntil = toNum(fatigueMap[String(base.dogId)] ?? fatigueMap[base.dogId]);
         const fatigueRemainSec = fatigueUntil > nowSec ? fatigueUntil - nowSec : 0;
-        const canDepart = base.activated && !base.expired
-            && phase === TRAVEL_PET_PHASE.NONE && fatigueRemainSec <= 0;
+        const canGuard = base.activated && !base.expired && phase === TRAVEL_PET_PHASE.NONE;
+        const canDepart = canGuard && fatigueRemainSec <= 0 && !base.isDeployed;
+        const canSwapToDepart = canGuard && fatigueRemainSec <= 0 && base.isDeployed;
 
         dogs.push({
             ...base,
@@ -384,13 +385,16 @@ function normalizeDogList(travelState, dogInfoReply, nowSec) {
             phaseName: PHASE_NAMES[phase] || '未知',
             fatigueUntil,
             fatigueRemainSec,
+            canGuard,
             canDepart,
+            canSwapToDepart,
         });
     }
 
     dogs.sort((a, b) => {
         if (b.phase !== a.phase) return b.phase - a.phase;
         if (b.canDepart !== a.canDepart) return Number(b.canDepart) - Number(a.canDepart);
+        if (b.canSwapToDepart !== a.canSwapToDepart) return Number(b.canSwapToDepart) - Number(a.canSwapToDepart);
         if (b.speed !== a.speed) return b.speed - a.speed;
         return a.dogId - b.dogId;
     });
@@ -501,11 +505,18 @@ function analyzeTravelSummary(summary, dogInfoReply = null, nowMs = Date.now()) 
     } else if (activePhase === TRAVEL_PET_PHASE.TRAVELING && travelEndSec > nowSec) {
         nextWakeAtMs = (travelEndSec + 2) * 1000;
     } else if (!activeDog) {
-        const availableDogs = dogs.filter(d => d.canDepart);
-        if (availableDogs.length === 0) {
-            const fatiguedTimes = dogs
-                .filter(d => d.activated && !d.expired && d.fatigueUntil > nowSec)
+        const hasDirectlyAvailable = dogs.some(d => d.canDepart);
+        const hasSwappable = dogs.some(d => d.canSwapToDepart && selectGuardReplacementDog({ dogs }, d.dogId));
+        if (!hasDirectlyAvailable && !hasSwappable) {
+            const nonDeployedFatigued = dogs
+                .filter(d => d.activated && !d.expired && !d.isDeployed && d.fatigueUntil > nowSec)
                 .map(d => d.fatigueUntil);
+            const fatiguedTimes = nonDeployedFatigued.length > 0
+                ? nonDeployedFatigued
+                : dogs
+                    .filter(d => d.activated && !d.expired && d.fatigueUntil > nowSec
+                        && (!d.isDeployed || selectGuardReplacementDog({ dogs }, d.dogId)))
+                    .map(d => d.fatigueUntil);
             if (fatiguedTimes.length > 0) {
                 nextWakeAtMs = (Math.min(...fatiguedTimes) + 2) * 1000;
             }
@@ -557,10 +568,70 @@ function analyzeTravelSummary(summary, dogInfoReply = null, nowMs = Date.now()) 
     };
 }
 
-/** 根据策略筛选可用出发宠物 */
-function selectAutoDog(analysis, { strategy = 'fastest', preferredDogId = 0 } = {}) {
+/**
+ * 为准备出发的看家犬挑选一只替补看家犬（保证农场看家不断档）：
+ * 1. 优先选当前处于疲劳中的闲置狗（无法出发，拿来看家零成本；多只时优先疲劳剩余更长、速度更慢的）；
+ * 2. 若无疲劳狗，则选速度最慢的闲置狗顶替看家（把高速狗留给旅行）；
+ * 3. 无其他可看家的宠物时返回 null（绝不裸奔撤下唯一看家犬）。
+ */
+function selectGuardReplacementDog(analysis, departDogId) {
+    if (!analysis) return null;
+    const targetId = toNum(departDogId);
+    const candidates = (analysis.dogs || []).filter(d => (
+        d
+        && d.dogId > 0
+        && d.dogId !== targetId
+        && d.activated
+        && !d.expired
+        && d.phase === TRAVEL_PET_PHASE.NONE
+        && !d.isDeployed
+    ));
+    if (candidates.length === 0) return null;
+
+    const sorted = [...candidates].sort((a, b) => {
+        const aFatigued = a.fatigueRemainSec > 0 ? 1 : 0;
+        const bFatigued = b.fatigueRemainSec > 0 ? 1 : 0;
+        if (bFatigued !== aFatigued) return bFatigued - aFatigued;
+        if (aFatigued && bFatigued && b.fatigueRemainSec !== a.fatigueRemainSec) {
+            return b.fatigueRemainSec - a.fatigueRemainSec;
+        }
+        if (a.speed !== b.speed) return a.speed - b.speed;
+        return a.dogId - b.dogId;
+    });
+    return sorted[0] || null;
+}
+
+/**
+ * 根据策略筛选可用出发宠物：
+ * - 官方服务端禁止直接派看家犬出发（code=1049009）；
+ * - allowSwapGuard=true 时，若看家犬未疲劳且存在替补看家犬（优先疲劳狗），允许纳入候选并附带 swapGuardDog；
+ * - allowSwapGuard=false 时，严格排除正在看家的宠物。
+ */
+function selectAutoDog(analysis, {
+    strategy = 'fastest',
+    preferredDogId = 0,
+    allowSwapGuard = true,
+    excludeDogIds = null,
+} = {}) {
     if (!analysis || analysis.activeDog) return null;
-    const candidates = (analysis.dogs || []).filter(d => d.canDepart);
+    const excluded = excludeDogIds instanceof Set
+        ? excludeDogIds
+        : new Set((Array.isArray(excludeDogIds) ? excludeDogIds : []).map(toNum).filter(id => id > 0));
+
+    const candidates = [];
+    for (const d of (analysis.dogs || [])) {
+        if (!d || excluded.has(d.dogId)) continue;
+        if (d.canDepart) {
+            candidates.push({ ...d, swapGuardDog: null });
+            continue;
+        }
+        if (allowSwapGuard && d.canSwapToDepart) {
+            const replacement = selectGuardReplacementDog(analysis, d.dogId);
+            if (replacement) {
+                candidates.push({ ...d, swapGuardDog: replacement });
+            }
+        }
+    }
     if (candidates.length === 0) return null;
 
     const preferredId = toNum(preferredDogId);
@@ -942,6 +1013,7 @@ module.exports = {
     normalizeInt64Map,
     normalizeRewardList,
     analyzeTravelSummary,
+    selectGuardReplacementDog,
     selectAutoDog,
     selectAutoFood,
     selectAutoToy,

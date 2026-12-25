@@ -48,6 +48,7 @@ interface AutomationSettings {
     pet_travel_auto_settle: boolean
     pet_travel_auto_letter: boolean
     pet_travel_auto_depart: boolean
+    pet_travel_auto_swap_guard?: boolean
     pet_travel_auto_buy_food: boolean
     pet_travel_auto_toy: boolean
     pet_travel_auto_accept_invite?: boolean
@@ -257,13 +258,14 @@ const mysteryShopSettingsVisible = ref(false)
           <BaseSwitch v-model="settings.automation.pet_travel_auto_settle" label="自动领归来结算奖励" />
           <BaseSwitch v-model="settings.automation.pet_travel_auto_letter" label="自动领旅行信件奖励" />
           <BaseSwitch v-model="settings.automation.pet_travel_auto_depart" label="空闲自动派狗出发" />
+          <BaseSwitch v-model="settings.automation.pet_travel_auto_swap_guard" label="自动换狗看家（优先换疲劳狗）" />
           <BaseSwitch v-model="settings.automation.pet_travel_auto_buy_food" label="缺食物自动金币购买" />
           <BaseSwitch v-model="settings.automation.pet_travel_auto_toy" label="自动附带背包普通玩具" />
           <BaseSwitch v-model="settings.automation.pet_travel_auto_accept_invite" label="自动接受好友结伴邀请" />
           <BaseSwitch v-model="settings.automation.pet_travel_auto_send_invite" label="出发后自动邀请好友结伴" />
         </div>
         <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
-          缺食物自动购买仅限金币（1001）基础食物；钻石（1004）食物严禁自动购买，只支持在「个人 → 宠物旅行」面板手动确认购买。可在「策略设置 → 宠物旅行策略」或「个人 → 宠物旅行 → 结伴邀请」指定优先接受或邀请的好友。
+          缺食物自动购买仅限金币（1001）基础食物；钻石（1004）食物严禁自动购买，只支持在「个人 → 宠物旅行」面板手动确认购买。开启「自动换狗看家」后，若选中的宠物正在看家且存在其他可看家宠物，会优先将疲劳中的宠物换上看家以释放原看家犬出发（仅 1 只宠物时不会撤空看家位）。
         </p>
       </div>
 

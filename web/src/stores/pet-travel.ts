@@ -18,7 +18,9 @@ export interface PetTravelDog {
   phaseName: string
   fatigueUntil: number
   fatigueRemainSec: number
+  canGuard?: boolean
   canDepart: boolean
+  canSwapToDepart?: boolean
 }
 
 export interface PetTravelBagItem {

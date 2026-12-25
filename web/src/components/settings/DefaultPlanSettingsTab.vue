@@ -107,6 +107,7 @@ function createAutomationSettings() {
       pet_travel_auto_settle: true,
       pet_travel_auto_letter: true,
       pet_travel_auto_depart: true,
+      pet_travel_auto_swap_guard: true,
       pet_travel_auto_buy_food: true,
       pet_travel_auto_toy: true,
       pet_travel_auto_accept_invite: false,

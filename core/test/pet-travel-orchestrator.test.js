@@ -43,23 +43,31 @@ function loadOrchestratorWithMocks(overrides = {}) {
             pet_travel_auto_settle: true,
             pet_travel_auto_letter: true,
             pet_travel_auto_depart: true,
+            pet_travel_auto_swap_guard: true,
             pet_travel_auto_buy_food: true,
             pet_travel_auto_toy: true,
             ...(overrides.automation || {}),
         }),
-        getPetTravelDogStrategy: () => 'fastest',
-        getPetTravelPreferredDog: () => 0,
-        getPetTravelFoodStrategy: () => 'highest_gold',
+        getPetTravelDogStrategy: () => overrides.dogStrategy || 'fastest',
+        getPetTravelPreferredDog: () => overrides.preferredDogId || 0,
+        getPetTravelFoodStrategy: () => overrides.foodStrategy || 'highest_gold',
         getPetTravelPreferredFood: () => 0,
     });
+    let currentDogInfo = overrides.dogInfo
+        ? JSON.parse(JSON.stringify(overrides.dogInfo))
+        : {
+            current_deployed_dog_id: 0,
+            dogs: [{ id: 90001, name: '田园犬', owned: true, activated: true }],
+        };
     require.cache[dogPath] = mockModule(dogPath, {
-        getDogInfo: async () => overrides.dogInfo || {
-            current_deployed_dog_id: 90001,
-            dogs: [{ id: 90001, name: '田园犬', owned: true, activated: true }],
-        },
-        getDogInfoForPanel: async () => overrides.dogInfo || {
-            current_deployed_dog_id: 90001,
-            dogs: [{ id: 90001, name: '田园犬', owned: true, activated: true }],
+        getDogInfo: async () => currentDogInfo,
+        getDogInfoForPanel: async () => currentDogInfo,
+        deployDog: async (dogId) => {
+            calls.push(['DeployDog', dogId]);
+            if (overrides.deployDogError) throw overrides.deployDogError;
+            const prev = currentDogInfo.current_deployed_dog_id || 0;
+            currentDogInfo = { ...currentDogInfo, current_deployed_dog_id: dogId };
+            return { deployedDogId: dogId, previousDeployedDogId: prev };
         },
     });
     require.cache[eventsPath] = mockModule(eventsPath, {
@@ -115,9 +123,16 @@ function loadOrchestratorWithMocks(overrides = {}) {
         },
         placeItem: async (req) => {
             calls.push(['PlaceItem', req]);
+            if (typeof overrides.onPlaceItem === 'function') {
+                const custom = await overrides.onPlaceItem(req, currentSummary);
+                if (custom) {
+                    currentSummary = custom;
+                    return { summary: currentSummary };
+                }
+            }
             currentSummary = {
                 ...currentSummary,
-                travel_state: { phase: { [req.dog_id]: 2 }, travel_end_s: Math.floor(Date.now() / 1000) + 14400 },
+                travel_state: { phase: { [req.dogId]: 2 }, travel_end_s: Math.floor(Date.now() / 1000) + 14400 },
             };
             return { summary: currentSummary };
         },
@@ -224,6 +239,136 @@ test('系统未解锁时进入冷却期，不再重复打接口', async () => {
         const r2 = await orch.checkPetTravel();
         assert.equal(r2.skipped, 'locked_cooldown');
         assert.equal(calls.length, 1);
+    } finally {
+        restore();
+    }
+});
+
+test('checkPetTravel 自动将疲劳狗换上看家，释放原看家犬出发', async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const { orch, calls, restore } = loadOrchestratorWithMocks({
+        dogStrategy: 'idle_first',
+        dogInfo: {
+            current_deployed_dog_id: 90031,
+            dogs: [
+                { id: 90031, name: '比熊犬', owned: true, activated: true },
+                { id: 90002, name: '牧羊犬', owned: true, activated: true },
+            ],
+        },
+        summary: {
+            travel_profile: { level: 6, exp: 0 },
+            travel_state: {
+                phase: {},
+                fatigue_until: { 90002: nowSec + 1800 }, // 牧羊犬刚回来处于疲劳中
+            },
+            items: [{ id: 8010011, count: 1 }],
+            goods_list: [{ id: 30001, item_id: 8010011, price: 500, unlocked: true }],
+            letters: [],
+            initial_item: { pending: false, items: [] },
+        },
+    });
+    try {
+        const res = await orch.checkPetTravel();
+        assert.equal(res.hadWork, true);
+        assert.deepEqual(calls.map(c => c[0]), ['GetTravelInfo', 'DeployDog', 'PlaceItem']);
+        assert.equal(calls[1][1], 90002); // 先把疲劳的牧羊犬换上看家
+        assert.equal(calls[2][1].dogId, 90031); // 再派被释放的比熊犬出发
+        assert.ok(res.actions.some(a => a.includes('牧羊犬') && a.includes('疲劳')));
+    } finally {
+        restore();
+    }
+});
+
+test('checkPetTravel 仅有 1 只看家犬时不撤空看家位也不白买食物', async () => {
+    const { orch, calls, restore } = loadOrchestratorWithMocks({
+        dogInfo: {
+            current_deployed_dog_id: 90001,
+            dogs: [{ id: 90001, name: '田园犬', owned: true, activated: true }],
+        },
+        summary: {
+            travel_profile: { level: 1, exp: 0 },
+            travel_state: { phase: {}, fatigue_until: {} },
+            items: [],
+            goods_list: [{ id: 30001, item_id: 8010011, price: 500, unlocked: true }],
+            letters: [],
+            initial_item: { pending: false, items: [] },
+        },
+    });
+    try {
+        const res = await orch.checkPetTravel();
+        assert.equal(res.hadWork, false);
+        assert.deepEqual(calls.map(c => c[0]), ['GetTravelInfo']);
+    } finally {
+        restore();
+    }
+});
+
+test('checkPetTravel 关闭自动换狗时跳过看家犬；非看家犬均疲劳则设置精准疲劳唤醒且不买食物', async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const fatigueEnd = nowSec + 1800;
+    const { orch, calls, restore } = loadOrchestratorWithMocks({
+        automation: { pet_travel_auto_swap_guard: false },
+        dogStrategy: 'fastest',
+        dogInfo: {
+            current_deployed_dog_id: 90031,
+            dogs: [
+                { id: 90031, name: '比熊犬', owned: true, activated: true },
+                { id: 90002, name: '牧羊犬', owned: true, activated: true },
+            ],
+        },
+        summary: {
+            travel_profile: { level: 6, exp: 0 },
+            travel_state: { phase: {}, fatigue_until: { 90002: fatigueEnd } },
+            items: [],
+            goods_list: [{ id: 30001, item_id: 8010011, price: 500, unlocked: true }],
+            letters: [],
+            initial_item: { pending: false, items: [] },
+        },
+    });
+    try {
+        const res = await orch.checkPetTravel();
+        assert.equal(res.hadWork, false);
+        assert.deepEqual(calls.map(c => c[0]), ['GetTravelInfo']);
+        assert.equal(res.view.nextWakeAtMs, (fatigueEnd + 2) * 1000);
+    } finally {
+        restore();
+    }
+});
+
+test('checkPetTravel 运行期遇 1049009 看家冲突自动顺延尝试下一只空闲狗且不重复买食物', async () => {
+    let placeAttempts = 0;
+    const { orch, calls, restore } = loadOrchestratorWithMocks({
+        dogStrategy: 'fastest',
+        dogInfo: {
+            current_deployed_dog_id: 0, // 模拟缓存过期/未同步到比熊犬刚被设为看家
+            dogs: [
+                { id: 90031, name: '比熊犬', owned: true, activated: true },
+                { id: 90011, name: '柯基', owned: true, activated: true },
+            ],
+        },
+        summary: {
+            travel_profile: { level: 6, exp: 0 },
+            travel_state: { phase: {}, fatigue_until: {} },
+            items: [],
+            goods_list: [{ id: 30001, item_id: 8010011, price: 500, unlocked: true }],
+            letters: [],
+            initial_item: { pending: false, items: [] },
+        },
+        onPlaceItem: async (req) => {
+            placeAttempts += 1;
+            if (req.dogId === 90031) {
+                throw new Error('gamepb.travelpb.TravelService.PlaceItem 错误: code=1049009 这只狗正在看家');
+            }
+            return null;
+        },
+    });
+    try {
+        const res = await orch.checkPetTravel();
+        assert.equal(res.hadWork, true);
+        assert.equal(placeAttempts, 2);
+        assert.equal(calls.filter(c => c[0] === 'BuyGoods').length, 1);
+        const placeCalls = calls.filter(c => c[0] === 'PlaceItem');
+        assert.deepEqual(placeCalls.map(c => c[1].dogId), [90031, 90011]);
     } finally {
         restore();
     }
