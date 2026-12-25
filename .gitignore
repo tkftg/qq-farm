@@ -39,3 +39,4 @@ private-config.json
 *.p12
 *.pfx
 capture/
+/scripts/deploy.local.json
