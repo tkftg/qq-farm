@@ -13,6 +13,11 @@ fail() { echo "ERROR: $*" >&2; exit 1; }
 compose() { docker compose -f compose.yaml "$@"; }
 status() { docker inspect -f '{{.State.Health.Status}}' "$1"; }
 current() { docker inspect -f '{{.Config.Image}}' "$(compose ps -q app)"; }
+# Alpine uses BusyBox, which lacks GNU --quiet. Keep failures visible and
+# propagate the checksum command's status through the pipe (set -o pipefail).
+check_sums() {
+    "$@" -c - | awk '!/: OK$/ { print > "/dev/stderr" }'
+}
 check() {
     local cid
     cid=$(compose ps -q app)
@@ -22,6 +27,8 @@ check() {
     [[ $(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/app/core/data"}}{{.Source}}{{end}}{{end}}' "$cid") == /opt/qq-farm-data ]] || return 1
     local hash url
     hash=$(sha256sum web/dist/index.html | cut -d' ' -f1) || return 1
+    printf '%s  web/dist/index.html\n' "$hash" |
+        check_sums docker exec -i -w /app "$cid" sha256sum || return 1
     for url in http://127.0.0.1:13007/ "https://127.0.0.1:$port/"; do
         # HTTPS terminates on this server. The SSH host key is pinned by the client.
         [[ $(curl --max-time 10 -kfSs "$url" | sha256sum | cut -d' ' -f1) == "$hash" ]] || return 1
@@ -81,11 +88,11 @@ check "$old" || fail "Live version changed or is not healthy"
 if [[ $action == prepare ]]; then
     expected=$6 base=$7
     cd "$rel"
-    echo "$expected  release.tar.gz" | sha256sum --check --status
+    echo "$expected  release.tar.gz" | check_sums sha256sum
     mkdir package
     tar -xzf release.tar.gz -C package
     cd package
-    sha256sum --check --quiet SHA256SUMS
+    check_sums sha256sum < SHA256SUMS
     unlink "$rel/release.tar.gz"
     grep -E '  (core/(src/|test/|scripts/|client.js|capture-server.js|package.json)|web/dist/|package.json)' SHA256SUMS > ../runtime.sha256
     build=(docker build --pull=false --label "org.opencontainers.image.revision=$rev" -t "$image")
@@ -104,7 +111,7 @@ EOF
         build+=(-f core/Dockerfile)
     fi
     "${build[@]}" . > ../build.log 2>&1 || fail "See $rel/build.log"
-    docker run --rm --network none -i -w /app --entrypoint sha256sum "$image" -c --quiet - < ../runtime.sha256
+    check_sums docker run --rm --network none -i -w /app --entrypoint sha256sum "$image" < ../runtime.sha256
     docker run --rm --network none -e FARM_DATA_DIR=/tmp/qq-farm-test -w /app/core --entrypoint node "$image" \
         --test --test-reporter=dot test/recommended-features.test.js test/extra-features.test.js \
         test/close-friend.test.js test/farm-land-display.test.js test/snow-village-activity.test.js
@@ -116,7 +123,7 @@ fi
 [[ $action == apply && -s $rel/ready && ! -e $prev ]]
 [[ $(cat "$rel/ready") == "$(docker image inspect -f '{{.Id}}' "$image")" ]]
 [[ $(grep -Fxc "    image: $old" compose.yaml) == 1 ]] || fail "Unexpected compose format"
-(cd "$pkg" && sha256sum --check --quiet SHA256SUMS)
+(cd "$pkg" && check_sums sha256sum < SHA256SUMS)
 mkdir -p "$prev"/{core,web} "$rel"/failed/{core,web}
 echo "$old" > "$rel/old-image"
 cp -p compose.yaml "$pkg/compose.yaml"
@@ -133,7 +140,7 @@ for path in "${files[@]}" DEPLOYED_VERSION compose.yaml; do
 done
 [[ $(compose config --images) == "$image" ]]
 start "$image"
-docker exec -i -w /app "$(compose ps -q app)" sha256sum -c --quiet - < "$rel/runtime.sha256"
+check_sums docker exec -i -w /app "$(compose ps -q app)" sha256sum < "$rel/runtime.sha256"
 verify
 trap - EXIT HUP INT TERM
 echo "Published $image. Backup: $prev"
