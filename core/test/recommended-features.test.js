@@ -161,10 +161,27 @@ test('牧场装饰服务支持面板读取、摆放/召回与自动领取产出�
 test('地块扫雪与社交道具清理按官方 CleanSocialItems 协议发包并提取奖励', async () => {
     await loadProto();
     let capturedReq = null;
+    const calls = [];
     const restoreNet = mockModule('utils/network', {
         isConnected: () => true,
         sendMsgAsync: async (svc, method, payload) => {
             assert.equal(svc, 'gamepb.plantpb.PlantService');
+            calls.push(method);
+            if (method === 'AllLands') {
+                const body = types.AllLandsReply.encode({
+                    lands: [{
+                        id: 3,
+                        unlocked: true,
+                        plant: {
+                            id: 1020017,
+                            name: '黑布林',
+                            social_items: [{ item_id: 10024, owner_gid: 555 }],
+                            crop_social_events: [{ item_id: 301101, owner_id: 666, land_id: 3 }],
+                        },
+                    }],
+                }).finish();
+                return { body };
+            }
             assert.equal(method, 'CleanSocialItems');
             capturedReq = types.CleanSocialItemsRequest.decode(payload);
             return {
@@ -177,44 +194,41 @@ test('地块扫雪与社交道具清理按官方 CleanSocialItems 协议发包�
             };
         },
     });
-    const restoreFarm = mockModule('services/farm', {
-        getAllLands: async () => ({
-            lands: [
-                {
-                    id: 3,
-                    unlocked: true,
-                    plant: {
-                        id: 1020017,
-                        name: '黑布林',
-                        social_items: [{ item_id: 10024, owner_gid: 555 }],
-                        crop_social_events: [{ item_id: 301101, owner_id: 666, land_id: 3 }],
-                    },
-                },
-            ],
-        }),
+    const restorePlanted = mockModule('services/planted-exp-efficiency', {
+        replaceOwnPlantedLands: () => {},
     });
     const restoreStore = mockModule('models/store', {
         isAutomationOn: k => k === 'clean_social_items_auto',
     });
 
     try {
+        clearModule('services/farm-api');
         clearModule('services/land-social-clean');
         const svc = require('../src/services/land-social-clean');
         svc.resetSocialCleanStateForTest();
 
         const snap = await svc.getOwnLandSocialItems();
+        assert.deepEqual(calls, ['AllLands']);
         assert.equal(snap.totalCount, 2);
         assert.equal(snap.snowballCount, 1);
 
+        calls.length = 0;
+        const manualRes = await svc.cleanLandSocialItems();
+        assert.deepEqual(calls, ['AllLands', 'CleanSocialItems']);
+        assert.equal(manualRes.cleanedCount, 1);
+
+        calls.length = 0;
         const cleanRes = await svc.checkAndCleanOwnSocialItems({ force: true });
+        assert.deepEqual(calls, ['AllLands', 'CleanSocialItems']);
         assert.equal(cleanRes.ok, true);
         assert.equal(cleanRes.cleanedCount, 1);
         assert.deepEqual(capturedReq.land_ids.map(Number), [3]);
         assert.deepEqual(capturedReq.item_ids.map(Number).sort((a, b) => a - b), [10024, 301101]);
     } finally {
         restoreNet();
-        restoreFarm();
+        restorePlanted();
         restoreStore();
+        clearModule('services/farm-api');
         clearModule('services/land-social-clean');
     }
 });

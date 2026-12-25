@@ -66,7 +66,7 @@ function extractSocialItemsFromLands(lands) {
 
 async function getOwnLandSocialItems(options = {}) {
     if (!isConnected()) throw new Error('账号未连接，无法检查地块社交道具');
-    const { getAllLands } = require('./farm');
+    const { getAllLands } = require('./farm-api');
     const landsReply = options.landsReply || await getAllLands();
     const lands = Array.isArray(landsReply?.lands) ? landsReply.lands : [];
     const items = extractSocialItemsFromLands(lands);
