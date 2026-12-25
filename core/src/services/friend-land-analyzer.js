@@ -47,6 +47,7 @@ const {
   hasLandSocialItem,
 } = require('../config/intimacy-items');
 const { inspectFriendLands, getFriendRipeSnapshot } = require('./fertilizer-watch');
+const { resolveSocialOwnerName } = require('./social-owner-name');
 
 const RELATION_NAMES = {
   1: '恋人',
@@ -702,7 +703,9 @@ async function getFriendLandsDetail(gid) {
       // Mutant effects
       const mutantEffects = getMutantEffectsByIds(mutantConfigIds);
       const qixiDew = getQixiDewStatus(targetPlant);
-      const cropSocialEvents = normalizeCropSocialEvents(targetPlant.crop_social_events);
+      const cropSocialEvents = normalizeCropSocialEvents(targetPlant.crop_social_events, {
+        resolveOwnerName: resolveSocialOwnerName,
+      });
 
       detailLands.push({
         id: landId,
@@ -738,7 +741,9 @@ async function getFriendLandsDetail(gid) {
     }
 
     const ripe = getFriendRipeSnapshot(gid);
-    const farmSocialEvents = normalizeFarmSocialEvents(enterReply.farm_social_events, serverTimeSec);
+    const farmSocialEvents = normalizeFarmSocialEvents(enterReply.farm_social_events, serverTimeSec, {
+      resolveOwnerName: resolveSocialOwnerName,
+    });
     return {
       lands: detailLands,
       farmSocialEvents,

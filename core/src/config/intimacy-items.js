@@ -174,7 +174,8 @@ function normalizeTimestampSec(raw) {
   return num > 1e12 ? Math.floor(num / 1000) : num;
 }
 
-function normalizeFarmSocialEvents(rawEvents = [], nowSec = Math.floor(Date.now() / 1000)) {
+function normalizeFarmSocialEvents(rawEvents = [], nowSec = Math.floor(Date.now() / 1000), options = {}) {
+  const resolver = typeof options?.resolveOwnerName === 'function' ? options.resolveOwnerName : null;
   const list = [];
   for (const ev of Array.isArray(rawEvents) ? rawEvents : []) {
     const itemId = toNum(ev?.item_id ?? ev?.itemId);
@@ -183,10 +184,13 @@ function normalizeFarmSocialEvents(rawEvents = [], nowSec = Math.floor(Date.now(
     const stateUntil = normalizeTimestampSec(ev?.state_until ?? ev?.stateUntil);
     if (expireAt > 0 && expireAt <= nowSec) continue;
     const meta = getIntimacyItemMeta(itemId);
+    const ownerId = toNum(ev?.owner_id ?? ev?.ownerId);
+    const ownerName = ownerId > 0 && resolver ? String(resolver(ownerId) || '').trim() : '';
     list.push({
       itemId,
       itemName: meta?.name || `道具#${itemId}`,
-      ownerId: toNum(ev?.owner_id ?? ev?.ownerId),
+      ownerId,
+      ownerName,
       putTime: normalizeTimestampSec(ev?.put_time ?? ev?.putTime),
       expireAt,
       phase: toNum(ev?.phase),
@@ -204,16 +208,20 @@ function hasLandSocialItem(plant, ids = FRIEND_LAND_MUTEX_ITEM_IDS) {
     Array.isArray(entries) && entries.some(entry => ids.has(Number(entry?.item_id))));
 }
 
-function normalizeCropSocialEvents(rawEvents = []) {
+function normalizeCropSocialEvents(rawEvents = [], options = {}) {
+  const resolver = typeof options?.resolveOwnerName === 'function' ? options.resolveOwnerName : null;
   const list = [];
   for (const ev of Array.isArray(rawEvents) ? rawEvents : []) {
     const itemId = toNum(ev?.item_id ?? ev?.itemId);
     if (itemId <= 0) continue;
     const meta = getIntimacyItemMeta(itemId);
+    const ownerId = toNum(ev?.owner_id ?? ev?.ownerId);
+    const ownerName = ownerId > 0 && resolver ? String(resolver(ownerId) || '').trim() : '';
     list.push({
       itemId,
       itemName: meta?.name || `道具#${itemId}`,
-      ownerId: toNum(ev?.owner_id ?? ev?.ownerId),
+      ownerId,
+      ownerName,
       putTime: normalizeTimestampSec(ev?.put_time ?? ev?.putTime),
       landId: toNum(ev?.land_id ?? ev?.landId),
     });

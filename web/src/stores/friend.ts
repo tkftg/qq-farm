@@ -131,6 +131,7 @@ export interface FarmSocialEventItem {
   itemId: number
   itemName: string
   ownerId: number
+  ownerName?: string
   putTime: number
   expireAt: number
   phase: number

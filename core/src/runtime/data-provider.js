@@ -302,7 +302,11 @@ function createDataProvider(deps) {
         getIntimacyItems: (ref, freshBag = false) => callWorkerApi(resolveAccountId(ref), 'getIntimacyItems', freshBag),
         checkIntimacyWeeklyLimit: (ref, gid, itemId = 0) => callWorkerApi(resolveAccountId(ref), 'checkIntimacyWeeklyLimit', gid, itemId),
         useIntimacyItem: (ref, payload) => callWorkerApi(resolveAccountId(ref), 'useIntimacyItem', payload || {}),
-        clearOwnFarmSocialEvent: (ref, itemId) => callWorkerApi(resolveAccountId(ref), 'clearOwnFarmSocialEvent', itemId),
+        clearOwnFarmSocialEvent: (ref, itemId, options) => (
+            options
+                ? callWorkerApi(resolveAccountId(ref), 'clearOwnFarmSocialEvent', itemId, options)
+                : callWorkerApi(resolveAccountId(ref), 'clearOwnFarmSocialEvent', itemId)
+        ),
 
         // ========== Activity ==========
         getActivityDiscoveryList: (ref) => callWorkerApi(resolveAccountId(ref), 'getActivityDiscoveryList'),

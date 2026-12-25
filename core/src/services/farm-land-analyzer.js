@@ -3,6 +3,7 @@ const { getPlantName, getKnownPlantName, getItemById, getPlantExp, getPlantByIdO
 const { toNum, toTimeSec, getServerTimeSec, logWarn } = require('../utils/utils');
 const { getAllLands } = require('./farm-api');
 const { normalizeFarmSocialEvents, hasLandSocialItem } = require('../config/intimacy-items');
+const { resolveSocialOwnerName } = require('./social-owner-name');
 
 const GOLDEN_BUG_IDS = new Set([301101]);
 const MATURE_PHASE_RECORD_ID = 19;
@@ -591,11 +592,17 @@ async function getLandsDetail() {
         ...(Array.isArray(plant.social_items) ? plant.social_items : []),
         ...(Array.isArray(plant.crop_social_events) ? plant.crop_social_events : []),
       ]
-        .map(si => ({
-          itemId: toNum(si?.item_id),
-          name: getItemById(toNum(si?.item_id))?.name || `道具#${toNum(si?.item_id)}`,
-          ownerGid: toNum(si?.owner_gid ?? si?.owner_id),
-        }))
+        .map(si => {
+          const itemId = toNum(si?.item_id);
+          const ownerGid = toNum(si?.owner_gid ?? si?.owner_id);
+          return {
+            itemId,
+            name: getItemById(itemId)?.name || `道具#${itemId}`,
+            ownerGid,
+            ownerName: ownerGid > 0 ? resolveSocialOwnerName(ownerGid) : '',
+            putTime: toTimeSec(si?.created_at ?? si?.put_time),
+          };
+        })
         .filter(si => si.itemId > 0);
       let landExp = null;
       try {
@@ -623,7 +630,9 @@ async function getLandsDetail() {
     return {
       lands: details,
       summary: summarizeLandDetails(details),
-      farmSocialEvents: normalizeFarmSocialEvents(landsReply.farm_social_events, serverTime),
+      farmSocialEvents: normalizeFarmSocialEvents(landsReply.farm_social_events, serverTime, {
+        resolveOwnerName: resolveSocialOwnerName,
+      }),
     };
   } catch {
     return { lands: [], summary: {}, farmSocialEvents: [] };
@@ -670,6 +679,10 @@ function invalidatePanelLandsCache() {
   panelLandsInFlight = null;
 }
 
+function getCachedOwnFarmSocialEvents() {
+  return Array.isArray(panelLandsCache?.farmSocialEvents) ? panelLandsCache.farmSocialEvents : [];
+}
+
 module.exports = {
   getCurrentPhase,
   convertServerPhaseToClient,
@@ -681,5 +694,6 @@ module.exports = {
   getQixiDewStatus,
   getLandsDetail,
   getLandsDetailForPanel,
-  invalidatePanelLandsCache
+  invalidatePanelLandsCache,
+  getCachedOwnFarmSocialEvents
 };

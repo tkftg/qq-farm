@@ -2989,7 +2989,7 @@ async function handleApiCall(msg) {
             }
             case 'clearOwnFarmSocialEvent': {
                 const { clearOwnFarmSocialEvent } = require('../services/close-friend');
-                result = await clearOwnFarmSocialEvent(args[0]);
+                result = await clearOwnFarmSocialEvent(args[0], args[1]);
                 break;
             }
             case 'getActivityDiscoveryList': {

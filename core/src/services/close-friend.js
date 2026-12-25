@@ -1109,9 +1109,36 @@ async function useIntimacyItemForFriend(hostGid, itemId, { count = 1, landIds = 
     };
 }
 
-async function clearOwnFarmSocialEvent(itemId) {
+async function clearOwnFarmSocialEvent(itemId, options = {}) {
     const targetItemId = toNum(itemId);
     if (targetItemId <= 0) throw new Error('无效的社交道具 ID');
+
+    let ownerId = toNum(options?.ownerId);
+    let fallbackOwnerName = String(options?.ownerName || '').trim();
+    if (ownerId <= 0) {
+        try {
+            const { getCachedOwnFarmSocialEvents } = require('./farm-land-analyzer');
+            const cachedEvents = typeof getCachedOwnFarmSocialEvents === 'function'
+                ? getCachedOwnFarmSocialEvents()
+                : [];
+            const matched = cachedEvents.find(ev => toNum(ev?.itemId) === targetItemId);
+            if (matched) {
+                ownerId = toNum(matched.ownerId);
+                if (!fallbackOwnerName) fallbackOwnerName = String(matched.ownerName || '').trim();
+            }
+        } catch { /* 缓存回查失败不影响清理主流程 */ }
+    }
+
+    let ownerName = fallbackOwnerName;
+    let ownerLabel = '';
+    try {
+        const { resolveSocialOwnerName, formatSocialOwnerLabel } = require('./social-owner-name');
+        if (!ownerName && ownerId > 0) ownerName = resolveSocialOwnerName(ownerId);
+        ownerLabel = formatSocialOwnerLabel(ownerId, ownerName);
+    } catch {
+        ownerLabel = ownerId > 0 ? `GID:${ownerId}` : '';
+    }
+
     const reply = await clearFarmSocialEvents([targetItemId]);
     if (typeof invalidatePanelLandsCache === 'function') invalidatePanelLandsCache();
     if (typeof invalidatePanelBagCache === 'function') invalidatePanelBagCache();
@@ -1131,16 +1158,20 @@ async function clearOwnFarmSocialEvent(itemId) {
     }
 
     const meta = getIntimacyItemMeta(targetItemId);
-    log('农场', `已处理自家农场「${meta?.name || `道具#${targetItemId}`}」${rewards.length ? `，获得：${rewards.map(r => `${r.name}×${r.count}`).join('、')}` : ''}`, {
+    log('农场', `已处理自家农场「${meta?.name || `道具#${targetItemId}`}」${ownerLabel ? `（放置者：${ownerLabel}）` : ''}${rewards.length ? `，获得：${rewards.map(r => `${r.name}×${r.count}`).join('、')}` : ''}`, {
         module: 'farm',
         event: '清理农场社交道具',
         itemId: targetItemId,
+        ownerId,
+        ownerName,
         rewards,
     });
 
     return {
         ok: true,
         itemId: targetItemId,
+        ownerId,
+        ownerName,
         rewards,
     };
 }

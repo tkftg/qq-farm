@@ -1,6 +1,19 @@
 // A tab opened before deployment can still reference removed, hashed route chunks.
 // Recover once using the new HTML; persistent failures must never reload in a loop.
 const RETRY_KEY = 'farm_route_chunk_retry'
+const CHUNK_LOAD_ERROR_RE = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|Loading chunk [\w-]+ failed/i
+
+export function isChunkLoadError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return CHUNK_LOAD_ERROR_RE.test(message)
+}
+
+export function getCurrentRelativePath(loc?: Pick<Location, 'pathname' | 'search' | 'hash'>): string {
+  const target = loc ?? (typeof window !== 'undefined' ? window.location : undefined)
+  if (!target)
+    return '/'
+  return `${target.pathname || '/'}${target.search || ''}${target.hash || ''}`
+}
 
 export function recoverRouteChunk(
   error: unknown,
@@ -8,8 +21,7 @@ export function recoverRouteChunk(
   storage: Pick<Storage, 'getItem' | 'setItem'>,
   replace: (path: string) => void,
 ) {
-  const message = error instanceof Error ? error.message : String(error)
-  if (!/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|Loading chunk [\w-]+ failed/i.test(message))
+  if (!isChunkLoadError(error))
     return false
   if (!destination.startsWith('/') || destination.startsWith('//') || destination.includes('\\') || Array.from(destination).some(char => char.charCodeAt(0) < 32))
     return false
@@ -24,6 +36,19 @@ export function recoverRouteChunk(
   }
   replace(destination)
   return true
+}
+
+export function recoverCurrentChunk(
+  error: unknown,
+  storage?: Pick<Storage, 'getItem' | 'setItem'>,
+  replace?: (path: string) => void,
+  loc?: Pick<Location, 'pathname' | 'search' | 'hash'>,
+): boolean {
+  const targetStorage = storage ?? (typeof window !== 'undefined' ? window.sessionStorage : undefined)
+  const targetReplace = replace ?? (typeof window !== 'undefined' ? (path: string) => window.location.replace(path) : undefined)
+  if (!targetStorage || !targetReplace)
+    return false
+  return recoverRouteChunk(error, getCurrentRelativePath(loc), targetStorage, targetReplace)
 }
 
 export function clearRouteChunkRetry(storage: Pick<Storage, 'removeItem'>) {

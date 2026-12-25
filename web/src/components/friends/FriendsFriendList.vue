@@ -229,9 +229,10 @@ function formatActiveAgo(atMs: number) {
           <span
             v-for="ev in friendFarmSocialEvents?.[friend.gid]"
             :key="`${ev.itemId}_${ev.ownerId}`"
+            :title="ev.ownerId ? (ev.ownerName && ev.ownerName !== '自己' ? `放置者：${ev.ownerName} (GID:${ev.ownerId})` : `放置者：${ev.ownerName || `GID:${ev.ownerId}`}`) : ''"
             class="rounded bg-white/80 px-2 py-0.5 font-medium dark:bg-gray-800"
           >
-            {{ ev.itemName }}
+            {{ ev.itemName }}<span v-if="ev.ownerName || ev.ownerId" class="ml-1 font-normal text-pink-600/80 dark:text-pink-300/80">· {{ ev.ownerName || `GID:${ev.ownerId}` }}</span>
           </span>
         </div>
         <div class="grid grid-cols-2 gap-2 lg:grid-cols-8 md:grid-cols-5 sm:grid-cols-4">

@@ -25,6 +25,32 @@ function headers() {
   return { 'x-account-id': String(currentAccountId.value || '') }
 }
 
+function formatOwner(item: any) {
+  const name = String(item?.ownerName || '').trim()
+  const gid = Number(item?.ownerGid) || 0
+  if (name === '自己')
+    return '自己'
+  if (name && gid > 0)
+    return `${name} (GID:${gid})`
+  if (name)
+    return name
+  if (gid > 0)
+    return `GID:${gid}`
+  return ''
+}
+
+function formatPutTime(ts: number) {
+  const raw = Number(ts) || 0
+  if (raw <= 0)
+    return ''
+  const ms = raw > 1e12 ? raw : raw * 1000
+  const d = new Date(ms)
+  if (Number.isNaN(d.getTime()))
+    return ''
+  const pad = (v: number) => String(v).padStart(2, '0')
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 async function load() {
   const aid = currentAccountId.value
   if (!aid)
@@ -149,7 +175,7 @@ onMounted(() => {
               地块 #{{ item.landId }} · {{ item.itemName }}
             </div>
             <div class="mt-0.5 text-gray-500 dark:text-gray-400">
-              作物：{{ item.plantName }}<span v-if="item.ownerGid"> · 放置者 GID:{{ item.ownerGid }}</span>
+              作物：{{ item.plantName }}<span v-if="formatOwner(item)"> · 放置者：{{ formatOwner(item) }}</span><span v-if="formatPutTime(item.putTime)"> · {{ formatPutTime(item.putTime) }}</span>
             </div>
           </div>
           <BaseButton

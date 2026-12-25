@@ -266,9 +266,12 @@ function registerAdminCloseFriendRoutes({
 
     const itemId = Number(req.body?.itemId) || 0;
     if (itemId <= 0) return res.status(400).json({ ok: false, error: '缺少有效道具 ID' });
+    const ownerId = Number(req.body?.ownerId) || 0;
 
     try {
-      const data = await provider.clearOwnFarmSocialEvent(accountId, itemId);
+      const data = ownerId > 0
+        ? await provider.clearOwnFarmSocialEvent(accountId, itemId, { ownerId })
+        : await provider.clearOwnFarmSocialEvent(accountId, itemId);
       res.json({ ok: true, data });
     } catch (error) {
       sendProviderError(res, error);

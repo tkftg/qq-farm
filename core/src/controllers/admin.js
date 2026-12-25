@@ -159,9 +159,27 @@ function configureCorsMiddleware(expressApp) {
   });
 }
 
+function setNoCacheHtmlHeaders(res) {
+  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
+}
+
 function configureStaticAssets(expressApp, webDist) {
   if (fs.existsSync(webDist)) {
-    expressApp.use(express.static(webDist));
+    const assetsDir = path.resolve(webDist, "assets") + path.sep;
+    expressApp.use(express.static(webDist, {
+      setHeaders(res, filePath) {
+        if (path.extname(filePath).toLowerCase() === ".html") {
+          setNoCacheHtmlHeaders(res);
+          return;
+        }
+        const resolved = path.resolve(filePath);
+        if (resolved.startsWith(assetsDir)) {
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        }
+      },
+    }));
     return;
   }
   adminLogger.warn("web build not found", { webDist });
@@ -227,6 +245,7 @@ function registerSpaFallback(expressApp, webDist) {
       });
     }
     if (fs.existsSync(webDist)) {
+      setNoCacheHtmlHeaders(res);
       return res.sendFile(path.join(webDist, "index.html"));
     }
     return res

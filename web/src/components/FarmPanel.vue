@@ -186,12 +186,52 @@ async function refresh() {
 
 const clearingSocialItemId = ref<number>(0)
 
+function formatSocialOwner(ev: any) {
+  const name = String(ev?.ownerName || '').trim()
+  const ownerId = Number(ev?.ownerId) || 0
+  if (name === '自己')
+    return '自己'
+  if (name)
+    return name
+  if (ownerId > 0)
+    return `GID:${ownerId}`
+  return ''
+}
+
+function formatSocialTime(ts: number) {
+  const raw = Number(ts) || 0
+  if (raw <= 0)
+    return ''
+  const ms = raw > 1e12 ? raw : raw * 1000
+  const d = new Date(ms)
+  if (Number.isNaN(d.getTime()))
+    return ''
+  const pad = (v: number) => String(v).padStart(2, '0')
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function getSocialEventTitle(ev: any) {
+  const parts: string[] = []
+  const ownerId = Number(ev?.ownerId) || 0
+  const name = String(ev?.ownerName || '').trim()
+  if (name && ownerId > 0 && name !== '自己')
+    parts.push(`放置者：${name} (GID:${ownerId})`)
+  else if (name)
+    parts.push(`放置者：${name}`)
+  else if (ownerId > 0)
+    parts.push(`放置者：GID:${ownerId}`)
+  const putTime = formatSocialTime(ev?.putTime)
+  if (putTime)
+    parts.push(`放置时间：${putTime}`)
+  return parts.join(' · ')
+}
+
 async function handleClearFarmSocialEvent(ev: any) {
   if (!currentAccountId.value || !ev?.itemId || clearingSocialItemId.value)
     return
   clearingSocialItemId.value = Number(ev.itemId)
   try {
-    const res = await farmStore.clearFarmSocialEvent(currentAccountId.value, Number(ev.itemId))
+    const res = await farmStore.clearFarmSocialEvent(currentAccountId.value, Number(ev.itemId), Number(ev.ownerId) || 0)
     if (res?.ok) {
       const rewards = Array.isArray(res.data?.rewards) ? res.data.rewards : []
       const rewardText = rewards.length > 0
@@ -419,9 +459,16 @@ onUnmounted(() => {
       <div
         v-for="ev in farmSocialEvents"
         :key="`${ev.itemId}_${ev.ownerId}`"
+        :title="getSocialEventTitle(ev)"
         class="flex items-center gap-2 rounded-lg bg-white/90 px-2.5 py-1 shadow-sm dark:bg-gray-800"
       >
         <span class="font-medium">{{ ev.itemName }}</span>
+        <span v-if="formatSocialOwner(ev)" class="text-[11px] text-pink-700/90 dark:text-pink-200/90">
+          由 {{ formatSocialOwner(ev) }} 放置
+        </span>
+        <span v-if="formatSocialTime(ev.putTime)" class="text-[11px] text-pink-500/80 dark:text-pink-300/70">
+          {{ formatSocialTime(ev.putTime) }}
+        </span>
         <button
           type="button"
           class="rounded bg-pink-600 px-2 py-0.5 text-[11px] text-white transition hover:bg-pink-700 disabled:opacity-50"

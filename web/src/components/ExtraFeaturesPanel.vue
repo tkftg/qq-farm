@@ -8,15 +8,35 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useAccountStore } from '@/stores/account'
 import { useFriendStore } from '@/stores/friend'
 import { useToastStore } from '@/stores/toast'
+import { isChunkLoadError, recoverCurrentChunk } from '@/router/chunk-recovery'
+
+function createRecoverableAsyncPanel(loader: () => Promise<any>) {
+  return defineAsyncComponent({
+    loader,
+    onError(error, _retry, fail) {
+      if (isChunkLoadError(error)) {
+        const recovered = recoverCurrentChunk(
+          error,
+          window.sessionStorage,
+          path => window.location.replace(path),
+          window.location,
+        )
+        if (recovered)
+          return
+      }
+      fail()
+    },
+  })
+}
 
 const extraPanels = {
-  mailbox: defineAsyncComponent(() => import('./tools/Mailbox.vue')),
-  inventory: defineAsyncComponent(() => import('./tools/Inventory.vue')),
-  wardrobe: defineAsyncComponent(() => import('./tools/Wardrobe.vue')),
-  landSocial: defineAsyncComponent(() => import('./tools/LandSocialClean.vue')),
-  mutantBook: defineAsyncComponent(() => import('./tools/MutantBook.vue')),
+  mailbox: createRecoverableAsyncPanel(() => import('./tools/Mailbox.vue')),
+  inventory: createRecoverableAsyncPanel(() => import('./tools/Inventory.vue')),
+  wardrobe: createRecoverableAsyncPanel(() => import('./tools/Wardrobe.vue')),
+  landSocial: createRecoverableAsyncPanel(() => import('./tools/LandSocialClean.vue')),
+  mutantBook: createRecoverableAsyncPanel(() => import('./tools/MutantBook.vue')),
 }
-const DogCare = defineAsyncComponent(() => import('./tools/DogCare.vue'))
+const DogCare = createRecoverableAsyncPanel(() => import('./tools/DogCare.vue'))
 type SubTabKey = keyof typeof extraPanels | 'solar' | 'giftcode' | 'dog'
 
 const SUB_TABS: Array<{ key: SubTabKey, label: string, icon: string }> = [

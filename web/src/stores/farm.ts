@@ -166,10 +166,11 @@ export const useFarmStore = defineStore('farm', () => {
     return data
   }
 
-  async function clearFarmSocialEvent(accountId: string, itemId: number) {
+  async function clearFarmSocialEvent(accountId: string, itemId: number, ownerId?: number) {
     if (!accountId || !itemId)
       return { ok: false, error: '参数无效' }
-    const { data } = await api.post('/api/close-friends/clear-farm-social', { itemId }, {
+    const payload = ownerId && ownerId > 0 ? { itemId, ownerId } : { itemId }
+    const { data } = await api.post('/api/close-friends/clear-farm-social', payload, {
       headers: { 'x-account-id': accountId },
     })
     await fetchLands(accountId)
