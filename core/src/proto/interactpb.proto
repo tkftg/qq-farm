@@ -21,9 +21,22 @@ message InteractRecord {
     }
 
     Extra extra = 11;
+    int32 host_type = 12;
+    int64 put_social_item_id = 14;
+    int64 put_social_item_num = 15;
+    int64 feed_item_id = 17;
+    int64 feed_item_num = 18;
+    int64 big_farm_level = 19;
+    bool newbie_privilege = 20;
+    int64 like_item_id = 21;
+    int64 stroke_animal_id = 22;
+    bool stroke_triggered = 23;
+    int64 help_plant_coin_value = 25;
 }
 
-message InteractRecordsRequest {}
+message InteractRecordsRequest {
+    int32 global_scene_id = 1;
+}
 
 message InteractRecordsReply {
     repeated InteractRecord records = 1;

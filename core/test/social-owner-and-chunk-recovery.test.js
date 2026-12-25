@@ -270,3 +270,86 @@ test('chunk-recovery 识别 LandSocialClean 动态导入失败并仅触发一次
   );
   assert.equal(replaced.length, 1);
 });
+
+test('interactpb 编解码与 interact.js 正确识别官方 15 种互动类型及亲密道具', async () => {
+  await loadProto();
+  const { normalizeInteractRecord } = require('../src/services/interact');
+
+  const bytes = types.InteractRecordsReply.encode(
+    types.InteractRecordsReply.create({
+      records: [
+        {
+          server_time: 1798194360,
+          action_type: 6,
+          visitor_gid: 20002,
+          nick: '龙三',
+          put_social_item_id: 6001,
+          put_social_item_num: 1,
+          extra: { land_id: 10001 },
+        },
+        {
+          server_time: 1798194300,
+          action_type: 7,
+          visitor_gid: 20003,
+          nick: '张三',
+          crop_id: 1020001,
+          put_social_item_id: 301101,
+          put_social_item_num: 2,
+        },
+        {
+          server_time: 1798194200,
+          action_type: 12,
+          visitor_gid: 20004,
+          nick: '李四',
+          times: 3,
+          stroke_triggered: true,
+        },
+        {
+          server_time: 1798194100,
+          action_type: 14,
+          visitor_gid: 20005,
+          nick: '王五',
+          times: 2,
+          help_plant_coin_value: 15000,
+        },
+        {
+          server_time: 1798194000,
+          action_type: 15,
+          visitor_gid: 20006,
+          nick: '赵六',
+          times: 4,
+        },
+      ],
+    }),
+  ).finish();
+
+  const decoded = types.InteractRecordsReply.decode(bytes);
+  assert.equal(decoded.records.length, 5);
+  assert.equal(Number(decoded.records[0].put_social_item_id), 6001);
+  assert.equal(Number(decoded.records[0].put_social_item_num), 1);
+  assert.equal(Boolean(decoded.records[2].stroke_triggered), true);
+  assert.equal(Number(decoded.records[3].help_plant_coin_value), 15000);
+
+  const rSocial = normalizeInteractRecord(decoded.records[0], 0);
+  assert.equal(rSocial.actionLabel, '使用互动道具');
+  assert.equal(rSocial.socialItemName, '烟花·玉兔望月');
+  assert.equal(rSocial.actionDetail, '来你家使用 烟花·玉兔望月 × 1');
+  assert.doesNotMatch(rSocial.actionDetail, /地块 10001/);
+
+  const rCropSocial = normalizeInteractRecord(decoded.records[1], 1);
+  assert.equal(rCropSocial.actionLabel, '作物互动道具');
+  assert.equal(rCropSocial.socialItemName, '黄金虫');
+  assert.match(rCropSocial.actionDetail, /黄金虫 × 2/);
+
+  const rStroke = normalizeInteractRecord(decoded.records[2], 2);
+  assert.equal(rStroke.actionLabel, '照料动物触发变异');
+  assert.equal(rStroke.actionDetail, '照料动物 3 次，触发巨大变异');
+
+  const rHelpHarvest = normalizeInteractRecord(decoded.records[3], 3);
+  assert.equal(rHelpHarvest.actionLabel, '密友帮收获');
+  assert.equal(rHelpHarvest.actionDetail, '密友帮收获 2 次（总价值 15000 金币）');
+
+  const rHelpPlant = normalizeInteractRecord(decoded.records[4], 4);
+  assert.equal(rHelpPlant.actionLabel, '密友帮种植');
+  assert.equal(rHelpPlant.actionDetail, '密友帮种植 4 次');
+});

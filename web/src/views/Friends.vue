@@ -81,9 +81,11 @@ const gidSearchKeyword = ref('')
 const interactFilter = ref('all')
 const interactFilters = [
   { key: 'all', label: '全部' },
+  { key: 'social', label: '互动道具' },
   { key: 'steal', label: '偷菜' },
   { key: 'help', label: '帮忙' },
   { key: 'bad', label: '捣乱' },
+  { key: 'other', label: '其他互动' },
 ]
 const dogFilter = ref<'all' | 'noGuardDog' | 'guardDog'>('all')
 const dogFilters = [
@@ -295,13 +297,20 @@ const filteredInteractRecords = computed(() => {
   if (interactFilter.value === 'all')
     return interactRecords.value
 
-  const actionTypeMap: Record<string, number> = {
-    steal: 1,
-    help: 2,
-    bad: 3,
-  }
-  const targetActionType = actionTypeMap[interactFilter.value] || 0
-  return interactRecords.value.filter((record: any) => Number(record?.actionType) === targetActionType)
+  return interactRecords.value.filter((record: any) => {
+    const actionType = Number(record?.actionType)
+    if (interactFilter.value === 'social')
+      return actionType === 6 || actionType === 7
+    if (interactFilter.value === 'steal')
+      return actionType === 1 || actionType === 13
+    if (interactFilter.value === 'help')
+      return actionType === 2
+    if (interactFilter.value === 'bad')
+      return actionType === 3
+    if (interactFilter.value === 'other')
+      return ![1, 2, 3, 6, 7, 13].includes(actionType)
+    return true
+  })
 })
 
 const visibleInteractRecords = computed(() => filteredInteractRecords.value.slice(0, 50))
@@ -673,13 +682,16 @@ function handleInteractAvatarError(record: any) {
 }
 
 function getInteractBadgeClass(actionType: number) {
-  if (Number(actionType) === 1)
+  const type = Number(actionType)
+  if (type === 1 || type === 13)
     return 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
-  if (Number(actionType) === 2)
+  if (type === 2 || type === 9 || type === 14 || type === 15)
     return 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
-  if (Number(actionType) === 3)
+  if (type === 3)
     return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
-  return 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
+  if (type === 6 || type === 7)
+    return 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300'
+  return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
 }
 
 function formatInteractTime(timestamp: number) {
@@ -1153,7 +1165,7 @@ async function handleDiscoverFriendGids() {
       </div>
 
       <div v-else-if="activeTab === 'visitors'" class="space-y-4">
-        <div class="module-grid grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+        <div class="module-grid grid gap-4 md:grid-cols-2 xl:grid-cols-5">
           <div class="rounded-2xl bg-white px-4 py-3 shadow dark:bg-gray-800">
             <div class="text-xs text-gray-500 dark:text-gray-400">
               访客总数
@@ -1164,10 +1176,18 @@ async function handleDiscoverFriendGids() {
           </div>
           <div class="rounded-2xl bg-white px-4 py-3 shadow dark:bg-gray-800">
             <div class="text-xs text-gray-500 dark:text-gray-400">
+              互动道具
+            </div>
+            <div class="mt-1 text-lg font-semibold text-indigo-600 dark:text-indigo-300">
+              {{ interactRecords.filter(record => [6, 7].includes(Number(record?.actionType))).length }}
+            </div>
+          </div>
+          <div class="rounded-2xl bg-white px-4 py-3 shadow dark:bg-gray-800">
+            <div class="text-xs text-gray-500 dark:text-gray-400">
               偷菜记录
             </div>
             <div class="mt-1 text-lg font-semibold">
-              {{ interactRecords.filter(record => Number(record?.actionType) === 1).length }}
+              {{ interactRecords.filter(record => [1, 13].includes(Number(record?.actionType))).length }}
             </div>
           </div>
           <div class="rounded-2xl bg-white px-4 py-3 shadow dark:bg-gray-800">
@@ -1253,6 +1273,12 @@ async function handleDiscoverFriendGids() {
                   :class="getInteractBadgeClass(record.actionType)"
                 >
                   {{ record.actionLabel }}
+                </span>
+                <span
+                  v-if="record.socialItemName"
+                  class="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
+                >
+                  {{ record.socialItemName }}
                 </span>
                 <span v-if="record.level" class="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-500 dark:bg-gray-700 dark:text-gray-300">
                   Lv.{{ record.level }}

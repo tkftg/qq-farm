@@ -6,7 +6,14 @@
  * - 互动类型识别（偷取/帮忙/捣乱）
  * - 作物名称解析
  */
-const { getFruitName, getPlantByFruitId, getPlantByIdOrSeedId, getKnownPlantName } = require('../config/gameConfig');
+const {
+  getFruitName,
+  getItemById,
+  getPlantByFruitId,
+  getPlantByIdOrSeedId,
+  getKnownPlantName,
+} = require('../config/gameConfig');
+const { getIntimacyItemMeta } = require('../config/intimacy-items');
 const { sendMsgAsync } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { logWarn, toNum, toTimeSec, sleep } = require('../utils/utils');
@@ -29,12 +36,24 @@ let interactRecordsCacheAt = 0;
 let interactRecordsInFlight = null;
 let interactRecordsRetryAfter = 0;
 
-// ---- 互动类型标签 ----
+// ---- 互动类型标签（对齐 PC QQ 官方 1~15） ----
 
 const ACTION_LABELS = {
   '1': '偷取作物',
   '2': '帮忙',
   '3': '捣乱',
+  '4': '摘取友谊树',
+  '5': '助力友谊树',
+  '6': '使用互动道具',
+  '7': '作物互动道具',
+  '8': '赠送牧草',
+  '9': '照顾牧场',
+  '10': '点赞藏品',
+  '11': '照料动物',
+  '12': '照料动物触发变异',
+  '13': '偷取作物',
+  '14': '密友帮收获',
+  '15': '密友帮种植',
 };
 
 function getActionLabel(actionType) {
@@ -44,15 +63,32 @@ function getActionLabel(actionType) {
 // ---- 数据解析 ----
 
 /**
+ * 解析互动道具 / 藏品名称
+ */
+function resolveItemName(itemId) {
+  const id = Number(itemId) || 0;
+  if (id <= 0) return '';
+
+  const intimacyMeta = getIntimacyItemMeta(id);
+  if (intimacyMeta && intimacyMeta.name) return intimacyMeta.name;
+
+  const itemMeta = getItemById(id);
+  if (itemMeta && itemMeta.name) return itemMeta.name;
+
+  return `道具#${id}`;
+}
+
+/**
  * 构建互动详情文字描述
  */
 function buildActionDetail(record) {
+  const actionType = Number(record.actionType) || 0;
   const cropCount = Number(record.cropCount) || 0;
   const times = Number(record.times) || 0;
   const landId = Number(record.landId) || 0;
   const parts = [];
 
-  if (record.actionType === 1) {
+  if (actionType === 1 || actionType === 13) {
     // 偷取
     if (record.cropName && cropCount > 0) {
       parts.push(`偷取 ${record.cropName} × ${cropCount}`);
@@ -63,17 +99,50 @@ function buildActionDetail(record) {
     } else {
       parts.push('偷取作物');
     }
-  } else if (record.actionType === 2) {
+  } else if (actionType === 2) {
     // 帮忙
     parts.push(times > 0 ? `帮忙 ${times} 次` : '帮忙');
-  } else if (record.actionType === 3) {
+  } else if (actionType === 3) {
     // 捣乱
     parts.push(times > 0 ? `捣乱 ${times} 次` : '捣乱');
+  } else if (actionType === 4) {
+    parts.push(times > 0 ? `摘取友谊树果实 × ${times}` : '摘取友谊树果实');
+  } else if (actionType === 5) {
+    parts.push('助力友谊树升级');
+  } else if (actionType === 6) {
+    const itemCount = Number(record.putSocialItemNum) || times || 1;
+    const itemName = record.socialItemName || '互动道具';
+    parts.push(`来你家使用 ${itemName} × ${itemCount}`);
+  } else if (actionType === 7) {
+    const itemCount = Number(record.putSocialItemNum) || times || 1;
+    const itemName = record.socialItemName || '互动道具';
+    parts.push(
+      record.cropName
+        ? `对 ${record.cropName} 使用 ${itemName} × ${itemCount}`
+        : `对作物使用 ${itemName} × ${itemCount}`
+    );
+  } else if (actionType === 8) {
+    const feedCount = Number(record.feedItemNum) || times || 1;
+    parts.push(`赠送牧草 × ${feedCount}`);
+  } else if (actionType === 9) {
+    parts.push(times > 0 ? `照顾牧场 ${times} 次` : '照顾牧场');
+  } else if (actionType === 10) {
+    parts.push(record.likeItemName ? `点赞了藏品「${record.likeItemName}」` : '点赞了藏品');
+  } else if (actionType === 11 || actionType === 12) {
+    const base = times > 0 ? `照料动物 ${times} 次` : '照料动物';
+    parts.push(actionType === 12 || record.strokeTriggered ? `${base}，触发巨大变异` : base);
+  } else if (actionType === 14) {
+    const base = times > 0 ? `密友帮收获 ${times} 次` : '密友帮收获';
+    const coinVal = Number(record.helpPlantCoinValue) || 0;
+    parts.push(coinVal > 0 ? `${base}（总价值 ${coinVal} 金币）` : base);
+  } else if (actionType === 15) {
+    parts.push(times > 0 ? `密友帮种植 ${times} 次` : '密友帮种植');
   } else {
     parts.push(times > 0 ? `互动 ${times} 次` : '互动');
   }
 
-  if (landId > 0) parts.push(`地块 ${landId}`);
+  // 官方协议中字段 11 实际为头像框消息，仅在合理地块编号范围内展示
+  if (landId > 0 && landId <= 64) parts.push(`地块 ${landId}`);
 
   return parts.join(' · ');
 }
@@ -94,7 +163,7 @@ function resolveCropName(cropId) {
 /**
  * 标准化互动记录
  */
-function normalizeInteractRecord(raw, index) {
+function normalizeInteractRecord(raw, index = 0) {
   const actionType = toNum(raw && raw.action_type);
   const visitorGid = toNum(raw && raw.visitor_gid);
   const cropId = toNum(raw && raw.crop_id);
@@ -107,6 +176,17 @@ function normalizeInteractRecord(raw, index) {
   const landId = toNum(extra.land_id);
   const flag1 = toNum(extra.flag1);
   const flag2 = toNum(extra.flag2);
+
+  const putSocialItemId = toNum(raw && raw.put_social_item_id);
+  const putSocialItemNum = toNum(raw && raw.put_social_item_num);
+  const socialItemName = resolveItemName(putSocialItemId);
+  const feedItemId = toNum(raw && raw.feed_item_id);
+  const feedItemNum = toNum(raw && raw.feed_item_num);
+  const likeItemId = toNum(raw && raw.like_item_id);
+  const likeItemName = resolveItemName(likeItemId);
+  const strokeAnimalId = toNum(raw && raw.stroke_animal_id);
+  const strokeTriggered = !!(raw && raw.stroke_triggered);
+  const helpPlantCoinValue = toNum(raw && raw.help_plant_coin_value);
 
   const cropName = resolveCropName(cropId);
   const nick = String(raw && raw.nick || '').trim() || `GID:${visitorGid}`;
@@ -130,6 +210,16 @@ function normalizeInteractRecord(raw, index) {
     landId,
     flag1,
     flag2,
+    putSocialItemId,
+    putSocialItemNum,
+    socialItemName,
+    feedItemId,
+    feedItemNum,
+    likeItemId,
+    likeItemName,
+    strokeAnimalId,
+    strokeTriggered,
+    helpPlantCoinValue,
   };
 
   record.actionDetail = buildActionDetail(record);
@@ -221,5 +311,8 @@ async function getInteractRecords() {
 
 module.exports = {
   INTERACT_RECORDS_CACHE_MS,
+  getActionLabel,
+  buildActionDetail,
+  normalizeInteractRecord,
   getInteractRecords,
 };

@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import LandCard from '@/components/LandCard.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountStore } from '@/stores/account'
 import { useFarmStore } from '@/stores/farm'
 import { useStatusStore } from '@/stores/status'
@@ -433,50 +434,64 @@ onUnmounted(() => {
   >
     <div
       v-if="dogSkillGiftPendingCount > 0"
-      class="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100"
+      class="panel-frame farm-notice-bar"
     >
-      <div class="i-carbon-gift text-xl" />
-      <div class="min-w-0 flex-1">
+      <div class="i-carbon-gift text-lg text-amber-500" />
+      <div class="min-w-0 flex-1 text-sm font-medium text-gray-800 dark:text-gray-100">
         待拾取同气连枝礼包 ×{{ dogSkillGiftPendingCount }}
       </div>
-      <button
-        class="rounded bg-amber-600 px-3 py-1.5 text-white hover:bg-amber-700 disabled:opacity-50"
-        :disabled="dogSkillGiftLoading"
+      <BaseButton
+        variant="primary"
+        size="sm"
+        :loading="dogSkillGiftLoading"
         @click="claimDogSkillGifts"
       >
         {{ dogSkillGiftLoading ? '拾取中…' : '拾取' }}
-      </button>
+      </BaseButton>
     </div>
-    <div v-else-if="dogSkillGiftError" class="border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
+    <div
+      v-else-if="dogSkillGiftError"
+      class="panel-frame border border-red-200/80 bg-red-50/70 px-4 py-2.5 text-xs text-red-700 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-300"
+    >
       {{ dogSkillGiftError }}
     </div>
 
     <div
       v-if="farmSocialEvents.length > 0"
-      class="flex flex-wrap items-center gap-2 border-b border-pink-200 bg-pink-50 px-4 py-2.5 text-xs text-pink-900 dark:border-pink-800 dark:bg-pink-950/30 dark:text-pink-100"
+      class="panel-frame farm-social-bar"
     >
-      <span class="font-semibold">农场互动道具：</span>
-      <div
-        v-for="ev in farmSocialEvents"
-        :key="`${ev.itemId}_${ev.ownerId}`"
-        :title="getSocialEventTitle(ev)"
-        class="flex items-center gap-2 rounded-lg bg-white/90 px-2.5 py-1 shadow-sm dark:bg-gray-800"
-      >
-        <span class="font-medium">{{ ev.itemName }}</span>
-        <span v-if="formatSocialOwner(ev)" class="text-[11px] text-pink-700/90 dark:text-pink-200/90">
-          由 {{ formatSocialOwner(ev) }} 放置
-        </span>
-        <span v-if="formatSocialTime(ev.putTime)" class="text-[11px] text-pink-500/80 dark:text-pink-300/70">
-          {{ formatSocialTime(ev.putTime) }}
-        </span>
-        <button
-          type="button"
-          class="rounded bg-pink-600 px-2 py-0.5 text-[11px] text-white transition hover:bg-pink-700 disabled:opacity-50"
-          :disabled="clearingSocialItemId === ev.itemId"
-          @click="handleClearFarmSocialEvent(ev)"
+      <div class="flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-gray-100">
+        <div class="i-carbon-gift text-lg" style="color: var(--theme-primary)" />
+        <span>农场互动道具</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div
+          v-for="ev in farmSocialEvents"
+          :key="`${ev.itemId}_${ev.ownerId}`"
+          :title="getSocialEventTitle(ev)"
+          class="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200/80 bg-white/75 px-3 py-1.5 text-xs shadow-sm backdrop-blur-sm dark:border-gray-700/70 dark:bg-gray-800/65"
         >
-          {{ clearingSocialItemId === ev.itemId ? '处理中...' : (ev.clearActionLabel || '清理') }}
-        </button>
+          <span class="font-semibold text-gray-900 dark:text-gray-100">{{ ev.itemName }}</span>
+          <span
+            v-if="formatSocialOwner(ev)"
+            class="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
+          >
+            由 {{ formatSocialOwner(ev) }} 放置
+          </span>
+          <span v-if="formatSocialTime(ev.putTime)" class="text-[11px] text-gray-400 dark:text-gray-500">
+            {{ formatSocialTime(ev.putTime) }}
+          </span>
+          <BaseButton
+            variant="primary"
+            size="sm"
+            class="!px-2.5 !py-1 !text-[11px]"
+            :loading="clearingSocialItemId === ev.itemId"
+            :disabled="clearingSocialItemId !== 0 && clearingSocialItemId !== ev.itemId"
+            @click="handleClearFarmSocialEvent(ev)"
+          >
+            {{ ev.clearActionLabel || '清理' }}
+          </BaseButton>
+        </div>
       </div>
     </div>
 
@@ -608,6 +623,14 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.farm-notice-bar,
+.farm-social-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
 .farm-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -623,7 +646,15 @@ onUnmounted(() => {
 .farm-actions > button { min-height: 48px; border-radius: 12px; }
 .farm-actions > button div { font-size: var(--section); }
 @media (min-width: 900px) {
-  .farm-workspace { grid-template-columns: minmax(0, 1fr) minmax(300px, 28%); }
+  .farm-notice-bar,
+.farm-social-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.farm-workspace { grid-template-columns: minmax(0, 1fr) minmax(300px, 28%); }
   .farm-actions > button { flex-direction: column; min-height: 80px; }
   .farm-actions > button div { font-size: 24px; }
 }

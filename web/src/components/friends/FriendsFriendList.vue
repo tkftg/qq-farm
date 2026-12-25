@@ -223,16 +223,16 @@ function formatActiveAgo(atMs: number) {
       <template v-else>
         <div
           v-if="(friendFarmSocialEvents?.[friend.gid] || []).length > 0"
-          class="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-pink-50 px-3 py-2 text-xs text-pink-700 dark:bg-pink-900/20 dark:text-pink-300"
+          class="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-blue-200/60 bg-blue-50/60 px-3 py-2 text-xs text-blue-800 backdrop-blur-sm dark:border-blue-800/50 dark:bg-blue-950/25 dark:text-blue-200"
         >
           <span class="font-medium">场上互动道具：</span>
           <span
             v-for="ev in friendFarmSocialEvents?.[friend.gid]"
             :key="`${ev.itemId}_${ev.ownerId}`"
             :title="ev.ownerId ? (ev.ownerName && ev.ownerName !== '自己' ? `放置者：${ev.ownerName} (GID:${ev.ownerId})` : `放置者：${ev.ownerName || `GID:${ev.ownerId}`}`) : ''"
-            class="rounded bg-white/80 px-2 py-0.5 font-medium dark:bg-gray-800"
+            class="rounded-lg border border-blue-100 bg-white/85 px-2.5 py-0.5 font-medium text-gray-800 dark:border-gray-700 dark:bg-gray-800/80 dark:text-gray-100"
           >
-            {{ ev.itemName }}<span v-if="ev.ownerName || ev.ownerId" class="ml-1 font-normal text-pink-600/80 dark:text-pink-300/80">· {{ ev.ownerName || `GID:${ev.ownerId}` }}</span>
+            {{ ev.itemName }}<span v-if="ev.ownerName || ev.ownerId" class="ml-1 font-normal text-blue-600/85 dark:text-blue-300/85">· {{ ev.ownerName || `GID:${ev.ownerId}` }}</span>
           </span>
         </div>
         <div class="grid grid-cols-2 gap-2 lg:grid-cols-8 md:grid-cols-5 sm:grid-cols-4">
