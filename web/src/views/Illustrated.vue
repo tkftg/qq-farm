@@ -35,6 +35,27 @@ const filteredItems = computed(() => {
 
 const lockedCount = computed(() => Math.max(0, summary.value.total - summary.value.unlocked))
 
+function formatBuffEffect(effect: { effectType: number, value: number }) {
+  const val = Number(effect.value) || 0
+  switch (Number(effect.effectType)) {
+    case 1001:
+    case 1:
+      return `收获经验 +${(val / 100).toFixed(val % 100 === 0 ? 0 : 2)}%`
+    case 2:
+      return `${(val / 100).toFixed(val % 100 === 0 ? 0 : 2)}% 概率省10%肥料`
+    case 3:
+      return `黄金变异产量 +${val}`
+    case 4:
+      return `${(val / 100).toFixed(val % 100 === 0 ? 0 : 2)}% 概率偷菜×2`
+    default:
+      return `图鉴加成#${effect.effectType} +${val / 100}%`
+  }
+}
+
+const buffLabels = computed(() =>
+  (summary.value.buffEffects || []).filter(b => b && b.value > 0).map(formatBuffEffect),
+)
+
 const typeTabs = [
   { value: 1, label: '作物图鉴' },
   { value: 2, label: '变异图鉴' },
@@ -148,6 +169,20 @@ function confirmBuySeed(item: any) {
   )
 }
 
+async function claimRewards() {
+  if (!currentAccountId.value)
+    return
+  const result = await illustratedStore.claimRewards(currentAccountId.value, illustratedType.value)
+  if (result?.ok) {
+    const count = result.data?.items?.length || 0
+    toast.success(count > 0 ? `已领取图鉴奖励（${count} 项）` : '已领取图鉴奖励')
+    await refreshList(true)
+  }
+  else {
+    toast.error(result?.error || '领取图鉴奖励失败')
+  }
+}
+
 function confirmBuyAll() {
   openConfirm(
     '确认一键购买',
@@ -189,6 +224,19 @@ onMounted(() => {
         <span class="h-8 flex items-center rounded-lg bg-amber-50 px-3 text-xs text-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
           Lv.{{ userLevel }}
         </span>
+        <span
+          v-if="summary.currentLevel || summary.nextScore"
+          class="h-8 flex items-center rounded-lg bg-purple-50 px-3 text-xs text-purple-700 dark:bg-purple-900/20 dark:text-purple-300"
+        >
+          图鉴 Lv.{{ summary.currentLevel || 0 }}<template v-if="summary.nextScore">（{{ summary.currentScore || 0 }}/{{ summary.nextScore }}）</template>
+        </span>
+        <span
+          v-for="label in buffLabels"
+          :key="label"
+          class="h-8 flex items-center rounded-lg bg-cyan-50 px-3 text-xs text-cyan-700 dark:bg-cyan-900/20 dark:text-cyan-300"
+        >
+          {{ label }}
+        </span>
       </div>
     </div>
 
@@ -217,6 +265,15 @@ onMounted(() => {
           {{ item.label }}
         </button>
       </div>
+      <BaseButton
+        v-if="summary.hasClaimableReward"
+        class="w-32"
+        variant="primary"
+        :loading="buying"
+        @click="claimRewards"
+      >
+        领取图鉴奖励
+      </BaseButton>
       <BaseButton class="w-28" variant="primary" :loading="buying" :disabled="summary.canBuy <= 0" @click="confirmBuyAll">
         一键购买
       </BaseButton>

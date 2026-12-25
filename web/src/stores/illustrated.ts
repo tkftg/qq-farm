@@ -18,11 +18,22 @@ export interface IllustratedItem {
   price?: number
 }
 
+export interface IllustratedBuffEffect {
+  effectType: number
+  value: number
+}
+
 export interface IllustratedSummary {
   total: number
   unlocked: number
   locked: number
   canBuy: number
+  hasClaimableReward?: boolean
+  hasClaimedReward?: boolean
+  currentLevel?: number
+  currentScore?: number
+  nextScore?: number
+  buffEffects?: IllustratedBuffEffect[]
 }
 
 export const useIllustratedStore = defineStore('illustrated', () => {
@@ -123,6 +134,21 @@ export const useIllustratedStore = defineStore('illustrated', () => {
     }
   }
 
+  async function claimRewards(accountId: string, illustratedType = 1) {
+    buying.value = true
+    try {
+      const { data } = await api.post('/api/illustrated/claim', {
+        illustrated_type: illustratedType,
+      }, {
+        headers: { 'x-account-id': accountId },
+      })
+      return data
+    }
+    finally {
+      buying.value = false
+    }
+  }
+
   return {
     items,
     summary,
@@ -134,5 +160,6 @@ export const useIllustratedStore = defineStore('illustrated', () => {
     fetchList,
     buySeed,
     buyAllSeeds,
+    claimRewards,
   }
 })

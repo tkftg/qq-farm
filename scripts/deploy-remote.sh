@@ -114,7 +114,9 @@ EOF
     check_sums docker run --rm --network none -i -w /app --entrypoint sha256sum "$image" < ../runtime.sha256
     docker run --rm --network none -e FARM_DATA_DIR=/tmp/qq-farm-test -w /app/core --entrypoint node "$image" \
         --test --test-reporter=dot test/recommended-features.test.js test/extra-features.test.js \
-        test/close-friend.test.js test/farm-land-display.test.js test/snow-village-activity.test.js
+        test/close-friend.test.js test/farm-land-display.test.js test/snow-village-activity.test.js \
+        test/pet-travel-analyzer.test.js test/pet-travel-orchestrator.test.js test/panel-actions.test.js \
+        test/pasture-lab-and-goldbean.test.js test/dog-skill-gifts.test.js test/pcqq-fixes-20261225.test.js
     docker image inspect -f '{{.Id}}' "$image" > ../ready
     echo "Prepared $image"
     exit 0

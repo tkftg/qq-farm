@@ -131,6 +131,7 @@ function createAutomationSettings() {
       weather_auto_collect: false,
       order_auto_submit: false,
       clean_social_items_auto: true,
+      dog_auto_feed: true,
       fertilizer: 'none',
       skip_own_weed_bug: false,
       fertilizer_multi_season: false,

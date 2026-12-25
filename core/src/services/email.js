@@ -89,6 +89,16 @@ function collectClaimableEmails(reply) {
 }
 
 /**
+ * 判断是否因单封附件道具数量达到上限/包裹已满导致无法领取
+ */
+function isClaimLimitError(err) {
+  const code = Number(err && (err.code || err.serverErrorCode));
+  if (code === 1003003) return true;
+  const msg = String((err && err.message) || err || '');
+  return /code=\s*1003003\b|达到上限|数量已达上限|包裹已满/.test(msg);
+}
+
+/**
  * 检查并领取所有邮箱奖励
  * @param {boolean} force - 强制检查（跳过每日完成和冷却检查）
  */
@@ -110,32 +120,66 @@ async function checkAndClaimEmails(force = false) {
     const allItems = [];
     let claimed = 0;
     let requested = 0;
+    let skippedByLimit = 0;
     for (const [index, box] of boxes.entries()) {
+      const boxType = index + 1;
       const ids = [...new Set(collectClaimableEmails(box).map(email => email.id))];
       if (!ids.length) continue;
       requested += ids.length;
       try {
-        const batch = await batchClaimEmail(index + 1, ids, sceneId);
+        const batch = await batchClaimEmail(boxType, ids, sceneId);
         const failed = new Set(batch.unclaimed_email_ids);
         claimed += ids.filter(id => !failed.has(id)).length;
         allItems.push(...(batch.items || []));
       } catch (err) {
-        // 超时后无法断定服务端是否已发奖，下次先重新拉列表。
-        log('邮箱', err.message, { module: 'task', event: DAILY_KEY, result: 'error' });
+        if (isClaimLimitError(err) && ids.length > 0) {
+          // 单封化肥礼包等达到上限会导致整批 BatchClaimEmail 被拒；降级逐封领取跳过受限邮件
+          if (ids.length === 1) {
+            skippedByLimit += 1;
+            log('邮箱', `邮件附件已达上限，已跳过: ${ids[0]} (${err.message})`, {
+              module: 'task', event: DAILY_KEY, result: 'skip_limit', emailId: ids[0],
+            });
+            continue;
+          }
+          for (const emailId of ids) {
+            try {
+              const single = await claimEmail(boxType, emailId);
+              claimed += 1;
+              if (Array.isArray(single && single.items)) {
+                allItems.push(...single.items);
+              }
+            } catch (singleErr) {
+              if (isClaimLimitError(singleErr)) {
+                skippedByLimit += 1;
+                log('邮箱', `邮件附件已达上限，已跳过: ${emailId} (${singleErr.message})`, {
+                  module: 'task', event: DAILY_KEY, result: 'skip_limit', emailId,
+                });
+              } else {
+                log('邮箱', `逐封领取邮件 ${emailId} 失败: ${singleErr.message}`, {
+                  module: 'task', event: DAILY_KEY, result: 'error', emailId,
+                });
+              }
+            }
+          }
+        } else {
+          // 超时后无法断定服务端是否已发奖，下次先重新拉列表。
+          log('邮箱', err.message, { module: 'task', event: DAILY_KEY, result: 'error' });
+        }
       }
     }
     if (claimed === requested) markDoneToday();
     if (claimed > 0) {
       const summary = getRewardSummary(allItems);
+      const limitHint = skippedByLimit > 0 ? `（另有 ${skippedByLimit} 封因上限跳过）` : '';
       log('邮箱',
         summary
-          ? `[邮箱领取] 领取成功 ${claimed} 封 → ${summary}`
-          : `[邮箱领取] 领取成功 ${claimed} 封`,
-        { module: 'task', event: DAILY_KEY, result: 'ok', count: claimed }
+          ? `[邮箱领取] 领取成功 ${claimed} 封 → ${summary}${limitHint}`
+          : `[邮箱领取] 领取成功 ${claimed} 封${limitHint}`,
+        { module: 'task', event: DAILY_KEY, result: 'ok', count: claimed, skippedByLimit }
       );
     }
 
-    return { claimed, rewardItems: allItems.length };
+    return { claimed, rewardItems: allItems.length, ...(skippedByLimit > 0 ? { skippedByLimit } : {}) };
   } catch (err) {
     log('邮箱', `领取邮箱奖励失败: ${err.message}`, {
       module: 'task', event: DAILY_KEY, result: 'error',
@@ -144,11 +188,18 @@ async function checkAndClaimEmails(force = false) {
   }
 }
 
+function resetEmailStateForTest() {
+  doneDateKey = '';
+  lastCheckAt = 0;
+}
+
 module.exports = {
   getEmailList,
   claimEmail,
   batchClaimEmail,
   checkAndClaimEmails,
+  isClaimLimitError,
+  resetEmailStateForTest,
   getEmailDailyState: () => ({
     key: DAILY_KEY,
     doneToday: isDoneToday(),

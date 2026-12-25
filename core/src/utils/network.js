@@ -935,13 +935,41 @@ function handleNotify(msg) {
             return;
         }
 
-        // 红点 / 列表变更 / 农场社交事件等状态提示推送：业务数据由定时轮询或进入时读取兜底。
-        // 按后缀匹配而不是逐条列举，新增同类推送不应反复刷成“未知推送风险”。
+        // 新邮件 / 神秘商人 / 图鉴变更推送：转发事件以按需唤醒处理，不刷“未知推送”警告
+        if (type.includes('NewEmailNotify')) {
+            networkEvents.emit('newEmailNotify');
+            return;
+        }
+        if (type.includes('MysteryShopNotify')) {
+            networkEvents.emit('mysteryShopNotify');
+            return;
+        }
+        if (type.includes('IllustratedChangeNotifyV2')) {
+            networkEvents.emit('illustratedChanged');
+            return;
+        }
+
+        // 红点 / 列表变更 / 农场社交事件 / 纯 UI 提示类推送：业务数据由定时轮询或进入时读取兜底。
+        // 按后缀匹配并覆盖已确认无害的常规官方推送，避免反复刷成“未知推送风险”。
         if (
             type.includes('RedDotNotify')
             || type.includes('ListChangedNTF')
             || type.includes('ActiviesChangeNotify')
             || type.includes('FarmSocialEventsNotify')
+            || type.includes('InteractNewRecordNotify')
+            || type.includes('TipsNotify')
+            || type.includes('SubscribeAuthPromptNotify')
+            || type.includes('RanchEntranceHintNotify')
+            || type.includes('NewProtectLogNotify')
+            || type.includes('HostAtHomeNotify')
+            || type.includes('RanchDecorRewardNotify')
+            || type.includes('DailyGiftStatusChangedNTF')
+            || type.includes('CellsNotify')
+            || type.includes('RegionQuotaNotify')
+            || type.includes('SkinNewNotify')
+            || type.includes('DogSkinChangeNotify')
+            || type.includes('ShareFreeCountNotify')
+            || type.includes('RanchLabStateNotify')
             || type.endsWith('.NeedNotify')
         ) return;
 

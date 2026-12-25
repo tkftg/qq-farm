@@ -63,7 +63,7 @@ test('pasture-analyzer：多轮生产遵循服务端 can_deliver，stage=4 展�
     assert.equal(a2.stageName, '成熟中');
 });
 
-test('育种室自动免费培育：仅用免费次数，绝不自动消耗付费次数', async () => {
+test('育种室自动免费培育：仅用免费次数且仅选官方 4 种可培育动物，绝不自动花买次数费', async () => {
     delete require.cache[require.resolve(path.join(SRC, 'services', 'pasture-routines'))];
     const researched = [];
     let freeUsed = 0;
@@ -71,7 +71,7 @@ test('育种室自动免费培育：仅用免费次数，绝不自动消耗付�
     mockModule('models/store', {
         isAutomationOn: k => k === 'pasture_lab_free',
         getAutomation: () => ({ pasture_lab_free: true }),
-        getPasturePreferredAnimal: () => 60017,
+        getPasturePreferredAnimal: () => 60017, // 故意配非官方白名单动物，必须被忽略并回退 60002~60005
     });
     mockModule('services/daily-events', { recordEvent: () => {} });
     mockModule('utils/network', { getUserState: () => ({ accountId: '1', gid: 10001 }) });
@@ -92,9 +92,13 @@ test('育种室自动免费培育：仅用免费次数，绝不自动消耗付�
         }),
         researchAnimal: async (animalId) => {
             researched.push(animalId);
+            // 模拟 60005 未开放/等级不足（1053003），应自动顺延尝试 60004
+            if (animalId === 60005) {
+                throw new Error('gamepb.ranchlabpb.RanchLabService.ResearchAnimal 错误: code=1053003 这只动物暂未开放培育');
+            }
             freeUsed += 1;
             return {
-                reward_cub: { id: 65017, count: 1 },
+                reward_cub: { id: 67004, count: 1 },
                 state: {
                     period_free_used: freeUsed,
                     period_free_limit: 2,
@@ -113,12 +117,90 @@ test('育种室自动免费培育：仅用免费次数，绝不自动消耗付�
 
     const first = await routines.runLabFreeResearch();
     assert.equal(first, 2, '应精确消耗 2 次免费次数');
-    assert.deepEqual(researched, [60017, 60017]);
+    assert.deepEqual(researched, [60005, 60004, 60004]);
 
     // 免费次数用完后，即便还有 5 次可购买次数也绝不自动调用
     const second = await routines.runLabFreeResearch();
     assert.equal(second, 0);
-    assert.equal(researched.length, 2);
+    assert.equal(researched.length, 3);
+});
+
+test('育种室未摆放培育所（1053002）或余额不足时不刷接口；设施升级等级不足（1045134）不中断后续例程', async () => {
+    delete require.cache[require.resolve(path.join(SRC, 'services', 'pasture-routines'))];
+    delete require.cache[require.resolve(path.join(SRC, 'services', 'pasture-actions'))];
+    let labCalls = 0;
+    let planUpgradeCalls = 0;
+
+    mockModule('models/store', {
+        isAutomationOn: k => k === 'pasture_lab_free' || k === 'pasture_upgrade',
+        getAutomation: () => ({ pasture_lab_free: true, pasture_upgrade: true }),
+        getPasturePreferredAnimal: () => 0,
+    });
+    mockModule('services/daily-events', { recordEvent: () => {} });
+    mockModule('utils/network', { getUserState: () => ({ accountId: '1', gid: 10001 }) });
+    mockModule('services/pasture-api', {
+        BUCKET_NORMAL: 7003,
+        BUCKET_ORGANIC: 7004,
+        selfGid: () => 10001,
+        getLabInfo: async () => {
+            labCalls += 1;
+            return { state: { period_free_used: 0, period_free_limit: 3, next_reset_at_ms: Date.now() + 3600_000 } };
+        },
+        researchAnimal: async () => {
+            throw new Error('gamepb.ranchlabpb.RanchLabService.ResearchAnimal 错误: code=1053002 请先解锁并摆放【动物培育所】');
+        },
+    });
+    mockModule('services/pasture-actions', {
+        EXPECTED_CODES: new Set(['RANCH_UPGRADE_UNAVAILABLE']),
+        availableOf: (raw, id) => {
+            const list = [...((raw?.bag?.physical_items) || []), ...((raw?.bag?.virtual_items) || [])];
+            const found = list.find(i => Number(i.id) === Number(id));
+            return BigInt(found ? found.count : 0);
+        },
+        planAction: async (action) => {
+            if (action === 'upgrade') planUpgradeCalls += 1;
+            return { skipped: false, expected: {} };
+        },
+        operate: async () => {
+            throw new Error('gamepb.homesteadpb.HomesteadService.UpgradeBuilding 错误: code=1045134 牧场等级不足24级');
+        },
+    });
+
+    const routines = require(path.join(SRC, 'services', 'pasture-routines'));
+    routines.resetRoutineForTests();
+
+    // 1) 未摆放培育所且有 facilities 快照时，连 getLabInfo 都不打
+    assert.equal(await routines.runLabFreeResearch({
+        facilities: [{ instance_id: 1, facility_id: 6001001, module_type: 6, level: 1, state: 1, upgrade_state: 0 }],
+        bag: { physical_items: [], virtual_items: [{ id: 1008, count: 5000 }, { id: 1007, count: 20000 }] },
+    }), 0);
+    assert.equal(labCalls, 0);
+
+    // 2) 收到 1053002 后进入 6 小时冷却，第二次不再调用
+    routines.resetRoutineForTests();
+    assert.equal(await routines.runLabFreeResearch({
+        bag: { physical_items: [], virtual_items: [{ id: 1008, count: 5000 }, { id: 1007, count: 20000 }] },
+    }), 0);
+    assert.equal(await routines.runLabFreeResearch({
+        bag: { physical_items: [], virtual_items: [{ id: 1008, count: 5000 }, { id: 1007, count: 20000 }] },
+    }), 0);
+    assert.equal(labCalls, 1);
+
+    // 3) 余额不足时 pickLabTargetAnimalIds 返回空列表
+    assert.deepEqual(routines.pickLabTargetAnimalIds({
+        bag: { physical_items: [], virtual_items: [{ id: 1008, count: 100 }, { id: 1007, count: 500 }] },
+    }), []);
+
+    // 4) 设施升级报 1045134 不抛错，并进入冷却不重复请求
+    const facilityRaw = {
+        facilities: [{ instance_id: 99, facility_id: 6001003, module_type: 6, level: 3, state: 1, upgrade_state: 0 }],
+        bag: { physical_items: [], virtual_items: [] },
+    };
+    assert.equal(await routines.runFacilityUpgrade(facilityRaw), 0);
+    assert.equal(planUpgradeCalls, 1);
+    // 即使跳过 5 分钟冷却，等级不足表仍拦住同一等级重复请求
+    assert.equal(await routines.runFacilityUpgrade(facilityRaw), 0);
+    assert.equal(planUpgradeCalls, 1);
 });
 
 test('概览金豆会话增减统计：首次同步不产生假增量，后续增减精确显示正负值', () => {

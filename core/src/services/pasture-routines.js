@@ -50,6 +50,9 @@ let lastMarketCheckAtMs = 0;
 /** 设施升级扫描冷却（5 分钟一次 AllCells，避免每轮消耗预算） */
 const FACILITY_CHECK_COOLDOWN_MS = 5 * 60_000;
 let lastFacilityCheckAtMs = 0;
+/** 设施升级等级不足冷却表：key=instanceId, value={ level, untilMs } */
+const facilityUpgradeBlockedUntil = new Map();
+const FACILITY_LEVEL_BLOCK_COOLDOWN_MS = 60 * 60_000;
 /** 好友互动轮询游标 */
 let friendInteractCursor = 0;
 
@@ -69,9 +72,24 @@ function noteEvent(level, message) {
     } catch { /* 事件流水失败不影响业务 */ }
 }
 
+/** 服务端返回的预期业务拒绝码（跳过当前项即可，不得中断后续牧场例程） */
+const EXPECTED_SERVER_CODES = new Set([1045134, 1000019, 1053002, 1053003]);
+
+function extractServerErrorCode(err) {
+    const direct = Number(err && (err.serverErrorCode ?? err.code));
+    if (Number.isFinite(direct) && direct > 0) return direct;
+    const match = String((err && err.message) || '').match(/code=\s*(\d+)/);
+    return match ? Number(match[1]) : 0;
+}
+
 /** 预期失败不当作故障，直接跳过本步 */
 function isExpectedError(err) {
-    return !!(err && actions.EXPECTED_CODES.has(err.code));
+    if (!err) return false;
+    if (actions.EXPECTED_CODES.has(err.code)) return true;
+    const serverCode = extractServerErrorCode(err);
+    if (EXPECTED_SERVER_CODES.has(serverCode)) return true;
+    const msg = String(err.message || '');
+    return /牧场等级不足|松果不足|金券不足|暂未开放培育|请先解锁并摆放【动物培育所】/.test(msg);
 }
 
 function isUnknownOutcome(err) {
@@ -253,12 +271,29 @@ async function runFacilityUpgrade(sharedRaw = null) {
             // 3) 可升级（窝 6 / 棚 7 / 牧草机 8）→ 升级
             if (moduleType !== MODULE_UPGRADABLE && moduleType !== MODULE_SHED && moduleType !== MODULE_FEED_MACHINE) continue;
             if (toNum(facility.state) !== 1 || upgradeState !== 0) continue;
+            const facilityKey = String(instanceId);
+            const curLevel = toNum(facility.level);
+            const blocked = facilityUpgradeBlockedUntil.get(facilityKey);
+            if (blocked && blocked.level === curLevel && nowMs < blocked.untilMs) continue;
             const quote = await actions.planAction('upgrade', { facilityId: instanceId }, raw);
             if (quote.skipped) continue;
             await actions.operate('upgrade', { facilityId: instanceId, expected: quote.expected, raw });
+            facilityUpgradeBlockedUntil.delete(facilityKey);
             done += 1;
             logPasture(`升级设施 ${instanceId}`, { event: '牧场设施', action: 'upgrade' });
         } catch (err) {
+            const serverCode = extractServerErrorCode(err);
+            const msg = String((err && err.message) || '');
+            if (serverCode === 1045134 || /牧场等级不足/.test(msg)) {
+                facilityUpgradeBlockedUntil.set(String(instanceId), {
+                    level: toNum(facility.level),
+                    untilMs: Date.now() + FACILITY_LEVEL_BLOCK_COOLDOWN_MS,
+                });
+                logPasture(`设施维护跳过（等级未满足，1 小时内不重试）：${err.message}`, {
+                    event: '牧场设施跳过', instanceId,
+                });
+                continue;
+            }
             if (isExpectedError(err) || isUnknownOutcome(err)) {
                 logPasture(`设施维护跳过：${err.message}`, { event: '牧场设施跳过', instanceId });
                 continue;
@@ -632,8 +667,36 @@ async function runFriendInteraction(friends, sharedRaw = null) {
 // ─── 育种室（动物研究所 RanchLabService）───
 
 const LAB_CHECK_COOLDOWN_MS = 10 * 60_000;
+const LAB_NOT_BUILT_COOLDOWN_MS = 6 * 60 * 60_000;
 const LAB_MAX_FREE_PER_TICK = 5;
+const ITEM_PINECONE_ID = 1008; // 松果
+const ITEM_COUPON_ID = 1007;   // 金券
+
+/**
+ * 官方 MCAnimalLabResearch 表当前开放培育的 4 种动物白名单（按收益优先级从高到低）。
+ * 即使使用周期免费次数，服务端仍会扣除 extra_cost（松果 + 金券），仅免去买次数费。
+ */
+const LAB_RESEARCH_CANDIDATES = [
+    { animalId: 60005, minRanchLevel: 14, pineconeCost: 1000n, couponCost: 5640n },
+    { animalId: 60004, minRanchLevel: 11, pineconeCost: 1000n, couponCost: 4068n },
+    { animalId: 60003, minRanchLevel: 9, pineconeCost: 1000n, couponCost: 2712n },
+    { animalId: 60002, minRanchLevel: 3, pineconeCost: 1000n, couponCost: 1080n },
+];
+const LAB_RESEARCH_MAP = new Map(LAB_RESEARCH_CANDIDATES.map(c => [c.animalId, c]));
+
 let labNextCheckAtMs = 0;
+
+function hasLabFacility(raw) {
+    const facilities = raw && Array.isArray(raw.facilities) ? raw.facilities : null;
+    if (!facilities || !facilities.length) return null; // 未知（未加载设施列表）
+    return facilities.some(f => {
+        if (!f) return false;
+        const fid = toNum(f.facility_id);
+        return f.ranch_lab != null
+            || toNum(f.module_type) === 12
+            || (fid >= 8001001 && fid <= 8001009);
+    });
+}
 
 function formatLabState(state, now = Date.now()) {
     const s = state || {};
@@ -659,24 +722,32 @@ function formatLabState(state, now = Date.now()) {
     };
 }
 
-/** 选择育种室自动免费培育的目标动物 ID */
-function pickLabTargetAnimalId(raw) {
+/** 返回按优先级排序且满足官方白名单与当前余额的可培育动物 ID 列表 */
+function pickLabTargetAnimalIds(raw) {
     const preferred = Number(typeof getPasturePreferredAnimal === 'function' ? getPasturePreferredAnimal() : 0) || 0;
-    if (preferred > 0) return preferred;
-    // 优先挑当前栏舍里编号最高（通常更高阶）的在养动物
-    const ownedIds = [];
-    for (const ranch of (raw && raw.ranches) || []) {
-        for (const animal of (ranch && ranch.animals) || []) {
-            const aid = toNum(animal && animal.animal_id);
-            if (aid > 0) ownedIds.push(aid);
+    const ordered = [];
+    if (preferred > 0 && LAB_RESEARCH_MAP.has(preferred)) {
+        ordered.push(LAB_RESEARCH_MAP.get(preferred));
+    }
+    for (const entry of LAB_RESEARCH_CANDIDATES) {
+        if (!ordered.some(x => x.animalId === entry.animalId)) {
+            ordered.push(entry);
         }
     }
-    if (ownedIds.length) {
-        ownedIds.sort((a, b) => b - a);
-        return ownedIds[0];
+    if (raw && raw.bag) {
+        const pinecone = actions.availableOf(raw, ITEM_PINECONE_ID);
+        const coupon = actions.availableOf(raw, ITEM_COUPON_ID);
+        return ordered
+            .filter(entry => pinecone >= entry.pineconeCost && coupon >= entry.couponCost)
+            .map(entry => entry.animalId);
     }
-    const all = listPastureAnimals();
-    return all.length ? all[0].id : 60001;
+    return ordered.map(entry => entry.animalId);
+}
+
+/** 选择育种室自动免费培育的首选目标动物 ID */
+function pickLabTargetAnimalId(raw) {
+    const ids = pickLabTargetAnimalIds(raw);
+    return ids.length ? ids[0] : 0;
 }
 
 /** 面板读取育种室状态 */
@@ -738,7 +809,8 @@ async function manualResearchAnimal(animalId) {
 
 /**
  * 育种室自动免费培育。
- * 严格约束：只消耗免费次数（period_free_used < period_free_limit），绝不自动花金券或钻石。
+ * 严格约束：只消耗免费次数（period_free_used < period_free_limit），绝不自动花点券/钻石买次数；
+ * 仅从官方 MCAnimalLabResearch 开放培育的 4 种动物（60002~60005）中选择，并预先校验松果/金券与培育所摆放状态。
  */
 async function runLabFreeResearch(sharedRaw = null) {
     if (!isAutomationOn('pasture_lab_free')) return 0;
@@ -746,12 +818,21 @@ async function runLabFreeResearch(sharedRaw = null) {
     const now = Date.now();
     if (now < labNextCheckAtMs) return 0;
 
+    const raw = sharedRaw ? await resolveRaw(sharedRaw) : null;
+    if (hasLabFacility(raw) === false) {
+        labNextCheckAtMs = now + LAB_NOT_BUILT_COOLDOWN_MS;
+        return 0;
+    }
+
     let infoReply;
     try {
         infoReply = await api.getLabInfo();
-    } catch {
-        // 未建造/未开启/网络波动：10 分钟后再试，不刷屏
-        labNextCheckAtMs = now + LAB_CHECK_COOLDOWN_MS;
+    } catch (err) {
+        const code = extractServerErrorCode(err);
+        const msg = String((err && err.message) || '');
+        const isNotBuilt = code === 1053002 || /动物培育所/.test(msg);
+        // 未建造/未开启/网络波动：按原因进入冷却，避免刷屏
+        labNextCheckAtMs = now + (isNotBuilt ? LAB_NOT_BUILT_COOLDOWN_MS : LAB_CHECK_COOLDOWN_MS);
         return 0;
     }
 
@@ -763,13 +844,20 @@ async function runLabFreeResearch(sharedRaw = null) {
         return 0;
     }
 
-    const raw = sharedRaw ? await resolveRaw(sharedRaw) : null;
-    const targetAnimalId = pickLabTargetAnimalId(raw);
+    const candidates = pickLabTargetAnimalIds(raw);
+    if (!candidates.length) {
+        logPasture('育种室免费培育跳过：松果或金券不足以培育任何开放动物', { event: '牧场育种室跳过' });
+        labNextCheckAtMs = now + LAB_CHECK_COOLDOWN_MS;
+        return 0;
+    }
+
     const times = Math.min(state.freeRemain, LAB_MAX_FREE_PER_TICK);
     let done = 0;
+    let candidateIdx = 0;
     let latestState = state;
 
-    for (let i = 0; i < times; i += 1) {
+    for (let i = 0; i < times && candidateIdx < candidates.length; i += 1) {
+        const targetAnimalId = candidates[candidateIdx];
         try {
             const reply = await api.researchAnimal(targetAnimalId);
             done += 1;
@@ -790,7 +878,23 @@ async function runLabFreeResearch(sharedRaw = null) {
                 if (latestState.freeRemain <= 0) break;
             }
         } catch (err) {
-            logPasture(`育种室免费培育跳过：${err.message}`, { event: '牧场育种室跳过' });
+            const code = extractServerErrorCode(err);
+            const msg = String((err && err.message) || '');
+            if (code === 1053002 || /动物培育所/.test(msg)) {
+                logPasture(`育种室免费培育跳过（培育所尚未解锁或摆放，6 小时内不重试）：${msg}`, { event: '牧场育种室跳过' });
+                labNextCheckAtMs = Date.now() + LAB_NOT_BUILT_COOLDOWN_MS;
+                break;
+            }
+            if (code === 1053003 || /暂未开放培育/.test(msg)) {
+                logPasture(`育种室动物「${getPastureAnimalName(targetAnimalId)}」暂不可培育，尝试下一候选`, { event: '牧场育种室跳过' });
+                candidateIdx += 1;
+                i -= 1; // 不消耗本轮免费次数配额
+                if (candidateIdx >= candidates.length) {
+                    labNextCheckAtMs = Date.now() + LAB_CHECK_COOLDOWN_MS;
+                }
+                continue;
+            }
+            logPasture(`育种室免费培育跳过：${msg}`, { event: '牧场育种室跳过' });
             labNextCheckAtMs = Date.now() + LAB_CHECK_COOLDOWN_MS;
             break;
         }
@@ -812,10 +916,13 @@ function resetRoutineForTests() {
     daily.benefit = { done: false, nextAt: 0, result: '' };
     labNextCheckAtMs = 0;
     lastMarketCheckAtMs = 0;
+    lastFacilityCheckAtMs = 0;
+    facilityUpgradeBlockedUntil.clear();
 }
 
 module.exports = {
     MARKET_EXCHANGES,
+    LAB_RESEARCH_CANDIDATES,
     MAX_FRIENDS_PER_ROUND,
     gameDateKey,
     hasPendingDailyWork,
@@ -828,6 +935,8 @@ module.exports = {
     runDailyBenefit,
     runFriendInteraction,
     runLabFreeResearch,
+    pickLabTargetAnimalIds,
+    pickLabTargetAnimalId,
     getLabPanelView,
     manualResearchAnimal,
     formatLabState,

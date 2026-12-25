@@ -356,13 +356,14 @@ const DEFAULT_AUTOMATION = {
     close_friend_auto_help_plant: false,
     close_friend_auto_help_harvest: false,
 
-    // ─── 节气 V2 / 社交道具清理（其余未开放或已下线模块默认关闭）───
+    // ─── 节气 V2 / 社交道具清理 / 看家犬自动续粮（其余未开放或已下线模块默认关闭）───
     achieve_auto_claim: false,
     solar_terms_v2_auto_claim: true,
     weather_auto_collect: false,
     order_auto_submit: false,
     ranch_decor_auto_claim: false,
     clean_social_items_auto: true,
+    dog_auto_feed: true,
     weak_guide_auto_claim: false,
 };
 

@@ -197,11 +197,6 @@ async function doFriendOperation(gid, opType) {
         return { ok: true, opType, count: 0, message: '没有可浇水土地' };
       }
 
-      const canOp = await checkCanOperateRemote(numericGid, 0x2717); // 10007
-      if (!canOp.canOperate) {
-        return { ok: true, opType, count: 0, message: '浇水失败，来晚一步，可惜' };
-      }
-
       okCount = await runBatchWithFallback(
         analysis.needWater,
         ids => helpWater(numericGid, ids),
@@ -218,11 +213,6 @@ async function doFriendOperation(gid, opType) {
         return { ok: true, opType, count: 0, message: '没有可除草土地' };
       }
 
-      const canOp = await checkCanOperateRemote(numericGid, 0x2715); // 10005
-      if (!canOp.canOperate) {
-        return { ok: true, opType, count: 0, message: '除草失败，来晚一步，可惜' };
-      }
-
       okCount = await runBatchWithFallback(
         analysis.needWeed,
         ids => helpWeed(numericGid, ids),
@@ -237,11 +227,6 @@ async function doFriendOperation(gid, opType) {
     if (opType === 'bug') {
       if (!analysis.needBug.length) {
         return { ok: true, opType, count: 0, message: '没有可除虫土地' };
-      }
-
-      const canOp = await checkCanOperateRemote(numericGid, 0x2716); // 10006
-      if (!canOp.canOperate) {
-        return { ok: true, opType, count: 0, message: '除虫失败，来晚一步，可惜' };
       }
 
       okCount = await runBatchWithFallback(
@@ -521,19 +506,17 @@ async function visitFriend(friend, tally, myGid, accountId) {
           (canGetExpByCandidates(opt.expIds) && getCanGetHelpExp());
 
         if (opt.list.length > 0 && canGetExp) {
-          const canOp = await checkCanOperateRemote(gid, opt.id);
-          if (canOp.canOperate) {
-            const okCount = await runBatchWithFallback(
-              opt.list,
-              ids => opt.fn(gid, ids, expLimitEnabled),
-              id => opt.fn(gid, id, expLimitEnabled)
-            );
-            if (okCount > 0) {
-              actionLogs.push(`${opt.name}${okCount}`);
-              tally[opt.key] += okCount;
-              recordOperation(opt.record, okCount);
-              await randomDelay(500, 1000);
-            }
+          // 官方 1.18.3.29 帮助操作（10005/10006/10007）不调 CheckCanOperate（服务端报 1000020）
+          const okCount = await runBatchWithFallback(
+            opt.list,
+            ids => opt.fn(gid, ids, expLimitEnabled),
+            id => opt.fn(gid, id, expLimitEnabled)
+          );
+          if (okCount > 0) {
+            actionLogs.push(`${opt.name}${okCount}`);
+            tally[opt.key] += okCount;
+            recordOperation(opt.record, okCount);
+            await randomDelay(500, 1000);
           }
         }
       }
@@ -1267,30 +1250,28 @@ async function visitFriendForHelp(friend, tally, myGid, accountId, ignoreExpLimi
       (canGetExpByCandidates(opt.expIds) && getCanGetHelpExp());
 
     if (opt.list.length > 0 && canGetExp) {
-      const canOp = await checkCanOperateRemote(gid, opt.id);
-      if (canOp.canOperate) {
-        const useExpCheck = hasGuardDog ? false : checkExpLimit;
-        const okCount = await runBatchWithFallback(
-          opt.list,
-          ids => opt.fn(gid, ids, useExpCheck),
-          id => opt.fn(gid, id, useExpCheck)
-        );
-        if (okCount > 0) {
-          actionLogs.push(`${opt.name}${okCount}`);
-          tally[opt.key] += okCount;
-          recordOperation(opt.record, okCount);
+      // 官方 1.18.3.29 帮助操作（10005/10006/10007）不调 CheckCanOperate（服务端报 1000020）
+      const useExpCheck = hasGuardDog ? false : checkExpLimit;
+      const okCount = await runBatchWithFallback(
+        opt.list,
+        ids => opt.fn(gid, ids, useExpCheck),
+        id => opt.fn(gid, id, useExpCheck)
+      );
+      if (okCount > 0) {
+        actionLogs.push(`${opt.name}${okCount}`);
+        tally[opt.key] += okCount;
+        recordOperation(opt.record, okCount);
 
-          if (expLimitMode && hasGuardDog) {
-            log('好友', `[护主犬好友] ✅ ${name}: 除${opt.name}${okCount}`, {
-              module: 'friend',
-              event: '护主犬好友帮助成功',
-              friendName: name,
-              operation: opt.name,
-              count: okCount,
-            });
-          }
-          await randomDelay(300, 900);
+        if (expLimitMode && hasGuardDog) {
+          log('好友', `[护主犬好友] ✅ ${name}: 除${opt.name}${okCount}`, {
+            module: 'friend',
+            event: '护主犬好友帮助成功',
+            friendName: name,
+            operation: opt.name,
+            count: okCount,
+          });
         }
+        await randomDelay(300, 900);
       }
     }
   }

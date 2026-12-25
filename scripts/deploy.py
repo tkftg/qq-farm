@@ -23,7 +23,9 @@ BASE = "a6b6a07"
 INPUTS = ("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "core/Dockerfile",
           "core/package.json", "web/package.json")
 SOURCES = (*INPUTS, "core/src", "core/test", "core/scripts", "core/client.js", "core/capture-server.js")
-TESTS = ("recommended-features", "extra-features", "close-friend", "farm-land-display", "snow-village-activity")
+TESTS = ("recommended-features", "extra-features", "close-friend", "farm-land-display",
+         "snow-village-activity", "pet-travel-analyzer", "pet-travel-orchestrator",
+         "panel-actions", "pasture-lab-and-goldbean", "dog-skill-gifts", "pcqq-fixes-20261225")
 
 
 def log(*args):

@@ -320,6 +320,9 @@ let onCollectionDisplayNotify = null;
 let onRareShopNotify = null;
 let onCloseFriendNotify = null;
 let onItemUseDailyNotify = null;
+let onNewEmailNotify = null;
+let onMysteryShopNotify = null;
+let onIllustratedChanged = null;
 let harvestSellRunning = false;
 let onWsError = null;
 let onDisconnectHandler = null;
@@ -379,9 +382,10 @@ async function runDailyRoutines(force = false) {
         await runDailyRoutineStep('travel_battle_pass_claim', performDailyTravelBattlePassClaim, getTravelBattlePassClaimDailyState, force);
         await runDailyRoutineStep('plum_wine_claim_seed', performDailyPlumWineClaimSeed, getPlumWineClaimSeedDailyState, force);
         await runDailyRoutineStep('snow_village_claim_milestones', performDailySnowVillageAutoClaim, getSnowVillageDailyState, force);
-        // 节气 V2 与自家地块扫雪/社交道具自动清理（未开放或已下线的成就/天气采集瓶/订单/牧场装饰/弱引导不再后台轮询）
+        // 节气 V2、自家地块扫雪/社交道具与看家犬自动续粮（仅消耗背包存粮）
         await require('../services/solar-terms-v2').checkAndClaimSolarTermsV2().catch(() => null);
         await require('../services/land-social-clean').checkAndCleanOwnSocialItems().catch(() => null);
+        await require('../services/dog-skill-gifts').checkAndAutoFeedOwnDog().catch(() => null);
     } catch (err) {
         log('系统', `每日任务调度失败: ${  err.message}`, {
             module: 'system',
@@ -2012,6 +2016,35 @@ async function startBot(config) {
         };
         networkEvents.on('itemUseDailyNotify', onItemUseDailyNotify);
 
+        if (onNewEmailNotify) networkEvents.off('newEmailNotify', onNewEmailNotify);
+        onNewEmailNotify = () => {
+            if (!loginReady) return;
+            workerScheduler.setTimeoutTask('email_push_debounce', 3000, () => {
+                checkAndClaimEmails(true).catch(() => null);
+            });
+        };
+        networkEvents.on('newEmailNotify', onNewEmailNotify);
+
+        if (onMysteryShopNotify) networkEvents.off('mysteryShopNotify', onMysteryShopNotify);
+        onMysteryShopNotify = () => {
+            if (!loginReady) return;
+            if (getAutomation().mystery_shop_auto_buy === true) {
+                workerScheduler.setTimeoutTask('mystery_shop_push_debounce', 3000, () => {
+                    require('../services/mystery-shop').checkAndAutoBuyMysteryShop({ force: true }).catch(() => null);
+                });
+            }
+        };
+        networkEvents.on('mysteryShopNotify', onMysteryShopNotify);
+
+        if (onIllustratedChanged) networkEvents.off('illustratedChanged', onIllustratedChanged);
+        onIllustratedChanged = () => {
+            if (!loginReady) return;
+            workerScheduler.setTimeoutTask('illustrated_push_debounce', 10000, () => {
+                require('../services/task').checkAndClaimIllustratedRewards().catch(() => null);
+            });
+        };
+        networkEvents.on('illustratedChanged', onIllustratedChanged);
+
         // 获取背包点券数
         try {
             const bag = await getBag();
@@ -2170,6 +2203,18 @@ async function stopBot() {
     if (onItemUseDailyNotify) {
         networkEvents.off('itemUseDailyNotify', onItemUseDailyNotify);
         onItemUseDailyNotify = null;
+    }
+    if (onNewEmailNotify) {
+        networkEvents.off('newEmailNotify', onNewEmailNotify);
+        onNewEmailNotify = null;
+    }
+    if (onMysteryShopNotify) {
+        networkEvents.off('mysteryShopNotify', onMysteryShopNotify);
+        onMysteryShopNotify = null;
+    }
+    if (onIllustratedChanged) {
+        networkEvents.off('illustratedChanged', onIllustratedChanged);
+        onIllustratedChanged = null;
     }
 
     stopFarmCheckLoop();

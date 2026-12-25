@@ -98,6 +98,15 @@ function registerAdminIllustratedRoutes({
         ...summarizeIllustratedItems(items),
         hasClaimableReward: !!illustratedList?.has_claimable_reward,
         hasClaimedReward: !!illustratedList?.has_claimed_reward,
+        currentLevel: Number(illustratedList?.level) || 0,
+        currentScore: Number(illustratedList?.current_score) || 0,
+        nextScore: Number(illustratedList?.next_score) || 0,
+        buffEffects: Array.isArray(illustratedList?.buff_effects)
+          ? illustratedList.buff_effects.map(b => ({
+              effectType: Number(b?.effect_type ?? b?.attr_id) || 0,
+              value: Number(b?.value ?? b?.attr_value) || 0,
+            })).filter(b => b.effectType > 0)
+          : [],
       };
 
       adminLogger.info("图鉴列表返回", {
@@ -120,6 +129,31 @@ function registerAdminIllustratedRoutes({
         error: err.message,
         stack: err.stack,
       });
+      sendProviderError(res, err);
+    }
+  });
+
+  app.post("/api/illustrated/claim", async (req, res) => {
+    const accountId = getAuthorizedAccountId(req, res, routeContext);
+    if (!accountId) return;
+    try {
+      const rawType = Number(req.body?.illustrated_type ?? req.body?.type);
+      const illustratedType = rawType === 2 ? 2 : 1;
+      const reply = await provider.claimIllustratedRewards(accountId, illustratedType);
+      const items = (Array.isArray(reply?.items) ? reply.items : []).map(it => ({
+        id: Number(it?.id) || 0,
+        count: Number(it?.count) || 0,
+      })).filter(it => it.id > 0 && it.count > 0);
+      res.json({
+        ok: true,
+        data: {
+          items,
+          claimedLevelIds: Array.isArray(reply?.claimed_level_ids) ? reply.claimed_level_ids.map(Number) : [],
+          currentLevel: Number(reply?.current_level) || 0,
+        },
+      });
+    } catch (err) {
+      adminLogger.error("领取图鉴奖励失败", { error: err.message });
       sendProviderError(res, err);
     }
   });

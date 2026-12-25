@@ -72,6 +72,7 @@ interface AutomationSettings {
     weather_auto_collect?: boolean
     order_auto_submit?: boolean
     clean_social_items_auto?: boolean
+    dog_auto_feed?: boolean
     fertilizer: string
     skip_own_weed_bug: boolean
     fertilizer_multi_season: boolean
@@ -326,6 +327,7 @@ const mysteryShopSettingsVisible = ref(false)
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <BaseSwitch v-model="settings.automation.solar_terms_v2_auto_claim" label="自动领取节气 V2 礼包与答题" />
           <BaseSwitch v-model="settings.automation.clean_social_items_auto" label="自动清理自家地块雪球与社交道具" />
+          <BaseSwitch v-model="settings.automation.dog_auto_feed" label="自家看家犬自动续狗粮（仅用背包存粮）" />
         </div>
         <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
           均不消耗付费道具，默认开启；日常自动领取开启中的节气礼包并清理自家地块上的雪球、黄金虫、足球、乌云等社交道具。

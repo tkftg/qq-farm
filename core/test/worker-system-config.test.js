@@ -11,19 +11,20 @@ const {
 const { createScheduler } = require('../src/services/scheduler');
 const { createWorkerManager } = require('../src/runtime/worker-manager');
 
-test('default clientVersion stays updated to 1.18.2.24_20261218 or newer', () => {
+test('default clientVersion stays updated to 1.18.3.29_20261223 or newer', () => {
   const sys = getDefaultSystemConfig();
-  assert.equal(sys.clientVersion, '1.18.2.24_20261218');
+  assert.equal(sys.clientVersion, '1.18.3.29_20261223');
 });
 
 test('resolveLatestClientVersion upgrades legacy versions and preserves newer or equal versions', () => {
-  assert.equal(resolveLatestClientVersion('1.18.1.20_20261210'), '1.18.2.24_20261218');
-  assert.equal(resolveLatestClientVersion('1.18.2.24_20261218'), '1.18.2.24_20261218');
-  assert.equal(resolveLatestClientVersion('1.18.3.1_20261225'), '1.18.3.1_20261225');
-  assert.equal(resolveLatestClientVersion(''), '1.18.2.24_20261218');
-  assert.equal(resolveLatestClientVersion('invalid-ver'), '1.18.2.24_20261218');
-  assert.equal(compareClientVersion('1.18.2.24_20261218', '1.18.1.20_20261210'), 1);
-  assert.equal(compareClientVersion('1.18.2.25_20261218', '1.18.2.24_20261218'), 1);
+  assert.equal(resolveLatestClientVersion('1.18.1.20_20261210'), '1.18.3.29_20261223');
+  assert.equal(resolveLatestClientVersion('1.18.2.24_20261218'), '1.18.3.29_20261223');
+  assert.equal(resolveLatestClientVersion('1.18.3.29_20261223'), '1.18.3.29_20261223');
+  assert.equal(resolveLatestClientVersion('1.18.4.1_20261230'), '1.18.4.1_20261230');
+  assert.equal(resolveLatestClientVersion(''), '1.18.3.29_20261223');
+  assert.equal(resolveLatestClientVersion('invalid-ver'), '1.18.3.29_20261223');
+  assert.equal(compareClientVersion('1.18.3.29_20261223', '1.18.1.20_20261210'), 1);
+  assert.equal(compareClientVersion('1.18.3.30_20261223', '1.18.3.29_20261223'), 1);
 });
 
 test('worker-manager forwards store.getSystemConfig clientVersion, serverUrl, and os on start', () => {

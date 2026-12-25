@@ -233,23 +233,25 @@ async function checkAndClaimActives(actives) {
 // ---- 图鉴奖励处理 ----
 
 async function checkAndClaimIllustratedRewards() {
-  try {
-    const { claimAllRewardsV2 } = require('./illustrated');
-    const reply = await claimAllRewardsV2(1);
-    const items = reply.items || [];
-    if (!items.length && !reply.claimed_level_ids?.length) return false;
+  let claimedAny = false;
+  const { claimAllRewardsV2 } = require('./illustrated');
+  for (const [type, label] of [[1, '作物图鉴奖励'], [2, '变异图鉴奖励']]) {
+    try {
+      const reply = await claimAllRewardsV2(type);
+      const items = reply?.items || reply?.total_rewards || [];
+      if (!items.length && !reply?.claimed_level_ids?.length) continue;
 
-    log('任务', `领取图鉴奖励 ${getRewardSummary(items)}`, {
-      module: 'task', event: '图鉴奖励', result: 'ok', scope: 'illustrated', count: items.length,
-    });
+      log('任务', `领取${label} ${getRewardSummary(items)}`, {
+        module: 'task', event: '图鉴奖励', result: 'ok', scope: 'illustrated', illustratedType: type, count: items.length,
+      });
 
-    taskClaimDoneDateKey = getDateKey();
-    taskClaimLastAt = Date.now();
-    recordOperation('taskClaim', 1);
-    return true;
-  } catch {
-    return false;
+      taskClaimDoneDateKey = getDateKey();
+      taskClaimLastAt = Date.now();
+      recordOperation('taskClaim', 1);
+      claimedAny = true;
+    } catch { /* 单类图鉴无奖励或暂不可领时跳过，不阻塞另一类 */ }
   }
+  return claimedAny;
 }
 
 // ---- 任务领取 ----
@@ -559,6 +561,7 @@ function cleanupTaskSystem() {
 
 module.exports = {
   checkAndClaimTasks,
+  checkAndClaimIllustratedRewards,
   checkAndClaimPastureTasks,
   resetPastureTaskScanForTests,
   getPastureTaskSummary,

@@ -55,9 +55,17 @@ function selectKnownActivityReviewRoots(activities, knownIds, nowSeconds = Math.
 }
 
 function registerAdminActivityUpdateRoutes({ app, provider, store, requireAdminToken }) {
-  const knownActivityIds = Object.entries(activity)
-    .filter(([key, value]) => key.endsWith('_ACTIVITY_ID') && Number.isFinite(Number(value)))
-    .map(([, value]) => Number(value));
+  const knownActivityIds = [...new Set(
+    Object.entries(activity).flatMap(([key, value]) => {
+      if (key.endsWith('_ACTIVITY_ID') && Number.isFinite(Number(value))) {
+        return [Number(value)];
+      }
+      if (key.endsWith('_KNOWN_ACTIVITY_IDS') && Array.isArray(value)) {
+        return value.map(Number).filter(Number.isFinite);
+      }
+      return [];
+    }),
+  )];
   const scanOnlineActivities = async (knownIds) => {
     const accounts = provider.getAccounts()?.accounts || [];
     const account = accounts.find((item) => {

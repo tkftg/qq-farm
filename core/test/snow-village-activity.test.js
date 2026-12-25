@@ -307,7 +307,7 @@ async function snowFixture(t) {
   const [wish, shop, share] = group.children;
   share.share_reward.item_links = [{ item_uid: uid, item_id: 1059, claim_limit: 5, claimed_count: 1 }];
   group.children.push({
-    head: { client_id: 216, activity_id: 2026122204 },
+    head: { client_id: 216, activity_id: snow.SNOW_VILLAGE_DROP_ACTIVITY_ID },
     random_drop: { displays: [{ id: 11, daily_limit: 20, drop_count: 7, gain_item: { id: 1056, count: 1 } }] },
   });
   const opts = {};
@@ -341,7 +341,7 @@ test('雪乡 216 掉落、超长礼包 UID、ARK 分享与领取、单包记录�
   const state = await snow.getSnowVillageActivity(deps);
   assert.equal(state.farmCheck.drops[0].count, 7);
   assert.equal(state.shareReward.gifts[0].uid, uid);
-  const params = types.SnowVillageArkClickParam.encode({ activity_id: 2026122203, ark_token: '模拟令牌' }).finish();
+  const params = types.SnowVillageArkClickParam.encode({ activity_id: snow.SNOW_VILLAGE_SHARE_ACTIVITY_ID, ark_token: '模拟令牌' }).finish();
   replies[70] = { share_reward_share: { ark: { ark_biz_type: 1, ark_biz_param: params, share_key: 'not-public' } } };
   const shared = await run('shareGift', { uid });
   assert.equal(String(ops[0].share_reward_share.item_uid), uid);
@@ -349,7 +349,7 @@ test('雪乡 216 掉落、超长礼包 UID、ARK 分享与领取、单包记录�
   replies[105] = { share_reward_get_link: { link: { claimers: [{ actor: { name: 'A' }, rewards: [{ id: 1056, count: 1 }] }] } } };
   assert.equal((await run('getGiftDetail', { uid })).claimers[0].name, 'A');
   assert.equal(String(ops[1].share_reward_get_link.item_uid), uid);
-  replies[73] = { share_reward_resolve: { activity_id: 2026122203, result: 2, rewards: [{ id: 1056, count: 3 }] } };
+  replies[73] = { share_reward_resolve: { activity_id: snow.SNOW_VILLAGE_SHARE_ACTIVITY_ID, result: 2, rewards: [{ id: 1056, count: 3 }] } };
   const result = await run('receiveGift', { query: 'https://example.invalid/?' + shared.query });
   assert.equal(result.rewards[0].count, 3);
   assert.equal(ops[2].share_reward_resolve.ark_token, '模拟令牌');

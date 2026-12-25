@@ -9,8 +9,12 @@ const { invalidatePanelBagCache } = require('./warehouse');
 
 const DOG_SERVICE = 'gamepb.dogpb.DogService';
 const DOG_SKILL_GIFT_ITEM_ID = 101351;
+const AUTO_FEED_COOLDOWN_MS = 30 * 60 * 1000;
+const AUTO_FEED_LOW_THRESHOLD_SEC = 3600;
 const logger = createModuleLogger('dog');
 let pendingClaim = null;
+let lastAutoFeedCheckAt = 0;
+let autoFeedRunning = false;
 
 function normalizeItem(raw) {
   const id = toNum(raw?.id);
@@ -336,6 +340,57 @@ async function getDogProtectLogs({ from = 0, count = 20, filterType = 0 } = {}) 
   };
 }
 
+/**
+ * 自家看家犬自动续狗粮（仅消耗背包已有狗粮，绝不自动花金币/钻石购买）。
+ * 当存在在阵看家犬且剩余粮时长 <= 1 小时时，优先选择时长较短的存粮补充 1 份，防止断粮停工。
+ */
+async function checkAndAutoFeedOwnDog(options = {}) {
+  const force = Boolean(options && options.force);
+  const now = Date.now();
+  if (autoFeedRunning || (!force && now - lastAutoFeedCheckAt < AUTO_FEED_COOLDOWN_MS)) {
+    return { skipped: true };
+  }
+  const { isAutomationOn } = require('../models/store');
+  if (!force && !isAutomationOn('dog_auto_feed')) {
+    return { skipped: true, reason: 'disabled' };
+  }
+  autoFeedRunning = true;
+  lastAutoFeedCheckAt = now;
+  try {
+    const info = await getDogInfo();
+    const deployedDogId = toNum(info?.current_deployed_dog_id);
+    if (deployedDogId <= 0) {
+      return { ok: true, fed: false, reason: 'no_deployed_dog' };
+    }
+    const foodLastSec = Math.max(0, toNum(info?.food_last_sec));
+    const maxFoodLastSec = Math.max(0, toNum(info?.max_food_last_sec));
+    if (foodLastSec > AUTO_FEED_LOW_THRESHOLD_SEC) {
+      return { ok: true, fed: false, reason: 'sufficient', foodLastSec };
+    }
+    const availableFoods = (Array.isArray(info?.foods) ? info.foods : [])
+      .map(normalizeFood)
+      .filter(f => f.id > 0 && f.count > 0 && (maxFoodLastSec <= 0 || foodLastSec + f.duration <= maxFoodLastSec))
+      .sort((a, b) => (a.duration - b.duration) || (a.id - b.id));
+    if (!availableFoods.length) {
+      return { ok: true, fed: false, reason: 'no_food', foodLastSec };
+    }
+    const chosen = availableFoods[0];
+    const res = await addOwnDogFood(chosen.id, 1);
+    logger.info(`看家犬自动续粮：投喂 ${chosen.name} ×1（原余 ${foodLastSec}s → 现余 ${res.foodLastSec}s）`);
+    return { ok: true, fed: true, foodId: chosen.id, foodName: chosen.name, foodLastSec: res.foodLastSec };
+  } catch (error) {
+    logger.warn(`看家犬自动续粮失败: ${error?.message || error}`);
+    return { ok: false, fed: false, error: String(error?.message || error) };
+  } finally {
+    autoFeedRunning = false;
+  }
+}
+
+function resetAutoFeedStateForTest() {
+  lastAutoFeedCheckAt = 0;
+  autoFeedRunning = false;
+}
+
 module.exports = {
   DOG_SKILL_GIFT_ITEM_ID,
   getDogInfo,
@@ -352,5 +407,7 @@ module.exports = {
   setDogCustomName,
   getDogProtectLogs,
   getPendingGiftCount,
-  checkAndClaimDogSkillGifts
+  checkAndClaimDogSkillGifts,
+  checkAndAutoFeedOwnDog,
+  resetAutoFeedStateForTest
 };
