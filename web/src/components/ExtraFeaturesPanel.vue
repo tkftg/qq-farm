@@ -12,39 +12,22 @@ import { useToastStore } from '@/stores/toast'
 const extraPanels = {
   mailbox: defineAsyncComponent(() => import('./tools/Mailbox.vue')),
   inventory: defineAsyncComponent(() => import('./tools/Inventory.vue')),
-  homestead: defineAsyncComponent(() => import('./tools/Homestead.vue')),
-  collection: defineAsyncComponent(() => import('./tools/Collections.vue')),
   wardrobe: defineAsyncComponent(() => import('./tools/Wardrobe.vue')),
-  friends: defineAsyncComponent(() => import('./tools/Social.vue')),
-  community: defineAsyncComponent(() => import('./tools/Community.vue')),
-  benefits: defineAsyncComponent(() => import('./tools/Benefits.vue')),
-  ranchDecor: defineAsyncComponent(() => import('./tools/RanchDecor.vue')),
   landSocial: defineAsyncComponent(() => import('./tools/LandSocialClean.vue')),
   mutantBook: defineAsyncComponent(() => import('./tools/MutantBook.vue')),
-  weakGuide: defineAsyncComponent(() => import('./tools/WeakGuide.vue')),
 }
 const DogCare = defineAsyncComponent(() => import('./tools/DogCare.vue'))
-type SubTabKey = keyof typeof extraPanels | 'achieve' | 'solar' | 'weather' | 'orders' | 'giftcode' | 'dog'
+type SubTabKey = keyof typeof extraPanels | 'solar' | 'giftcode' | 'dog'
 
 const SUB_TABS: Array<{ key: SubTabKey, label: string, icon: string }> = [
-  { key: 'achieve', label: '成就奖励', icon: 'i-carbon-trophy' },
   { key: 'solar', label: '节气 V2', icon: 'i-carbon-sun' },
-  { key: 'weather', label: '天气采集瓶', icon: 'i-carbon-partly-cloudy' },
-  { key: 'orders', label: '订单系统', icon: 'i-carbon-document-tasks' },
   { key: 'giftcode', label: '兑换码', icon: 'i-carbon-gift' },
   { key: 'dog', label: '看家犬', icon: 'i-carbon-security' },
   { key: 'mailbox', label: '邮箱', icon: 'i-carbon-email' },
   { key: 'inventory', label: '物品管理', icon: 'i-carbon-box' },
-  { key: 'homestead', label: '牧场家园', icon: 'i-carbon-home' },
-  { key: 'collection', label: '旅行藏品', icon: 'i-carbon-catalog' },
   { key: 'wardrobe', label: '装扮', icon: 'i-carbon-color-palette' },
-  { key: 'friends', label: '游戏好友', icon: 'i-carbon-user-multiple' },
-  { key: 'community', label: '社区', icon: 'i-carbon-group' },
-  { key: 'benefits', label: '福利中心', icon: 'i-carbon-gift' },
-  { key: 'ranchDecor', label: '牧场装饰', icon: 'i-carbon-star' },
   { key: 'landSocial', label: '地块扫雪', icon: 'i-carbon-snow-scattered' },
   { key: 'mutantBook', label: '变异图鉴', icon: 'i-carbon-book' },
-  { key: 'weakGuide', label: '弱引导领奖', icon: 'i-carbon-checkmark-outline' },
 ]
 
 const accountStore = useAccountStore()
@@ -54,24 +37,18 @@ const toast = useToastStore()
 const { currentAccountId } = storeToRefs(accountStore)
 const { friends } = storeToRefs(friendStore)
 
-const activeSubTab = ref<SubTabKey>('achieve')
+const activeSubTab = ref<SubTabKey>('solar')
 const activePanel = computed(() => extraPanels[activeSubTab.value as keyof typeof extraPanels])
 const loading = ref(false)
 const busyKey = ref('')
 
-// ① 成就
-const achieveData = ref<any>(null)
-// ② 节气 V2
+// ① 节气 V2
 const solarData = ref<any>(null)
 const quizOptionByEvent = ref<Record<number, number>>({})
-// ③ 天气
-const weatherData = ref<any>(null)
-// ④ 订单
-const orderData = ref<any>(null)
-// ⑤ 兑换码
+// ② 兑换码
 const giftCodeInput = ref('')
 const giftCodeHistory = ref<any[]>([])
-// ⑥ 看家犬 & 喂好友狗
+// ③ 看家犬 & 喂好友狗
 const selectedFriendGid = ref<number>(0)
 const friendFeedInfo = ref<any>(null)
 const dogProtectLogs = ref<any[]>([])
@@ -171,23 +148,6 @@ async function runAction(key: string, fn: () => Promise<void>) {
 }
 
 // ===== 数据拉取 =====
-async function loadAchieve(force = false) {
-  if (!currentAccountId.value)
-    return
-  loading.value = true
-  try {
-    const res = await api.get('/api/achieve', { headers: reqHeaders(), params: force ? { force: 1 } : {} })
-    if (res.data?.ok)
-      achieveData.value = res.data.data
-  }
-  catch (e: any) {
-    toast.error(e?.response?.data?.error || e?.message || '读取成就失败')
-  }
-  finally {
-    loading.value = false
-  }
-}
-
 async function loadSolar(force = false) {
   if (!currentAccountId.value)
     return
@@ -205,40 +165,6 @@ async function loadSolar(force = false) {
   }
   catch (e: any) {
     toast.error(e?.response?.data?.error || e?.message || '读取节气 V2 失败')
-  }
-  finally {
-    loading.value = false
-  }
-}
-
-async function loadWeather(force = false) {
-  if (!currentAccountId.value)
-    return
-  loading.value = true
-  try {
-    const res = await api.get('/api/weather', { headers: reqHeaders(), params: force ? { force: 1 } : {} })
-    if (res.data?.ok)
-      weatherData.value = res.data.data
-  }
-  catch (e: any) {
-    toast.error(e?.response?.data?.error || e?.message || '读取天气状态失败')
-  }
-  finally {
-    loading.value = false
-  }
-}
-
-async function loadOrders(force = false) {
-  if (!currentAccountId.value)
-    return
-  loading.value = true
-  try {
-    const res = await api.get('/api/orders', { headers: reqHeaders(), params: force ? { force: 1 } : {} })
-    if (res.data?.ok)
-      orderData.value = res.data.data
-  }
-  catch (e: any) {
-    toast.error(e?.response?.data?.error || e?.message || '读取订单面板失败')
   }
   finally {
     loading.value = false
@@ -291,14 +217,8 @@ async function loadDogTab(page = dogPage.value) {
 }
 
 async function loadActiveTab(force = false) {
-  if (activeSubTab.value === 'achieve')
-    return loadAchieve(force)
   if (activeSubTab.value === 'solar')
     return loadSolar(force)
-  if (activeSubTab.value === 'weather')
-    return loadWeather(force)
-  if (activeSubTab.value === 'orders')
-    return loadOrders(force)
   if (activeSubTab.value === 'giftcode')
     return loadGiftCodeHistory()
   if (activeSubTab.value === 'dog')
@@ -306,33 +226,6 @@ async function loadActiveTab(force = false) {
 }
 
 // ===== 业务操作 =====
-function claimAchieveAll() {
-  return runAction('achieve_all', async () => {
-    const res = await api.post('/api/achieve/claim-all', {}, { headers: reqHeaders() })
-    const d = res.data?.data
-    achieveData.value = d?.overview || achieveData.value
-    toast.success(`已领取目标 ${d?.claimedGoals || 0} 项、等级奖励 ${d?.claimedLevels || 0} 档`)
-  })
-}
-
-function claimSingleAchieveGoal(goalId: number) {
-  return runAction(`achieve_goal_${goalId}`, async () => {
-    const res = await api.post('/api/achieve/claim-goal', { goalId }, { headers: reqHeaders() })
-    if (res.data?.data?.scope)
-      achieveData.value = res.data.data.scope
-    else await loadAchieve(true)
-    toast.success('已领取成就目标奖励')
-  })
-}
-
-function claimAchieveLevels() {
-  return runAction('achieve_level', async () => {
-    await api.post('/api/achieve/claim-level', {}, { headers: reqHeaders() })
-    await loadAchieve(true)
-    toast.success('已领取成就等级奖励')
-  })
-}
-
 function claimSolarAll() {
   return runAction('solar_all', async () => {
     const res = await api.post('/api/solar-terms-v2/claim-all', {}, { headers: reqHeaders() })
@@ -370,44 +263,6 @@ function claimSolarSeason(id: number) {
     await api.post('/api/solar-terms-v2/claim-season', { id }, { headers: reqHeaders() })
     await loadSolar(true)
     toast.success('节气季奖励领取成功')
-  })
-}
-
-function drawWeather(freeCount: number, paidCount: number) {
-  return runAction(`weather_draw_${freeCount}_${paidCount}`, async () => {
-    const res = await api.post('/api/weather/draw', { freeCount, paidCount, activityId: weatherData.value?.activityId }, { headers: reqHeaders() })
-    const rewards = res.data?.data?.rewards || []
-    const summary = rewards.map((r: any) => `${r.name}×${r.count}`).join('、')
-    toast.success(summary ? `采集获得：${summary}` : '天气采集完成')
-    await loadWeather(true)
-  })
-}
-
-function submitSingleOrder(slotIndex: number, instanceId: string) {
-  return runAction(`order_sub_${slotIndex}`, async () => {
-    const res = await api.post('/api/orders/submit', { slotIndex, instanceId }, { headers: reqHeaders() })
-    const rewards = res.data?.data?.rewards || []
-    const summary = rewards.map((r: any) => `${r.name}×${r.count}`).join('、')
-    toast.success(summary ? `订单提交成功，获得：${summary}` : '订单提交成功')
-    await loadOrders(true)
-  })
-}
-
-function refreshSingleOrder(slotIndex: number) {
-  return runAction(`order_ref_${slotIndex}`, async () => {
-    await api.post('/api/orders/refresh', { slotIndex }, { headers: reqHeaders() })
-    toast.success(`槽位 #${slotIndex} 已刷新`)
-    await loadOrders(true)
-  })
-}
-
-function submitAllOrders() {
-  return runAction('order_all', async () => {
-    const res = await api.post('/api/orders/submit-all', {}, { headers: reqHeaders() })
-    const d = res.data?.data
-    if (d?.panel)
-      orderData.value = d.panel
-    toast.success(`批量提交完成，共提交 ${d?.submitted || 0} 个订单`)
   })
 }
 
@@ -515,111 +370,9 @@ onMounted(() => {
     </div>
 
     <component :is="activePanel" v-if="activePanel" :key="activeSubTab" />
-    <!-- ① 成就奖励 -->
-    <div v-if="activeSubTab === 'achieve'" class="space-y-4">
-      <div class="glass-panel rounded-2xl p-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 class="text-base text-gray-900 font-semibold dark:text-gray-100">
-              赛季成就总览
-            </h3>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              当前等级 Lv.{{ achieveData?.currentLevel ?? 0 }} · 经验 {{ achieveData?.currentExp ?? 0 }} / {{ achieveData?.nextLevelNeed ?? 0 }} ·
-              可领目标 {{ achieveData?.claimableGoalCount ?? 0 }} 项 · 可领等级奖励 {{ achieveData?.claimableLevelCount ?? 0 }} 档
-            </p>
-          </div>
-          <div class="flex gap-2">
-            <BaseButton
-              variant="secondary"
-              size="sm"
-              :disabled="!achieveData?.claimableLevelCount"
-              :loading="busyKey === 'achieve_level'"
-              @click="claimAchieveLevels"
-            >
-              领取等级奖励
-            </BaseButton>
-            <BaseButton
-              variant="primary"
-              size="sm"
-              :disabled="!achieveData?.claimableGoalCount && !achieveData?.claimableLevelCount"
-              :loading="busyKey === 'achieve_all'"
-              @click="claimAchieveAll"
-            >
-              一键全部领取
-            </BaseButton>
-          </div>
-        </div>
 
-        <div v-if="achieveData?.levels?.length" class="mt-4 flex gap-2 overflow-x-auto pb-1">
-          <div
-            v-for="lv in achieveData.levels"
-            :key="lv.level"
-            class="min-w-[130px] border rounded-xl p-2.5 text-xs"
-            :class="lv.canClaim
-              ? 'border-amber-400/70 bg-amber-50/70 dark:bg-amber-900/20'
-              : lv.claimed
-                ? 'border-emerald-300/50 bg-emerald-50/40 dark:bg-emerald-900/10'
-                : 'border-gray-200/70 bg-white/50 dark:border-gray-700/60 dark:bg-gray-800/40'"
-          >
-            <div class="flex items-center justify-between font-semibold">
-              <span>Lv.{{ lv.level }}</span>
-              <span v-if="lv.claimed" class="text-emerald-600">已领</span>
-              <span v-else-if="lv.canClaim" class="text-amber-600">可领</span>
-              <span v-else class="text-gray-400">{{ lv.needExp }} EXP</span>
-            </div>
-            <div class="mt-1 text-gray-600 dark:text-gray-300">
-              {{ lv.rewards.map((r: any) => `${r.name}×${r.count}`).join('、') || '暂无奖励' }}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="glass-panel rounded-2xl p-5">
-        <h4 class="mb-3 text-sm text-gray-900 font-semibold dark:text-gray-100">
-          成就目标列表 ({{ achieveData?.completedGoalCount ?? 0 }}/{{ achieveData?.totalGoalCount ?? 0 }})
-        </h4>
-        <div v-if="achieveData?.unavailableReason" class="py-8 text-center text-sm text-amber-600 dark:text-amber-300">
-          {{ achieveData.unavailableReason }}
-        </div>
-        <div v-else-if="!achieveData?.goals?.length" class="py-8 text-center text-sm text-gray-400">
-          暂无成就目标数据（请确保账号在线并已开启当前赛季）
-        </div>
-        <div v-else class="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div
-            v-for="g in achieveData.goals"
-            :key="g.goalId"
-            class="flex items-center justify-between gap-3 border border-gray-200/70 rounded-xl bg-white/60 p-3 dark:border-gray-700/60 dark:bg-gray-800/40"
-          >
-            <div class="min-w-0 flex-1">
-              <div class="truncate text-sm text-gray-900 font-medium dark:text-gray-100">
-                {{ g.desc }}
-              </div>
-              <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                进度 {{ g.progress }} / {{ g.totalProgress }} · 奖励 +{{ g.scopeExp }} 成就经验
-              </div>
-            </div>
-            <BaseButton
-              v-if="g.canClaim"
-              variant="primary"
-              size="sm"
-              :loading="busyKey === `achieve_goal_${g.goalId}`"
-              @click="claimSingleAchieveGoal(g.goalId)"
-            >
-              领取
-            </BaseButton>
-            <span v-else-if="g.claimed" class="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-xs text-emerald-600 dark:text-emerald-300">
-              已领取
-            </span>
-            <span v-else class="rounded-lg bg-gray-500/10 px-2.5 py-1 text-xs text-gray-500">
-              进行中
-            </span>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ② 节气 V2 -->
-    <div v-else-if="activeSubTab === 'solar'" class="space-y-4">
+    <!-- ① 节气 V2 -->
+    <div v-if="activeSubTab === 'solar'" class="space-y-4">
       <div class="glass-panel rounded-2xl p-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -773,157 +526,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- ③ 天气 & 采集瓶 -->
-    <div v-else-if="activeSubTab === 'weather'" class="space-y-4">
-      <div class="glass-panel rounded-2xl p-5">
-        <div class="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div class="flex items-center gap-2">
-              <h3 class="text-lg text-gray-900 font-semibold dark:text-gray-100">
-                当前天气：{{ weatherData?.status?.weatherName || '晴天' }}
-              </h3>
-              <span
-                class="rounded-full px-2.5 py-0.5 text-xs font-medium"
-                :class="weatherData?.status?.canCollect
-                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                  : 'bg-gray-500/10 text-gray-500'"
-              >
-                {{ weatherData?.status?.canCollect ? '当前可采集' : '暂不可采集' }}
-              </span>
-            </div>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {{ weatherData?.status?.weatherDesc }}
-            </p>
-            <p v-if="weatherData?.status?.beginTime" class="mt-1 text-xs text-gray-500">
-              生效时段：{{ formatTs(weatherData.status.beginTime) }} ~ {{ formatTs(weatherData.status.endTime) }}
-            </p>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-2">
-            <div class="rounded-xl bg-black/5 px-3 py-2 text-xs dark:bg-white/10">
-              {{ weatherData?.bag?.bottleName || '天气采集瓶' }}：<b>{{ weatherData?.bag?.bottleCount ?? 0 }}</b>
-            </div>
-            <BaseButton
-              variant="primary"
-              size="sm"
-              :disabled="!weatherData?.activityId || !weatherData?.status?.canCollect || !!busyKey"
-              :loading="busyKey === 'weather_draw_1_0'"
-              @click="drawWeather(1, 0)"
-            >
-              免费采集 1 次
-            </BaseButton>
-            <BaseButton
-              variant="secondary"
-              size="sm"
-              :disabled="!weatherData?.activityId || (weatherData?.bag?.bottleCount ?? 0) <= 0 || !!busyKey"
-              :loading="busyKey === 'weather_draw_0_1'"
-              @click="drawWeather(0, 1)"
-            >
-              使用采集瓶 ×1
-            </BaseButton>
-          </div>
-        </div>
-      </div>
-
-      <div class="glass-panel rounded-2xl p-5">
-        <h4 class="mb-3 text-sm text-gray-900 font-semibold dark:text-gray-100">
-          最近采集记录
-        </h4>
-        <div v-if="!weatherData?.history?.length" class="py-6 text-center text-sm text-gray-400">
-          暂无采集记录
-        </div>
-        <div v-else class="space-y-2">
-          <div
-            v-for="(rec, idx) in weatherData.history"
-            :key="idx"
-            class="flex items-center justify-between border border-gray-200/70 rounded-xl bg-white/60 px-3.5 py-2.5 text-xs dark:border-gray-700/60 dark:bg-gray-800/40"
-          >
-            <span class="text-gray-500">{{ formatTs(rec.timestamp) }}</span>
-            <span class="text-gray-800 font-medium dark:text-gray-200">
-              {{ (rec.results || []).flatMap((r: any) => (r.items || []).map((i: any) => `${i.name}×${i.count}`)).join('、') || '-' }}
-            </span>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ④ 订单系统 -->
-    <div v-else-if="activeSubTab === 'orders'" class="space-y-4">
-      <div class="glass-panel rounded-2xl p-5">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 class="text-base text-gray-900 font-semibold dark:text-gray-100">
-              订单板 Lv.{{ orderData?.boardLevel ?? 0 }}
-            </h3>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              剩余提交：{{ orderData?.submitQuota ?? 0 }} / {{ orderData?.submitLimit ?? 0 }} ·
-              剩余刷新：{{ orderData?.refreshQuota ?? 0 }} / {{ orderData?.refreshLimit ?? 0 }} ·
-              稀有保底：{{ orderData?.rarePity ?? 0 }} / {{ orderData?.pityCount ?? 0 }}
-            </p>
-          </div>
-          <BaseButton
-            variant="primary"
-            size="sm"
-            :disabled="!orderData?.submittableCount || !orderData?.submitQuota"
-            :loading="busyKey === 'order_all'"
-            @click="submitAllOrders"
-          >
-            一键提交可完成订单 ({{ orderData?.submittableCount ?? 0 }})
-          </BaseButton>
-        </div>
-
-        <div v-if="!orderData?.slots?.length" class="py-8 text-center text-sm text-gray-400">
-          暂无订单槽位数据（请确认账号已解锁订单建筑）
-        </div>
-        <div v-else class="grid grid-cols-1 mt-4 gap-3 lg:grid-cols-3 md:grid-cols-2">
-          <div
-            v-for="slot in orderData.slots"
-            :key="slot.slotIndex"
-            class="flex flex-col justify-between border rounded-xl p-4"
-            :class="slot.canSubmit
-              ? 'border-emerald-400/60 bg-emerald-50/40 dark:bg-emerald-900/15'
-              : 'border-gray-200/70 bg-white/60 dark:border-gray-700/60 dark:bg-gray-800/40'"
-          >
-            <div>
-              <div class="flex items-center justify-between">
-                <span class="text-sm font-semibold">槽位 #{{ slot.slotIndex }}</span>
-                <span class="rounded-full bg-indigo-500/15 px-2 py-0.5 text-xs text-indigo-600 dark:text-indigo-300">
-                  {{ slot.qualityLabel }}
-                </span>
-              </div>
-              <div class="mt-2 text-xs text-gray-600 dark:text-gray-300">
-                <b>需求：</b>{{ slot.reqItems.map((i: any) => `${i.name}×${i.count}`).join('、') || '-' }}
-              </div>
-              <div class="mt-1 text-xs text-emerald-700 dark:text-emerald-300">
-                <b>奖励：</b>{{ slot.rewardItems.map((i: any) => `${i.name}×${i.count}`).join('、') || '-' }}
-              </div>
-            </div>
-            <div class="mt-3 flex gap-2">
-              <BaseButton
-                variant="primary"
-                size="sm"
-                :disabled="!slot.canSubmit"
-                :loading="busyKey === `order_sub_${slot.slotIndex}`"
-                @click="submitSingleOrder(slot.slotIndex, slot.instanceId)"
-              >
-                {{ slot.canSubmit ? '提交订单' : '材料不足' }}
-              </BaseButton>
-              <BaseButton
-                variant="secondary"
-                size="sm"
-                :disabled="!orderData?.refreshQuota"
-                :loading="busyKey === `order_ref_${slot.slotIndex}`"
-                @click="refreshSingleOrder(slot.slotIndex)"
-              >
-                刷新
-              </BaseButton>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ⑤ 兑换码 -->
+    <!-- ② 兑换码 -->
     <div v-else-if="activeSubTab === 'giftcode'" class="space-y-4">
       <div class="glass-panel rounded-2xl p-5">
         <h3 class="text-base text-gray-900 font-semibold dark:text-gray-100">
@@ -970,7 +573,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- ⑥ 看家犬（喂好友狗 & 守护日志） -->
+    <!-- ③ 看家犬（喂好友狗 & 守护日志） -->
     <div v-else-if="activeSubTab === 'dog'" class="space-y-4">
       <DogCare />
       <div class="glass-panel rounded-2xl p-5">

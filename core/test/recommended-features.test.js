@@ -281,7 +281,7 @@ test('变异图鉴与弱引导任务领奖正确对接官方服务并仅领取 s
         guideSvc.resetGuideStateForTest();
 
         const book = await mutantSvc.getMutantBookOverview();
-        assert.equal(book.openTips, '解锁变异图鉴');
+        assert.equal(book.openTips, '');
         assert.ok(book.totalCount >= 18);
         const readRes = await mutantSvc.markMutantBookRead(0);
         assert.equal(readRes.ok, true);

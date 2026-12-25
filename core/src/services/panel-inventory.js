@@ -3,6 +3,9 @@ const { getUserState } = require('../utils/network');
 const bag = require('./warehouse');
 const dog = require('./dog-skill-gifts');
 const relics = require('./pet-travel-relics');
+const avatarFrameCatalog = new Map(
+  require('../gameConfig/AvatarFrame.json').map(entry => [Number(entry.id), entry]),
+);
 
 const mail = bindService('gamepb.emailpb.EmailService');
 const items = bindService('gamepb.itempb.ItemService');
@@ -133,16 +136,38 @@ module.exports = {
   },
   skinSeen: p => skins('MarkAsViewed', { ids: list(p.ids) }),
   async frameList() {
-    const [owned, worn] = await Promise.all([frames('AvatarFramesOwned'), frames('AvatarFramesEquiped')]);
-    return owned.avatar_frames.map(frame => ({
-      ...frame, ...itemInfo(frame.id), previous: worn.avatar_frames.find(x => x.type === frame.type)?.id,
-      equipped: worn.avatar_frames.some(x => x.id === frame.id),
-    }));
+    // 官方 AvatarFrameManager 仅调用 AvatarFramesOwned({ type: 1 })，佩戴态取自登录/推送的 equip_avatar_frames
+    const owned = await frames('AvatarFramesOwned', { type: 1 });
+    const state = getUserState();
+    const equippedList = (Array.isArray(state?.equipAvatarFrames) ? state.equipAvatarFrames : [])
+      .filter(x => Number(x?.id) > 0 && Number(x?.id) !== 101 && (Number(x?.type || 1) === 1 && Number(x?.id) < 401000))
+      .sort((a, b) => (Number(b?.priority) || 0) - (Number(a?.priority) || 0));
+    const currentId = equippedList.length ? String(equippedList[0].id) : '';
+    const previousId = currentId || '101';
+    return (owned.avatar_frames || [])
+      .filter(frame => Number(frame.id) > 0 && Number(frame.id) !== 101)
+      .map((frame) => {
+        const meta = avatarFrameCatalog.get(Number(frame.id));
+        const base = itemInfo(frame.id);
+        return {
+          ...frame,
+          ...base,
+          name: meta?.name || base.name,
+          previous: previousId,
+          equipped: currentId !== '' && String(frame.id) === currentId,
+        };
+      });
   },
-  frameEquip(p) {
-    if (flag(p.remove)) return frames('Unequip', { id: id(p.id) });
-    if (p.previous) return frames('UpdateEquip', { current_id: id(p.previous), new_id: id(p.id) });
-    return frames('Equip', { id: id(p.id) });
+  async frameEquip(p) {
+    let reply;
+    if (flag(p.remove)) reply = await frames('Unequip', { id: id(p.id) });
+    else if (p.previous) reply = await frames('UpdateEquip', { current_id: id(p.previous), new_id: id(p.id) });
+    else reply = await frames('Equip', { id: id(p.id) });
+    const state = getUserState();
+    if (state && Array.isArray(reply?.equip_avatar_frames)) {
+      state.equipAvatarFrames = reply.equip_avatar_frames;
+    }
+    return reply;
   },
   frameSeen: p => frames('MarkAsViewed', { ids: list(p.ids) }),
 };

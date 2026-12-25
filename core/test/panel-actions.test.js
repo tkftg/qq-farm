@@ -30,7 +30,8 @@ function mock(path, exports) {
   require.cache[id] = { id, filename: id, exports, loaded: true };
 }
 
-mock('../src/utils/network', { sendMsgAsync, getUserState: () => ({ gid: 10, globalSceneId: 1 }) });
+const mockUserState = { gid: 10, globalSceneId: 1, equipAvatarFrames: [] };
+mock('../src/utils/network', { sendMsgAsync, getUserState: () => mockUserState });
 mock('../src/services/pasture-scene', { inRanchScene: fn => fn() });
 mock('../src/services/warehouse', {
   invalidatePanelBagCache() {},
@@ -125,7 +126,16 @@ test('wardrobe keeps owned, equipped and viewed items separate', async () => {
   await run('setEffect', { id: 1, effect: 4, enabled: true });
   await run('frameEquip', { id: 3, remove: false, previous: 1 });
   assert.equal(calls.at(-1).method, 'UpdateEquip');
-  await run('frameList');
+  mockUserState.equipAvatarFrames = [{ id: 201, type: 1, priority: 10 }];
+  replies.set('AvatarFramesOwned', { avatar_frames: [{ id: 101, type: 1 }, { id: 201, type: 1 }, { id: 301, type: 1 }] });
+  const frameRows = await run('frameList');
+  assert.equal(calls.at(-1).method, 'AvatarFramesOwned');
+  assert.equal(calls.at(-1).args.type, 1);
+  assert.equal(calls.some(c => c.method === 'AvatarFramesEquiped'), false);
+  assert.equal(frameRows.length, 2);
+  assert.equal(frameRows[0].name, '金穗至尊SVIP框');
+  assert.equal(frameRows[0].equipped, true);
+  assert.equal(frameRows[1].equipped, false);
   await run('frameEquip', { id: 1, remove: false });
   await run('frameEquip', { id: 1, remove: true });
   await run('frameSeen', { ids: [1] });

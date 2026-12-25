@@ -1,0 +1,324 @@
+[
+  {
+    "id": 101,
+    "name": "无头像框",
+    "desc": "不使用任何头像框",
+    "obtain_method": "系统默认",
+    "priority": 1
+  },
+  {
+    "id": 102,
+    "name": "测试1",
+    "desc": "测试1",
+    "obtain_method": "gm",
+    "priority": 2
+  },
+  {
+    "id": 103,
+    "name": "测试2",
+    "desc": "测试2",
+    "obtain_method": "gm",
+    "priority": 3
+  },
+  {
+    "id": 201,
+    "name": "金穗至尊SVIP框",
+    "desc": "金穗至尊SVIP框，尊贵身份专属标识。",
+    "obtain_method": "开通SVIP会员",
+    "priority": 5
+  },
+  {
+    "id": 204,
+    "name": "幻彩流焰SVIP框",
+    "desc": "幻彩流焰SVIP框，QQ会员商城获取",
+    "obtain_method": "QQ会员商城兑换",
+    "priority": 22
+  },
+  {
+    "id": 202,
+    "name": "农场元老内测框",
+    "desc": "农场元老内测框，农场开拓者专属纪念。",
+    "obtain_method": "参与内测获得",
+    "priority": 4
+  },
+  {
+    "id": 203,
+    "name": "春耕纪头像框",
+    "desc": "清明春耕纪活动获取。",
+    "obtain_method": "装扮商店兑换",
+    "priority": 7
+  },
+  {
+    "id": 301,
+    "name": "萌宠柯基头像框",
+    "desc": "萌宠柯基头像框，萌宠相伴可爱标识。",
+    "obtain_method": "装扮商店兑换",
+    "priority": 6
+  },
+  {
+    "id": 311,
+    "name": "同气连枝头像框",
+    "desc": "同气连枝限定款，共护田园好时光。",
+    "obtain_method": "同气连枝礼包概率产出",
+    "priority": 8
+  },
+  {
+    "id": 312,
+    "name": "护主犬头像框",
+    "desc": "洛克王国联动限定，忠勇护主犬专属头像框。",
+    "obtain_method": "限时活动获得",
+    "priority": 9
+  },
+  {
+    "id": 501,
+    "name": "哈哈南瓜头像框",
+    "desc": "南瓜乐翻天活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 10
+  },
+  {
+    "id": 2151,
+    "name": "枕水听荷头像框",
+    "desc": "荷风游记系列活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 11
+  },
+  {
+    "id": 2152,
+    "name": "绿荫闲庭头像框",
+    "desc": "荷风游记系列活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 12
+  },
+  {
+    "id": 2153,
+    "name": "甜粽子头像框",
+    "desc": "粽香大比拼活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 13
+  },
+  {
+    "id": 2154,
+    "name": "咸粽子头像框",
+    "desc": "粽香大比拼活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 14
+  },
+  {
+    "id": 2155,
+    "name": "足球狂欢头像框",
+    "desc": "足球狂欢季活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 15
+  },
+  {
+    "id": 2156,
+    "name": "萤火星房头像框",
+    "desc": "千星游记系列活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 16
+  },
+  {
+    "id": 2157,
+    "name": "月光营地头像框",
+    "desc": "千星游记系列活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 17
+  },
+  {
+    "id": 2158,
+    "name": "小红花做好事头像框",
+    "desc": "公益小红花活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 18
+  },
+  {
+    "id": 2159,
+    "name": "雨落成诗头像框",
+    "desc": "雨落成诗活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 19
+  },
+  {
+    "id": 2161,
+    "name": "比熊乐园头像框",
+    "desc": "萌宠成长日记活动限定",
+    "obtain_method": "限时活动获得",
+    "priority": 20
+  },
+  {
+    "id": 2162,
+    "name": "恐龙宝宝头像框",
+    "desc": "恐龙时装专属头像框",
+    "obtain_method": "限时活动获得",
+    "priority": 21
+  },
+  {
+    "id": 2163,
+    "name": "缤纷奶茶头像框",
+    "desc": "奶茶热销中活动限定",
+    "obtain_method": "限时活动获得",
+    "priority": 23
+  },
+  {
+    "id": 2164,
+    "name": "牧歌初启头像框",
+    "desc": "牧歌初启活动限定",
+    "obtain_method": "限时活动获得",
+    "priority": 24
+  },
+  {
+    "id": 2165,
+    "name": "金魔方头像框",
+    "desc": "魔方周年庆活动限定",
+    "obtain_method": "限时活动获得",
+    "priority": 25
+  },
+  {
+    "id": 2166,
+    "name": "恋人头像框",
+    "desc": "密友专属头像框，达到指定密友等级获得",
+    "obtain_method": "密友系统获得",
+    "priority": 26
+  },
+  {
+    "id": 2167,
+    "name": "姐妹头像框",
+    "desc": "密友专属头像框，达到指定密友等级获得",
+    "obtain_method": "密友系统获得",
+    "priority": 27
+  },
+  {
+    "id": 2168,
+    "name": "兄弟头像框",
+    "desc": "密友专属头像框，达到指定密友等级获得",
+    "obtain_method": "密友系统获得",
+    "priority": 28
+  },
+  {
+    "id": 2169,
+    "name": "农友头像框",
+    "desc": "密友专属头像框，达到指定密友等级获得",
+    "obtain_method": "密友系统获得",
+    "priority": 29
+  },
+  {
+    "id": 2170,
+    "name": "雪乡头像框",
+    "desc": "雪乡围炉活动获取",
+    "obtain_method": "限时活动获得",
+    "priority": 30
+  },
+  {
+    "id": 401000,
+    "name": "无铭牌",
+    "desc": "不使用任何铭牌",
+    "obtain_method": "系统默认",
+    "priority": 1
+  },
+  {
+    "id": 401001,
+    "name": "枕水听荷铭牌",
+    "desc": "荷风游记系列活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 2
+  },
+  {
+    "id": 401002,
+    "name": "端午粽香铭牌",
+    "desc": "荷风游记系列活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 3
+  },
+  {
+    "id": 401003,
+    "name": "星月铭牌",
+    "desc": "千星游记系列活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 4
+  },
+  {
+    "id": 401004,
+    "name": "鹊桥寄情铭牌",
+    "desc": "鹊桥寄情活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 5
+  },
+  {
+    "id": 401005,
+    "name": "比熊乐园铭牌",
+    "desc": "萌宠成长日记活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 6
+  },
+  {
+    "id": 401006,
+    "name": "幻彩流焰SVIP铭牌",
+    "desc": "QQ会员商城获取",
+    "obtain_method": "QQ会员商城兑换",
+    "priority": 7
+  },
+  {
+    "id": 401007,
+    "name": "缤纷奶茶铭牌",
+    "desc": "奶茶热销中活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 8
+  },
+  {
+    "id": 401008,
+    "name": "牧歌初启铭牌",
+    "desc": "牧歌初启动活动获取。",
+    "obtain_method": "限时活动获得",
+    "priority": 9
+  },
+  {
+    "id": 401009,
+    "name": "恋人铭牌",
+    "desc": "密友系统获取。",
+    "obtain_method": "密友系统获得的专属铭牌",
+    "priority": 10
+  },
+  {
+    "id": 401010,
+    "name": "姐妹铭牌",
+    "desc": "密友系统获取。",
+    "obtain_method": "密友系统获得的专属铭牌",
+    "priority": 11
+  },
+  {
+    "id": 401011,
+    "name": "兄弟铭牌",
+    "desc": "密友系统获取。",
+    "obtain_method": "密友系统获得的专属铭牌",
+    "priority": 12
+  },
+  {
+    "id": 401012,
+    "name": "农友铭牌",
+    "desc": "密友系统获取。",
+    "obtain_method": "密友系统获得的专属铭牌",
+    "priority": 13
+  },
+  {
+    "id": 401014,
+    "name": "雪乡铭牌",
+    "desc": "雪乡围炉活动获取",
+    "obtain_method": "限时活动获得",
+    "priority": 14
+  },
+  {
+    "id": 501000,
+    "name": "无信纸",
+    "desc": "不使用任何铭牌",
+    "obtain_method": "系统默认",
+    "priority": 1
+  },
+  {
+    "id": 501001,
+    "name": "雪人信纸",
+    "desc": "雪乡围炉活动获取",
+    "obtain_method": "限时活动获得",
+    "priority": 2
+  }
+]

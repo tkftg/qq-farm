@@ -166,6 +166,7 @@ const userState = {
     level: 0,
     gold: 0,
     exp: 0,
+    equipAvatarFrames: [],
     coupon: 0, // 点券(ID:1002)
     diamond: null, // 官方余额，null 表示尚未同步
     bagDiamond: 0, // 保留稀有商店自动购买原有的背包校验口径
@@ -746,6 +747,9 @@ function handleNotify(msg) {
                 const notify = types.BasicNotify.decode(eventBody);
                 if (notify.basic) {
                     const oldLevel = userState.level;
+                    if (Array.isArray(notify.basic.equip_avatar_frames) && notify.basic.equip_avatar_frames.length > 0) {
+                        userState.equipAvatarFrames = notify.basic.equip_avatar_frames;
+                    }
                     if (hasOwn(notify.basic, 'level')) {
                         const nextLevel = toNum(notify.basic.level);
                         if (Number.isFinite(nextLevel) && nextLevel > 0) userState.level = nextLevel;
@@ -1022,6 +1026,9 @@ async function sendLogin(onLoginSuccess, deviceProtocol) {
                 userState.exp = toNum(reply.basic.exp);
                 userState.openId = String(reply.basic.open_id || '').trim();
                 userState.avatar = String(reply.basic.avatar_url || '').trim();
+                userState.equipAvatarFrames = Array.isArray(reply.basic.equip_avatar_frames)
+                    ? reply.basic.equip_avatar_frames
+                    : [];
                 if (tsdkRuntime && userState.openId) {
                     tsdkRuntime.bindUser(userState.openId);
                     initialGamePackInfo = tsdkRuntime.getEncryptedInitInfo();

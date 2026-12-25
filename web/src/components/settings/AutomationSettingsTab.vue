@@ -70,6 +70,7 @@ interface AutomationSettings {
     solar_terms_v2_auto_claim?: boolean
     weather_auto_collect?: boolean
     order_auto_submit?: boolean
+    clean_social_items_auto?: boolean
     fertilizer: string
     skip_own_weed_bug: boolean
     fertilizer_multi_season: boolean
@@ -314,20 +315,18 @@ const mysteryShopSettingsVisible = ref(false)
 
       <div class="border-t border-gray-100 pt-4 dark:border-gray-700">
         <div class="mb-2 flex items-center gap-2">
-          <span class="i-carbon-trophy text-base text-amber-500" />
+          <span class="i-carbon-sun text-base text-amber-500" />
           <h4 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-            成就 / 节气 V2 / 天气采集 / 订单自动化
+            节气 V2 与地块社交道具自动化
           </h4>
-          <span class="text-xs text-gray-400">日常零消耗奖励 + 订单自动提交</span>
+          <span class="text-xs text-gray-400">日常零消耗领奖与农田扫雪清理</span>
         </div>
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-          <BaseSwitch v-model="settings.automation.achieve_auto_claim" label="自动领取成就奖励" />
-          <BaseSwitch v-model="settings.automation.solar_terms_v2_auto_claim" label="自动领取节气 V2 礼包" />
-          <BaseSwitch v-model="settings.automation.weather_auto_collect" label="天气可采集时自动免费采集" />
-          <BaseSwitch v-model="settings.automation.order_auto_submit" label="自动提交可完成订单（消耗作物）" />
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <BaseSwitch v-model="settings.automation.solar_terms_v2_auto_claim" label="自动领取节气 V2 礼包与答题" />
+          <BaseSwitch v-model="settings.automation.clean_social_items_auto" label="自动清理自家地块雪球与社交道具" />
         </div>
         <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
-          成就、节气 V2 与天气免费采集均不消耗付费道具，默认开启；订单自动提交会消耗背包里的对应作物，默认关闭，按需手动开启。
+          均不消耗付费道具，默认开启；日常自动领取开启中的节气礼包并清理自家地块上的雪球、黄金虫、足球、乌云等社交道具。
         </p>
       </div>
 

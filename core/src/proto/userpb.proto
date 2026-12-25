@@ -59,6 +59,16 @@ message LoginReply {
     int64 qq_friend_recommend_authorized = 11;
 }
 
+// 已佩戴的头像框/名牌摘要（对应 gamepb.avatarframepb.AvatarFrame）
+message EquippedAvatarFrame {
+    int64 id = 1;
+    int32 type = 2;
+    int64 count = 3;
+    int32 priority = 4;
+    bool is_new = 5;
+    int64 expire_time = 6;
+}
+
 // 用户基本信息
 message BasicInfo {
     int64 gid = 1;
@@ -71,7 +81,7 @@ message BasicInfo {
     string remark = 8;
     string signature = 9;
     int32 gender = 10;
-    // repeated AvatarFrame equip_avatar_frames = 11;
+    repeated EquippedAvatarFrame equip_avatar_frames = 11;
     // map<int64, ShareInfo> share_infos = 12;
     int32 authorized_status = 13;
     bool disable_nudge = 14;

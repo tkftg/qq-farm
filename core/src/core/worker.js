@@ -379,14 +379,9 @@ async function runDailyRoutines(force = false) {
         await runDailyRoutineStep('travel_battle_pass_claim', performDailyTravelBattlePassClaim, getTravelBattlePassClaimDailyState, force);
         await runDailyRoutineStep('plum_wine_claim_seed', performDailyPlumWineClaimSeed, getPlumWineClaimSeedDailyState, force);
         await runDailyRoutineStep('snow_village_claim_milestones', performDailySnowVillageAutoClaim, getSnowVillageDailyState, force);
-        // 成就奖励、节气 V2、天气免费采集、订单自动提交（各自内部按开关与冷却判定）
-        await require('../services/achieve').checkAndClaimAchieveRewards().catch(() => null);
+        // 节气 V2 与自家地块扫雪/社交道具自动清理（未开放或已下线的成就/天气采集瓶/订单/牧场装饰/弱引导不再后台轮询）
         await require('../services/solar-terms-v2').checkAndClaimSolarTermsV2().catch(() => null);
-        await require('../services/weather').checkAndAutoCollectWeather().catch(() => null);
-        await require('../services/order').checkAndAutoSubmitOrders().catch(() => null);
-        await require('../services/ranch-decor').checkAndClaimRanchDecorRewards().catch(() => null);
         await require('../services/land-social-clean').checkAndCleanOwnSocialItems().catch(() => null);
-        await require('../services/guide').checkAndClaimWeakGuideRewards().catch(() => null);
     } catch (err) {
         log('系统', `每日任务调度失败: ${  err.message}`, {
             module: 'system',
@@ -488,10 +483,7 @@ function stopCloseFriendTimer() {
 function runCloseFriendAutomation() {
     if (!loginReady || pauseRemainMsNow() > 0) return Promise.resolve();
     const { checkAndRunCloseFriendAutomation } = require('../services/close-friend');
-    return checkAndRunCloseFriendAutomation()
-        .then(() => require('../services/achieve').checkAndClaimAchieveRewards().catch(() => null))
-        .then(() => require('../services/weather').checkAndAutoCollectWeather().catch(() => null))
-        .then(() => require('../services/order').checkAndAutoSubmitOrders().catch(() => null));
+    return checkAndRunCloseFriendAutomation();
 }
 
 function startCloseFriendTimer() {

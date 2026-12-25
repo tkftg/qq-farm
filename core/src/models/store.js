@@ -354,14 +354,14 @@ const DEFAULT_AUTOMATION = {
     close_friend_auto_help_plant: false,
     close_friend_auto_help_harvest: false,
 
-    // ─── 成就 / 节气 V2 / 天气采集 / 订单 / 牧场装饰 / 社交清理 / 弱引导 ───
-    achieve_auto_claim: true,
+    // ─── 节气 V2 / 社交道具清理（其余未开放或已下线模块默认关闭）───
+    achieve_auto_claim: false,
     solar_terms_v2_auto_claim: true,
-    weather_auto_collect: true,
+    weather_auto_collect: false,
     order_auto_submit: false,
-    ranch_decor_auto_claim: true,
+    ranch_decor_auto_claim: false,
     clean_social_items_auto: true,
-    weak_guide_auto_claim: true,
+    weak_guide_auto_claim: false,
 };
 
 /** 默认间隔配置（秒） */
