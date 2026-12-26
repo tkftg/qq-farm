@@ -170,7 +170,17 @@ function createRuntimeState(deps) {
 
         return {
             connection: { connected: false },
-            status: { name: '', level: 0, gold: 0, exp: 0, platform: 'qq' },
+            status: {
+                name: '',
+                level: 0,
+                gold: 0,
+                exp: 0,
+                ranchLevel: 0,
+                ranchExp: 0,
+                ranchGold: 0,
+                pinecone: 0,
+                platform: 'qq'
+            },
             uptime: 0,
             operations: ops,
             totalSteal,
@@ -180,6 +190,9 @@ function createRuntimeState(deps) {
             sessionGoldGained: 0,
             sessionCouponGained: 0,
             sessionGoldBeanGained: 0,
+            sessionRanchGoldGained: 0,
+            sessionPineconeGained: 0,
+            ranchLevelProgress: null,
             lastExpGain: 0,
             lastGoldGain: 0,
             limits: {},

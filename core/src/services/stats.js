@@ -69,12 +69,14 @@ let tongQiGiftCount = 0;
 /** 当前日期键，跨天时自动重置 */
 let currentDateKey = null;
 
-/** 上次记录的金币/经验/点券/金豆值（用于计算增量） */
+/** 上次记录的金币/经验/点券/金豆/金券/松果值（用于计算增量） */
 const lastState = {
   gold: -1,
   exp: -1,
   coupon: -1,
-  goldBean: -1
+  goldBean: -1,
+  ranchGold: -1,
+  pinecone: -1
 };
 
 /** 初始值（会话开始时记录） */
@@ -82,7 +84,9 @@ const initialState = {
   gold: null,
   exp: null,
   coupon: null,
-  goldBean: null
+  goldBean: null,
+  ranchGold: null,
+  pinecone: null
 };
 
 /** 会话期间累计增益 */
@@ -91,6 +95,8 @@ const session = {
   expGained: 0,
   couponGained: 0,
   goldBeanGained: 0,
+  ranchGoldGained: 0,
+  pineconeGained: 0,
   lastExpGain: 0,
   lastGoldGain: 0
 };
@@ -205,6 +211,28 @@ function syncGoldBeanInitial(goldBean) {
   }
 }
 
+/** 同步牧场金券（ID:1007）会话基准值 */
+function syncRanchGoldInitial(ranchGold) {
+  const rg = Number(ranchGold);
+  if (!Number.isFinite(rg) || rg < 0) return;
+  if (initialState.ranchGold === null) {
+    initialState.ranchGold = rg;
+    lastState.ranchGold = rg;
+    session.ranchGoldGained = 0;
+  }
+}
+
+/** 同步牧场松果（ID:1008）会话基准值 */
+function syncPineconeInitial(pinecone) {
+  const pc = Number(pinecone);
+  if (!Number.isFinite(pc) || pc < 0) return;
+  if (initialState.pinecone === null) {
+    initialState.pinecone = pc;
+    lastState.pinecone = pc;
+    session.pineconeGained = 0;
+  }
+}
+
 /**
  * 初始化统计并加载持久化数据
  * @param {string} accountId - 账号 ID
@@ -223,14 +251,20 @@ function initStatsWithPersistence(accountId, gold, exp, coupon = 0) {
   lastState.exp = -1;
   lastState.coupon = -1;
   lastState.goldBean = -1;
+  lastState.ranchGold = -1;
+  lastState.pinecone = -1;
   initialState.gold = null;
   initialState.exp = null;
   initialState.coupon = null;
   initialState.goldBean = null;
+  initialState.ranchGold = null;
+  initialState.pinecone = null;
   session.goldGained = 0;
   session.expGained = 0;
   session.couponGained = 0;
   session.goldBeanGained = 0;
+  session.ranchGoldGained = 0;
+  session.pineconeGained = 0;
   session.lastExpGain = 0;
   session.lastGoldGain = 0;
 
@@ -301,13 +335,25 @@ function resetSessionGains() {
   session.expGained = 0;
   session.couponGained = 0;
   session.goldBeanGained = 0;
+  session.ranchGoldGained = 0;
+  session.pineconeGained = 0;
   session.lastGoldGain = 0;
   session.lastExpGain = 0;
   session.lastExpTime = 0;
 }
 
 /** 根据初始值重新计算会话总增益 */
-function recomputeSessionTotals(gold, exp, coupon, goldBean, goldBeanSynced = false) {
+function recomputeSessionTotals(
+  gold,
+  exp,
+  coupon,
+  goldBean,
+  goldBeanSynced = false,
+  ranchGold = 0,
+  ranchGoldSynced = false,
+  pinecone = 0,
+  pineconeSynced = false
+) {
   if (initialState.gold === null || initialState.exp === null || initialState.coupon === null) {
     initialState.gold = gold;
     initialState.exp = exp;
@@ -325,6 +371,26 @@ function recomputeSessionTotals(gold, exp, coupon, goldBean, goldBeanSynced = fa
     session.goldBeanGained = goldBean - initialState.goldBean;
   } else {
     session.goldBeanGained = 0;
+  }
+  if (initialState.ranchGold === null && ranchGoldSynced) {
+    initialState.ranchGold = ranchGold;
+    lastState.ranchGold = ranchGold;
+  }
+  if (initialState.ranchGold !== null) {
+    lastState.ranchGold = ranchGold;
+    session.ranchGoldGained = ranchGold - initialState.ranchGold;
+  } else {
+    session.ranchGoldGained = 0;
+  }
+  if (initialState.pinecone === null && pineconeSynced) {
+    initialState.pinecone = pinecone;
+    lastState.pinecone = pinecone;
+  }
+  if (initialState.pinecone !== null) {
+    lastState.pinecone = pinecone;
+    session.pineconeGained = pinecone - initialState.pinecone;
+  } else {
+    session.pineconeGained = 0;
   }
 }
 
@@ -345,17 +411,35 @@ function getStats(farmUser, userState, connected, limits) {
   const coupon = us.coupon ?? fu.coupon;
   const diamond = us.diamond ?? fu.diamond;
   const goldBean = us.goldBean ?? fu.goldBean;
+  const ranchLevel = us.ranchLevel ?? fu.ranchLevel;
+  const ranchExp = us.ranchExp ?? fu.ranchExp;
+  const ranchGold = us.ranchGold ?? fu.ranchGold;
+  const pinecone = us.pinecone ?? fu.pinecone;
 
   const g = Number.isFinite(Number(gold)) ? Number(gold) : 0;
   const e = Number.isFinite(Number(exp)) ? Number(exp) : 0;
   const c = Number.isFinite(Number(coupon)) ? Number(coupon) : 0;
   const d = diamond != null && Number.isFinite(Number(diamond)) ? Number(diamond) : null;
   const gb = Number.isFinite(Number(goldBean)) ? Number(goldBean) : 0;
+  const rl = Number.isFinite(Number(ranchLevel)) ? Number(ranchLevel) : 0;
+  const re = Number.isFinite(Number(ranchExp)) ? Number(ranchExp) : 0;
+  const rg = Number.isFinite(Number(ranchGold)) ? Number(ranchGold) : 0;
+  const pc = Number.isFinite(Number(pinecone)) ? Number(pinecone) : 0;
 
   // 如果已连接，更新内部追踪并重新计算会话增益
   if (connected) {
     updateStats(g, e);
-    recomputeSessionTotals(g, e, c, gb, Boolean(us.goldBeanSynced ?? fu.goldBeanSynced));
+    recomputeSessionTotals(
+      g,
+      e,
+      c,
+      gb,
+      Boolean(us.goldBeanSynced ?? fu.goldBeanSynced),
+      rg,
+      Boolean(us.ranchGoldSynced ?? fu.ranchGoldSynced),
+      pc,
+      Boolean(us.pineconeSynced ?? fu.pineconeSynced)
+    );
   }
 
   const ops = { ...operations, tongQiGift: tongQiGiftCount };
@@ -378,6 +462,10 @@ function getStats(farmUser, userState, connected, limits) {
       diamond: d,
       goldBean: gb,
       exp: e,
+      ranchLevel: rl,
+      ranchExp: re,
+      ranchGold: rg,
+      pinecone: pc,
       platform: fu.platform || us.platform || 'qq',
       gid: us.gid || fu.gid || 0,
       openId: us.openId || fu.openId || fu.open_id || '',
@@ -391,6 +479,8 @@ function getStats(farmUser, userState, connected, limits) {
     sessionGoldGained: session.goldGained,
     sessionCouponGained: session.couponGained,
     sessionGoldBeanGained: session.goldBeanGained,
+    sessionRanchGoldGained: session.ranchGoldGained,
+    sessionPineconeGained: session.pineconeGained,
     lastExpGain: session.lastExpGain,
     lastGoldGain: session.lastGoldGain,
     limits,
@@ -410,6 +500,8 @@ module.exports = {
   initStats,
   initStatsWithPersistence,
   syncGoldBeanInitial,
+  syncRanchGoldInitial,
+  syncPineconeInitial,
   updateStats,
   setInitialValues,
   recordGoldExp,

@@ -18,7 +18,11 @@ const {
     ownHarvestIsImminent,
     markIdleQuietUntil,
 } = require('../utils/behavior');
-const { getLevelExpProgress } = require('../config/gameConfig');
+const {
+    getLevelExpProgress,
+    getRanchLevelByExp,
+    getRanchLevelExpProgress,
+} = require('../config/gameConfig');
 const {
     getAutomation,
     getPreferredSeed,
@@ -3312,8 +3316,17 @@ function syncStatus() {
         levelProgress = getLevelExpProgress(level, exp);
     }
 
+    const ranchExp = userState.ranchExp ?? 0;
+    const ranchLevel = (userState.ranchLevel > 0 ? userState.ranchLevel : getRanchLevelByExp(ranchExp)) || 0;
+    const ranchLevelProgress = ranchLevel > 0
+        ? getRanchLevelExpProgress(ranchLevel, ranchExp)
+        : null;
+
     const limits = require('../services/friend').getOperationLimits();
     const stats = require('../services/stats').getStats(statusData, userState, connected, limits);
+    if (stats?.status && ranchLevel > 0 && !(stats.status.ranchLevel > 0)) {
+        stats.status.ranchLevel = ranchLevel;
+    }
     const plantedExp = getOwnPlantedExpSummary(level);
     stats.plantedExpPerHour = plantedExp.expPerHour;
     stats.plantedCropCount = plantedExp.plantedCount;
@@ -3394,6 +3407,7 @@ function syncStatus() {
     stats.automation = getAutomation();
     stats.preferredSeed = getPreferredSeed();
     stats.levelProgress = levelProgress;
+    stats.ranchLevelProgress = ranchLevelProgress;
     stats.configRevision = appliedConfigRevision;
 
     const hash = JSON.stringify(stats);

@@ -87,6 +87,10 @@ message BasicInfo {
     bool disable_nudge = 14;
     // 最后上线时刻（外部参考仓库逆向 field 17；服务端是否填值待验证）
     int64 last_online = 17;
+    int64 big_farm_level = 20;
+    int64 big_farm_exp = 21;
+    int64 max_farm_level = 22;
+    int64 world_coin = 23;
 }
 
 // 分享状态（ranchpb 的分享回包按 share_id 映射到本结构）

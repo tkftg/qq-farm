@@ -242,6 +242,12 @@ const hasLevelProgress = computed(() => Number(status.value?.levelProgress?.need
 const expGap = computed(() => computeExpGap(status.value?.levelProgress))
 const expGapText = computed(() => expGap.value.toLocaleString('en-US'))
 
+const ranchLevel = computed(() => Number(status.value?.status?.ranchLevel) || 0)
+const ranchExp = computed(() => Number(status.value?.status?.ranchExp) || 0)
+const ranchLevelProgress = computed(() => status.value?.ranchLevelProgress || null)
+const hasRanchLevelProgress = computed(() => Number(ranchLevelProgress.value?.needed || 0) > 0)
+const ranchExpGapText = computed(() => computeExpGap(ranchLevelProgress.value).toLocaleString('en-US'))
+
 const expRate = computed(() => formatExpRate(plantedExpPerHour.value))
 
 const timeToLevel = computed(() => formatUpgradeEta(
@@ -978,17 +984,26 @@ watch(realtimeConnected, (v) => {
       </button>
     </div>
     <div class="dashboard-metrics grid">
-      <div v-if="showFarm" class="ui-card metric-card farm-profile">
+      <div class="ui-card metric-card farm-profile">
         <div class="profile-scene">
           <FarmLandscape />
           <div class="profile-content">
-            <div class="flex flex-wrap items-center gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
               <div class="flex items-center gap-2 text-sm text-gray-500">
                 <div class="i-carbon-user-avatar" />
                 账号
               </div>
-              <div class="rounded-lg bg-blue-100 px-2 py-0.5 text-xs text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
-                Lv.{{ status?.status?.level || 0 }}
+              <div
+                v-if="showFarm"
+                class="rounded-lg bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
+              >
+                {{ showPasture ? '农场 ' : '' }}Lv.{{ status?.status?.level || 0 }}
+              </div>
+              <div
+                v-if="showPasture"
+                class="rounded-lg bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-700 dark:bg-teal-900/30 dark:text-teal-300"
+              >
+                牧场 Lv.{{ ranchLevel }}
               </div>
               <div class="flex items-center gap-2">
                 <div class="h-2.5 w-2.5 rounded-full" :class="status?.connection?.connected ? 'bg-green-500' : currentStatusReady ? 'bg-red-500' : 'bg-gray-300'" />
@@ -1002,11 +1017,11 @@ watch(realtimeConnected, (v) => {
             <div class="truncate text-xl font-bold" :title="displayName">
               {{ displayName }}
             </div>
-            <div class="experience">
+            <div v-if="showFarm" class="experience">
               <div class="mb-1 flex justify-between text-xs text-gray-500">
                 <div class="flex items-center gap-1">
                   <div class="i-carbon-flash text-blue-400" />
-                  <span>EXP</span>
+                  <span>{{ showPasture ? '农场 EXP' : 'EXP' }}</span>
                 </div>
                 <span>{{ status?.levelProgress?.current || 0 }} / {{ status?.levelProgress?.needed || '?' }}</span>
               </div>
@@ -1023,6 +1038,31 @@ watch(realtimeConnected, (v) => {
               <div v-if="timeToLevel || plantedCropCount > 0" class="mt-1 flex items-center justify-between gap-2 text-xs text-gray-400">
                 <span>{{ plantedCropCount > 0 ? `已种 ${plantedCropCount} 株` : '' }}</span>
                 <span>{{ timeToLevel }}</span>
+              </div>
+            </div>
+            <div v-if="showPasture" class="experience experience-ranch">
+              <div class="mb-1 flex justify-between text-xs text-gray-500">
+                <div class="flex items-center gap-1">
+                  <div class="i-carbon-home text-teal-500" />
+                  <span>牧场 EXP</span>
+                </div>
+                <span v-if="ranchLevelProgress?.maxLevel">已满级</span>
+                <span v-else-if="hasRanchLevelProgress">{{ ranchLevelProgress.current }} / {{ ranchLevelProgress.needed }}</span>
+                <span v-else>{{ ranchExp > 0 ? `总经验 ${ranchExp.toLocaleString('en-US')}` : '—' }}</span>
+              </div>
+              <div class="h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
+                <div
+                  class="ranch-exp-bar h-full rounded-full transition-all duration-200"
+                  :style="{ width: `${ranchLevelProgress?.maxLevel ? 100 : getExpPercent(ranchLevelProgress)}%` }"
+                />
+              </div>
+              <div class="mt-1.5 flex items-center justify-between gap-2 text-xs text-gray-400">
+                <span>
+                  <template v-if="pastureSummary.expectedHarvestExp > 0">待收经验 +{{ pastureSummary.expectedHarvestExp }}</template>
+                  <template v-else-if="ranchLevel > 0">牧场 Lv.{{ ranchLevel }}</template>
+                  <template v-else>等待同步牧场数据</template>
+                </span>
+                <span v-if="hasRanchLevelProgress">经验缺口: {{ ranchExpGapText }}</span>
               </div>
             </div>
             <div v-if="currentAccount?.platform === 'wx' || currentAccountNeedsRescan" class="flex flex-wrap gap-2">
@@ -1054,8 +1094,11 @@ watch(realtimeConnected, (v) => {
             </div>
           </div>
         </div>
-        <div class="asset-grid grid gap-4">
-          <div class="min-w-0">
+        <div
+          class="asset-grid grid gap-4"
+          :class="{ 'asset-grid-6': showFarm && showPasture }"
+        >
+          <div v-if="showFarm" class="min-w-0">
             <div class="flex items-center gap-2 text-xs text-gray-500">
               <div class="i-carbon-money text-yellow-500" />
               金币
@@ -1071,7 +1114,7 @@ watch(realtimeConnected, (v) => {
               {{ (status?.sessionGoldGained || 0) > 0 ? '+' : '' }}{{ formatGoldAmount(status?.sessionGoldGained || 0) }}
             </div>
           </div>
-          <div class="min-w-0">
+          <div v-if="showFarm" class="min-w-0">
             <div class="flex items-center gap-2 text-xs text-gray-500">
               <div class="i-carbon-ticket text-emerald-400" />
               点券
@@ -1085,6 +1128,38 @@ watch(realtimeConnected, (v) => {
               :class="(status?.sessionCouponGained || 0) > 0 ? 'text-green-500' : 'text-red-500'"
             >
               {{ (status?.sessionCouponGained || 0) > 0 ? '+' : '' }}{{ formatCouponAmount(status?.sessionCouponGained || 0) }}
+            </div>
+          </div>
+          <div v-if="showPasture" class="min-w-0">
+            <div class="flex items-center gap-2 text-xs text-gray-500">
+              <div class="i-carbon-purchase text-teal-500" />
+              金券
+            </div>
+            <div class="text-2xl text-teal-600 font-bold dark:text-teal-400">
+              {{ formatGoldAmount(status?.status?.ranchGold || 0) }}
+            </div>
+            <div
+              v-if="(status?.sessionRanchGoldGained || 0) !== 0"
+              class="text-[10px]"
+              :class="(status?.sessionRanchGoldGained || 0) > 0 ? 'text-green-500' : 'text-red-500'"
+            >
+              {{ (status?.sessionRanchGoldGained || 0) > 0 ? '+' : '' }}{{ formatGoldAmount(status?.sessionRanchGoldGained || 0) }}
+            </div>
+          </div>
+          <div v-if="showPasture" class="min-w-0">
+            <div class="flex items-center gap-2 text-xs text-gray-500">
+              <div class="i-carbon-tree text-orange-500" />
+              松果
+            </div>
+            <div class="text-2xl text-orange-600 font-bold dark:text-orange-400">
+              {{ formatCouponAmount(status?.status?.pinecone || 0) }}
+            </div>
+            <div
+              v-if="(status?.sessionPineconeGained || 0) !== 0"
+              class="text-[10px]"
+              :class="(status?.sessionPineconeGained || 0) > 0 ? 'text-green-500' : 'text-red-500'"
+            >
+              {{ (status?.sessionPineconeGained || 0) > 0 ? '+' : '' }}{{ formatCouponAmount(status?.sessionPineconeGained || 0) }}
             </div>
           </div>
           <div class="min-w-0">
@@ -1235,6 +1310,12 @@ watch(realtimeConnected, (v) => {
           <h3 class="flex items-center gap-2 text-lg font-medium">
             <div class="i-carbon-home" />
             <span>牧场</span>
+            <span
+              v-if="ranchLevel > 0"
+              class="rounded-lg bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-700 dark:bg-teal-900/30 dark:text-teal-300"
+            >
+              Lv.{{ ranchLevel }}
+            </span>
             <span
               v-if="pastureSummary.hasWork"
               class="rounded bg-teal-100 px-2 py-0.5 text-xs text-teal-700 dark:bg-teal-900/30 dark:text-teal-300"
@@ -1604,12 +1685,22 @@ watch(realtimeConnected, (v) => {
 .profile-content button:hover { background: var(--surface-1); }
 .experience { max-width: 320px; }
 .experience .h-full { background: var(--theme-primary); }
+.experience-ranch .ranch-exp-bar { background: #14b8a6; }
 .asset-grid {
   grid-template-columns: repeat(4, minmax(0,1fr));
   padding: 16px var(--space);
   border-top: 1px solid var(--surface-border);
 }
 .asset-grid > div + div { border-left: 1px solid var(--surface-border); padding-left: 16px; }
+.asset-grid.asset-grid-6 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  row-gap: 14px;
+}
+.asset-grid.asset-grid-6 > div:nth-child(3n + 1) { border-left: 0; padding-left: 0; }
+.asset-grid.asset-grid-6 > div:nth-child(n + 4) {
+  border-top: 1px solid var(--surface-border);
+  padding-top: 12px;
+}
 .asset-grid [class^="i-"] { font-size: 16px; }
 .asset-grid .text-2xl {
   color: var(--theme-text);
@@ -1680,8 +1771,14 @@ watch(realtimeConnected, (v) => {
     mask-composite: intersect;
   }
 
-  .asset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .asset-grid > div:nth-child(odd) { border: 0; padding: 0; }
+  .asset-grid,
+  .asset-grid.asset-grid-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .asset-grid > div:nth-child(odd),
+  .asset-grid.asset-grid-6 > div:nth-child(odd) { border-left: 0; padding-left: 0; }
+  .asset-grid > div:nth-child(even),
+  .asset-grid.asset-grid-6 > div:nth-child(even) { border-left: 1px solid var(--surface-border); padding-left: 16px; }
+  .asset-grid > div:nth-child(n + 3),
+  .asset-grid.asset-grid-6 > div:nth-child(n + 3) { border-top: 1px solid var(--surface-border); padding-top: 12px; }
   .inventory { flex-direction: column; align-items: stretch; }
   .inventory > div + div { padding: 16px 0 0; border: 0; border-top: 1px solid var(--surface-border); }
   .timer-cell { padding: 12px; }

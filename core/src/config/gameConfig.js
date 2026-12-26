@@ -6,6 +6,8 @@ const { getResourcePath } = require('./runtime-paths');
 // 等级经验配置
 let roleLevelConfig = null;
 let levelExpTable = null;
+let ranchLevelConfig = null;
+let ranchLevelExpTable = null;
 
 // 植物配置
 let plantConfig = null;
@@ -68,6 +70,21 @@ function loadConfigs() {
         }
     } catch (err) {
         console.warn('[配置] 加载 RoleLevel.json 失败:', err.message);
+    }
+
+    // 1.5 加载牧场等级经验表（BigFarmLevel）
+    try {
+        const ranchLevelPath = path.join(basePath, 'BigFarmLevel.json');
+        if (fs.existsSync(ranchLevelPath)) {
+            ranchLevelConfig = JSON.parse(fs.readFileSync(ranchLevelPath, 'utf8'));
+            ranchLevelExpTable = [];
+            for (const entry of ranchLevelConfig) {
+                ranchLevelExpTable[entry.level] = entry.exp;
+            }
+            console.warn(`[配置] 已加载牧场等级经验表 (${  ranchLevelConfig.length  } 级)`);
+        }
+    } catch (err) {
+        console.warn('[配置] 加载 BigFarmLevel.json 失败:', err.message);
     }
 
     // 2. 加载植物配置
@@ -356,6 +373,54 @@ function getLevelExpProgress(level, exp) {
     const totalNeeded = nextLevelExp - currentLevelExp;
 
     return { current: progress, needed: totalNeeded };
+}
+
+/** 获取牧场等级经验表 */
+function getRanchLevelExpTable() {
+    return ranchLevelExpTable;
+}
+
+/** 根据牧场总经验反推当前牧场等级 */
+function getRanchLevelByExp(exp) {
+    const val = Number(exp);
+    if (!ranchLevelConfig || !ranchLevelConfig.length || !Number.isFinite(val) || val < 0) {
+        return 0;
+    }
+    let resolved = 0;
+    for (const entry of ranchLevelConfig) {
+        if (val >= Number(entry.exp || 0)) {
+            resolved = Number(entry.level) || resolved;
+        } else {
+            break;
+        }
+    }
+    return resolved;
+}
+
+/**
+ * 获取牧场升级所需经验进度
+ * @returns {{current: number, needed: number, maxLevel: boolean}}
+ */
+function getRanchLevelExpProgress(level, exp) {
+    const numExp = Math.max(0, Number(exp) || 0);
+    let lv = Number(level) || 0;
+    if (lv <= 0 && numExp > 0) {
+        lv = getRanchLevelByExp(numExp);
+    }
+    if (!ranchLevelExpTable || lv <= 0) {
+        return { current: 0, needed: 0, maxLevel: false };
+    }
+    const currentLevelExp = ranchLevelExpTable[lv];
+    if (currentLevelExp === undefined) {
+        return { current: 0, needed: 0, maxLevel: false };
+    }
+    const nextLevelExp = ranchLevelExpTable[lv + 1];
+    if (nextLevelExp === undefined) {
+        return { current: 0, needed: 0, maxLevel: true };
+    }
+    const progress = Math.max(0, numExp - currentLevelExp);
+    const totalNeeded = Math.max(1, nextLevelExp - currentLevelExp);
+    return { current: progress, needed: totalNeeded, maxLevel: false };
 }
 
 /** 根据植物ID获取植物 */
@@ -976,6 +1041,9 @@ module.exports = {
     getAllSeeds,
     getLevelExpTable,
     getLevelExpProgress,
+    getRanchLevelExpTable,
+    getRanchLevelByExp,
+    getRanchLevelExpProgress,
     getPlantById,
     getPlantByIdOrSeedId,
     getPlantBySeedId,

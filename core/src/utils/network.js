@@ -7,11 +7,19 @@ const EventEmitter = require('node:events');
 const process = require('node:process');
 const WebSocket = require('ws');
 const { CONFIG } = require('../config/config');
+const { getRanchLevelByExp } = require('../config/gameConfig');
 const { AceService } = require('../services/ace-service');
 const { createDiamondBalance } = require('../services/diamond-balance');
 const { createScheduler } = require('../services/scheduler');
 const { updateStatusFromLogin, updateStatusGold, updateStatusLevel } = require('../services/status');
-const { recordOperation, recordTongQiGift, getTongQiGiftCount, syncGoldBeanInitial } = require('../services/stats');
+const {
+    recordOperation,
+    recordTongQiGift,
+    getTongQiGiftCount,
+    syncGoldBeanInitial,
+    syncRanchGoldInitial,
+    syncPineconeInitial,
+} = require('../services/stats');
 const { types } = require('./proto');
 const { toLong, toNum, syncServerTime, log, logWarn } = require('./utils');
 const cryptoWasm = require('./crypto-wasm');
@@ -172,6 +180,12 @@ const userState = {
     bagDiamond: 0, // 保留稀有商店自动购买原有的背包校验口径
     goldBean: 0, // 金豆豆(ID:1005)
     goldBeanSynced: false, // 是否已完成首次背包金豆同步（用于计算会话增减基准）
+    ranchLevel: 0, // 牧场等级（big_farm_level 或由 1102 牧场经验反推）
+    ranchExp: 0, // 牧场总经验（ID:1102 / big_farm_exp）
+    ranchGold: 0, // 牧场金券（ID:1007 / world_coin）
+    ranchGoldSynced: false,
+    pinecone: 0, // 牧场松果（ID:1008）
+    pineconeSynced: false,
     openId: '',
     avatar: '',
     /** 当前所在游戏场景：1 = 农场，2 = 牧场 */
@@ -230,6 +244,9 @@ async function fetchGoldBeanFromBag() {
         const bagReply = await warehouse.getBag();
         const items = warehouse.getBagItems(bagReply);
         let goldBeanCount = 0;
+        let ranchGoldCount = null;
+        let pineconeCount = 0;
+        let ranchExpCount = 0;
         for (const item of (items || [])) {
             const id = toNum(item && item.id);
             const count = toNum(item && item.count);
@@ -237,11 +254,35 @@ async function fetchGoldBeanFromBag() {
                 userState.bagDiamond = count;
             } else if (id === 1005 && count > 0) {
                 goldBeanCount = count;
+            } else if (id === 1007 && count >= 0) {
+                ranchGoldCount = count;
+            } else if (id === 1008 && count > 0) {
+                pineconeCount = count;
+            } else if (id === 1102 && count > 0) {
+                ranchExpCount = count;
             }
         }
         userState.goldBean = goldBeanCount;
         userState.goldBeanSynced = true;
         syncGoldBeanInitial(goldBeanCount);
+
+        if (ranchGoldCount !== null) {
+            userState.ranchGold = ranchGoldCount;
+        }
+        userState.ranchGoldSynced = true;
+        syncRanchGoldInitial(userState.ranchGold);
+
+        userState.pinecone = pineconeCount;
+        userState.pineconeSynced = true;
+        syncPineconeInitial(pineconeCount);
+
+        if (ranchExpCount > 0) {
+            userState.ranchExp = Math.max(Number(userState.ranchExp || 0), ranchExpCount);
+            const derivedRanchLevel = getRanchLevelByExp(userState.ranchExp);
+            if (derivedRanchLevel > Number(userState.ranchLevel || 0)) {
+                userState.ranchLevel = derivedRanchLevel;
+            }
+        }
     // eslint-disable-next-line unused-imports/no-unused-vars
     } catch (e) {
         // 忽略获取失败
@@ -721,6 +762,39 @@ function handleNotify(msg) {
                         } else if (delta !== 0) {
                             userState.bagDiamond = Math.max(0, userState.bagDiamond + delta);
                         }
+                    } else if (id === 1007) {
+                        // 牧场金券
+                        if (!userState.ranchGoldSynced && count > 0 && delta !== 0) {
+                            syncRanchGoldInitial(Math.max(0, count - delta));
+                            userState.ranchGoldSynced = true;
+                        }
+                        if (count > 0 || (delta < 0 && count === 0)) {
+                            userState.ranchGold = count;
+                        } else if (delta !== 0) {
+                            userState.ranchGold = Math.max(0, Number(userState.ranchGold || 0) + delta);
+                        }
+                    } else if (id === 1008) {
+                        // 牧场松果
+                        if (!userState.pineconeSynced && count > 0 && delta !== 0) {
+                            syncPineconeInitial(Math.max(0, count - delta));
+                            userState.pineconeSynced = true;
+                        }
+                        if (count > 0 || (delta < 0 && count === 0)) {
+                            userState.pinecone = count;
+                        } else if (delta !== 0) {
+                            userState.pinecone = Math.max(0, Number(userState.pinecone || 0) + delta);
+                        }
+                    } else if (id === 1102) {
+                        // 牧场经验（BIG_FARM_EXP）
+                        if (count > 0) {
+                            userState.ranchExp = count;
+                        } else if (delta !== 0) {
+                            userState.ranchExp = Math.max(0, Number(userState.ranchExp || 0) + delta);
+                        }
+                        const derivedRanchLevel = getRanchLevelByExp(userState.ranchExp);
+                        if (derivedRanchLevel > Number(userState.ranchLevel || 0)) {
+                            userState.ranchLevel = derivedRanchLevel;
+                        }
                     } else if (id === 101351) {
                         // 同气连枝礼包 - 帮忙好友时有概率获得
                         if (delta > 0 || count > 0) {
@@ -767,6 +841,29 @@ function handleNotify(msg) {
                         if (Number.isFinite(exp) && exp >= 0) {
                             userState.exp = exp;
                             updateStatusLevel(userState.level, exp);
+                        }
+                    }
+                    if (hasOwn(notify.basic, 'big_farm_exp')) {
+                        const ranchExp = toNum(notify.basic.big_farm_exp);
+                        if (Number.isFinite(ranchExp) && ranchExp > 0) {
+                            userState.ranchExp = ranchExp;
+                        }
+                    }
+                    if (hasOwn(notify.basic, 'big_farm_level')) {
+                        const ranchLevel = toNum(notify.basic.big_farm_level);
+                        if (Number.isFinite(ranchLevel) && ranchLevel > 0) {
+                            userState.ranchLevel = ranchLevel;
+                        }
+                    } else if (userState.ranchExp > 0) {
+                        const derivedRanchLevel = getRanchLevelByExp(userState.ranchExp);
+                        if (derivedRanchLevel > Number(userState.ranchLevel || 0)) {
+                            userState.ranchLevel = derivedRanchLevel;
+                        }
+                    }
+                    if (hasOwn(notify.basic, 'world_coin')) {
+                        const worldCoin = toNum(notify.basic.world_coin);
+                        if (Number.isFinite(worldCoin) && worldCoin >= 0 && (worldCoin > 0 || !userState.ranchGoldSynced)) {
+                            userState.ranchGold = worldCoin;
                         }
                     }
                     if (shouldUpdateGoldView) {
@@ -1057,6 +1154,10 @@ async function sendLogin(onLoginSuccess, deviceProtocol) {
                 userState.level = toNum(reply.basic.level);
                 userState.gold = toNum(reply.basic.gold);
                 userState.exp = toNum(reply.basic.exp);
+                userState.ranchExp = toNum(reply.basic.big_farm_exp);
+                userState.ranchLevel = toNum(reply.basic.big_farm_level) || getRanchLevelByExp(userState.ranchExp);
+                userState.ranchGold = toNum(reply.basic.world_coin);
+                userState.pinecone = 0;
                 userState.openId = String(reply.basic.open_id || '').trim();
                 userState.avatar = String(reply.basic.avatar_url || '').trim();
                 userState.equipAvatarFrames = Array.isArray(reply.basic.equip_avatar_frames)
@@ -1086,6 +1187,8 @@ async function sendLogin(onLoginSuccess, deviceProtocol) {
                 userState.unlockedSceneIds = [];
                 userState.ranchSceneBlockedAt = 0;
                 userState.goldBeanSynced = false;
+                userState.ranchGoldSynced = false;
+                userState.pineconeSynced = false;
 
                 log('系统', `登录成功: ${userState.name} (Lv${userState.level})`);
 

@@ -1,4 +1,8 @@
-const { getLevelExpProgress } = require("../config/gameConfig");
+const {
+  getLevelExpProgress,
+  getRanchLevelByExp,
+  getRanchLevelExpProgress,
+} = require("../config/gameConfig");
 
 function sendMissingAccount(res, statusCode = 400) {
   const payload = { ok: false, error: "Missing x-account-id" };
@@ -22,8 +26,16 @@ function requireAccessibleAccount(req, res, getAccountIdFromRequest, canAccessAc
 
 function withLevelProgress(statusPayload) {
   if (statusPayload?.status) {
-    const { level, exp } = statusPayload.status;
+    const { level, exp, ranchExp } = statusPayload.status;
     statusPayload.levelProgress = getLevelExpProgress(level, exp);
+    const resolvedRanchExp = Number(ranchExp) || 0;
+    const resolvedRanchLevel = Number(statusPayload.status.ranchLevel) || getRanchLevelByExp(resolvedRanchExp);
+    if (resolvedRanchLevel > 0) {
+      statusPayload.status.ranchLevel = resolvedRanchLevel;
+      statusPayload.ranchLevelProgress = getRanchLevelExpProgress(resolvedRanchLevel, resolvedRanchExp);
+    } else if (statusPayload.ranchLevelProgress === undefined) {
+      statusPayload.ranchLevelProgress = null;
+    }
   }
   return statusPayload;
 }
