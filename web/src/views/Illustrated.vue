@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
+import api from '@/api'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import IllustratedItemCard from '@/components/illustrated/IllustratedItemCard.vue'
+import LevelDetails from '@/components/tools/LevelDetails.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountStore } from '@/stores/account'
 import { useIllustratedStore } from '@/stores/illustrated'
@@ -169,6 +171,30 @@ function confirmBuySeed(item: any) {
   )
 }
 
+const reading = new Set<number>()
+async function markRead(item: { seedId: number, isNew?: boolean }) {
+  const account = currentAccountId.value
+  if (!account || !item.isNew || loading.value || reading.has(item.seedId))
+    return
+  reading.add(item.seedId)
+  try {
+    const { data } = await api.post('/api/panel/illustratedRead', { fruitId: item.seedId }, {
+      headers: { 'x-account-id': String(account) },
+    })
+    if (account !== currentAccountId.value)
+      return
+    if (!data.ok)
+      throw new Error(data.error || '标记已读失败')
+    item.isNew = false
+  }
+  catch (e: any) {
+    toast.error(e?.response?.data?.error || e.message)
+  }
+  finally {
+    reading.delete(item.seedId)
+  }
+}
+
 async function claimRewards() {
   if (!currentAccountId.value)
     return
@@ -240,7 +266,13 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="catalog-controls flex flex-wrap items-center gap-2">
+    <LevelDetails
+        v-if="currentAccountId && summary.total && !loading"
+        :key="`${currentAccountId}-${illustratedType}-${summary.hasClaimableReward}`"
+        :type="illustratedType"
+        :format-effect="formatBuffEffect"
+      />
+      <div class="catalog-controls flex flex-wrap items-center gap-2">
       <div class="h-9 inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
         <button
           v-for="item in typeTabs"
@@ -310,6 +342,7 @@ onMounted(() => {
             :status-label="getItemStatusLabel(item)"
             :progress-hint="getProgressHint(item)"
             :unlock-hint="getUnlockHint(item)"
+            @read="markRead"
             @buy="confirmBuySeed"
           />
         </div>

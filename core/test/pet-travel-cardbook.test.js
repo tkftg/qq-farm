@@ -183,7 +183,7 @@ test('runCardBookAutoClaims 仅自动领进度奖励与好友赠卡，绝不解�
         loaded: true,
         exports: {
             ...net,
-            sendMsgAsync: async (service, method) => {
+            sendMsgAsync: async (service, method, bytes) => {
                 calls.push({ service, method });
                 if (method === 'GetCardBook') {
                     await new Promise(resolve => setTimeout(resolve, 10));
@@ -207,6 +207,7 @@ test('runCardBookAutoClaims 仅自动领进度奖励与好友赠卡，绝不解�
                     };
                 }
                 if (method === 'ClaimBookProgressReward') {
+                    assert.equal(Buffer.from(bytes).toString('hex'), '08001001');
                     return {
                         body: types.CardBookClaimBookProgressRewardReply.encode({
                             rewards: [{ id: 1005, count: 1000 }],
@@ -462,4 +463,38 @@ test('getCardFriendCountsView 即使服务端省略 unlocked(false) 仍允许赠
     assert.equal(byGid.get(103).dailyClaimRemaining, 0);
     assert.equal(byGid.get(103).canGiftTo, false);
     assert.equal(byGid.get(103).canRequestFrom, false);
+});
+
+test('手动按册领取多档只发一次，保护并发和超时，合并已确认进度', async t => {
+    const api = require('../src/services/pet-travel-cardbook-api');
+    const warehouse = require('../src/services/warehouse');
+    const cfg = require('../src/gameConfig/PetTravelConfig.json').cardBook;
+    const snapshot = async () => ({
+        cards: cfg.cards.map(c => ({ card_id: c.id, count: 1 })),
+        books: [{ book_id: 1, claimed_reward_ids: [] }],
+    });
+    cardbook.resetCardBookAutoStateForTests();
+    t.after(() => cardbook.resetCardBookAutoStateForTests());
+    t.mock.method(api, 'getCardBook', snapshot);
+    t.mock.method(api, 'getCardBookForPanel', snapshot);
+    t.mock.method(api, 'getCardInbox', async () => ({}));
+    t.mock.method(api, 'getDailyQuota', async () => ({}));
+    t.mock.method(warehouse, 'getBag', async () => ({}));
+    let writes = 0;
+    t.mock.method(api, 'claimBookProgressReward', async bookId => {
+        assert.equal(bookId, 1);
+        if (++writes === 1) throw new Error('timeout');
+        return { book_state: { book_id: 1, claimed_reward_ids: [1, 2] } };
+    });
+    await assert.rejects(cardbook.manualClaimProgressReward(1), /timeout/);
+    await assert.rejects(cardbook.manualClaimProgressReward(1), /已提交/);
+    assert.equal(writes, 1);
+    cardbook.resetCardBookAutoStateForTests();
+    const first = cardbook.manualClaimProgressReward(1);
+    await assert.rejects(cardbook.manualClaimProgressReward(1), /正在领取/);
+    const { view } = await first;
+    assert.equal(writes, 2);
+    assert.deepEqual(view.books[0].progressRewards.filter(r => r.claimed).map(r => r.id), [1, 2]);
+    await assert.rejects(cardbook.manualClaimProgressReward(9999), /暂无/);
+    assert.equal(writes, 2);
 });

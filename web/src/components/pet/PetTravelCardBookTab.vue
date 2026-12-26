@@ -227,11 +227,11 @@ async function handleUnlockCard(card: PetTravelCardItem) {
   }
 }
 
-async function handleClaimProgress(rewardId: number) {
+async function handleClaimProgress(bookId: number) {
   if (!currentAccountId.value)
     return
   try {
-    const res = await travelStore.claimCardProgress(rewardId, String(currentAccountId.value))
+    const res = await travelStore.claimCardProgress(bookId, String(currentAccountId.value))
     const text = Array.isArray(res?.rewards) ? res.rewards.map((r: any) => `${r.name}×${r.count}`).join('、') : ''
     toast.success(text ? `领取进度奖励成功：${text}` : '进度奖励已领取')
   }
@@ -472,9 +472,9 @@ async function submitFriendAction(targetGid: number, targetName: string) {
                 variant="primary"
                 :loading="operating"
                 :disabled="!props.connected"
-                @click="handleClaimProgress(pr.id)"
+                @click="handleClaimProgress(pr.bookId)"
               >
-                领取
+                领取本册奖励
               </BaseButton>
               <span
                 v-else

@@ -459,11 +459,51 @@ async function handleHelpHarvest(cf: CloseFriendItem) {
     () => friendStore.helpHarvestCloseFriend(props.accountId, cf.gid),
   )
   if (res?.ok) {
-    const count = Number(res.data?.harvestedCount || 0)
-    if (count > 0)
-      toast.success(`已帮 ${cf.name} 收获 ${count} 块地`)
-    else if (res.data?.message)
-      toast.info(res.data.message)
+    if (res.data?.ok === false)
+      toast.warning(res.data.message || '帮收结果未确认')
+    else
+      toast.info(res.data?.message || `已帮 ${cf.name} 收获 ${res.data?.harvestedCount || 0} 块地`)
+  }
+}
+
+async function previewDead(cf: CloseFriendItem) {
+  if (busyKey.value || !props.running || !props.accountId)
+    return
+  const account = props.accountId
+  const gid = cf.gid
+  const current = () => props.running && props.accountId === account && String(accountStore.currentAccountId) === String(account)
+  const headers = { 'x-account-id': String(account) }
+  busyKey.value = `preview_${gid}`
+  try {
+    const { data } = await api.post('/api/panel/previewCloseDead', { gid }, { headers })
+    if (!current())
+      return
+    if (!data.ok)
+      return toast.warning(data.error || '无法检查枯株')
+    const { ticket, landIds } = data.data
+    if (!ticket || !landIds.length)
+      return toast.info('密友农场没有可铲的枯株')
+    confirmTitle.value = '确认帮铲枯株'
+    confirmMessage.value = `确定帮「${cf.name}」（GID ${gid}）铲除 ${landIds.length} 块地的枯株吗？地块编号 ${landIds.join('、')}。45 秒内有效。`
+    pendingConfirm.value = async () => {
+      if (!current())
+        return toast.warning('账号已切换，请重新检查')
+      const res = await runAction(`clear_${gid}`, async () =>
+        (await api.post('/api/panel/clearCloseDead', { gid, ticket }, { headers })).data)
+      if (res?.ok && current()) {
+        if (res.data.ok)
+          toast.success(res.data.message)
+        else
+          toast.warning(res.data.message)
+      }
+    }
+    confirmVisible.value = true
+  }
+  catch (e: any) {
+    toast.error(e?.response?.data?.error || e?.message || '检查枯株失败')
+  }
+  finally {
+    busyKey.value = ''
   }
 }
 </script>
@@ -807,6 +847,14 @@ async function handleHelpHarvest(cf: CloseFriendItem) {
                   @click="handleHelpHarvest(cf)"
                 >
                   帮Ta收获
+                </button>
+                <button
+                  type="button"
+                  class="rounded bg-stone-600 px-2.5 py-1 text-xs text-white disabled:opacity-50"
+                  :disabled="!!busyKey"
+                  @click="previewDead(cf)"
+                >
+                  帮铲枯株
                 </button>
               </div>
 

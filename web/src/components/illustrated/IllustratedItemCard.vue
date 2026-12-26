@@ -12,6 +12,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  (e: 'read', item: any): void
   (e: 'buy', item: any): void
 }>()
 
@@ -41,6 +42,14 @@ watch(() => props.item?.image, () => {
         ? 'border-blue-200 hover:border-blue-400 dark:border-blue-900/40'
         : 'border-gray-200 opacity-85 dark:border-gray-700'"
   >
+    <button
+      v-if="item.isNew"
+      type="button"
+      class="bg-amber-100 py-1 text-xs text-amber-800 hover:bg-amber-200"
+      @click="emit('read', item)"
+    >
+      新收录 · 标为已读
+    </button>
     <div class="relative grid h-24 place-items-center bg-gray-50 dark:bg-gray-900/40">
       <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-2 py-0.5 text-[10px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">
         #{{ item.seedId }}

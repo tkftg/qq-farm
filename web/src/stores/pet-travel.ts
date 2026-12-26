@@ -124,7 +124,7 @@ export interface PetTravelInvitesData {
 
 export interface PetTravelView {
   tripId: number
-  profile: { level: number, exp: number, nextLevelExp: number }
+  profile: { available?: boolean, level: number, exp: number, nextLevelExp: number }
   activePhase: number
   activePhaseName: string
   activeDog: PetTravelDog | null
@@ -685,11 +685,11 @@ export const usePetTravelStore = defineStore('pet-travel', () => {
     }
   }
 
-  async function claimCardProgress(rewardId: number, accountId?: string) {
+  async function claimCardProgress(bookId: number, accountId?: string) {
     const headers = accountHeaders(accountId)
     operating.value = true
     try {
-      const { data } = await api.post('/api/pet-travel/card-book/claim-progress', { rewardId }, { headers })
+      const { data } = await api.post('/api/pet-travel/card-book/claim-progress', { bookId }, { headers })
       if (!data?.ok)
         throw new Error(data?.error || '领取图册进度奖励失败')
       if (data.data?.view)

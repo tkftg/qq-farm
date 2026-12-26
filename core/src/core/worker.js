@@ -2589,7 +2589,7 @@ async function handleApiCall(msg) {
                 result = { ok: true };
                 break;
             case 'getInteractRecords':
-                result = await getInteractRecords();
+                result = await getInteractRecords(args[0]);
                 break;
             case 'getFriendLands':
                 result = await getFriendLandsDetail(args[0]);

@@ -95,9 +95,9 @@ async function unlockCardByFragment(cardId) {
 }
 
 /** 领取图册收集进度奖励 */
-async function claimBookProgressReward(rewardId) {
+async function claimBookProgressReward(bookId) {
     const reply = await callCardBookRpc('ClaimBookProgressReward', 'CardBookClaimBookProgressRewardRequest', 'CardBookClaimBookProgressRewardReply', {
-        reward_id: toLong(toNum(rewardId)),
+        book_id: bookId, reward_id: toLong(0),
     });
     invalidateCardBookCache();
     return reply;

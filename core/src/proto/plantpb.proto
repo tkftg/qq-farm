@@ -232,6 +232,7 @@ message HarvestRequest {
 }
 
 message HarvestReply {
+    map<int64, string> warnings = 5;
     repeated LandInfo land = 1;
     repeated corepb.Item items = 2;      // 到手物品（偷菜真实数量，2026-09-28 启用）
     repeated corepb.Item lost_items = 3;
@@ -313,11 +314,24 @@ message PlantReply {
 }
 
 // --- 移除植物 ---
+message RefreshLandsRequest {
+    int64 host_gid = 1;
+    repeated int64 land_ids = 2;
+    int32 host_type = 3;
+    int32 reason = 4;
+}
+
+message RefreshLandsReply { repeated LandInfo lands = 1; }
+
 message RemovePlantRequest {
+    int64 host_gid = 2;
+    int32 mode = 3;
     repeated int64 land_ids = 1;
 }
 
 message RemovePlantReply {
+    repeated LandOpDrop land_op_drops = 3;
+    map<int64, string> warnings = 4;
     repeated LandInfo land = 1;
     repeated OperationLimit operation_limits = 2;
 }

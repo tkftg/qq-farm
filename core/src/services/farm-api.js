@@ -47,6 +47,21 @@ async function getAllLands() {
   return reply;
 }
 
+function ownFarmGid() {
+  return Number(getUserState()?.gid) || 0;
+}
+
+async function refreshOwnLands(gid, ids) {
+  if (!gid || gid !== ownFarmGid() || !ids.length) throw new Error('自家农场不可用');
+  const payload = types.RefreshLandsRequest.encode(types.RefreshLandsRequest.create({
+    host_gid: toLong(gid), land_ids: ids.map(id => toLong(id)),
+    host_type: 0, reason: 0, // 自家农场 REAL / UNKNOWN
+  })).finish();
+  const { body } = await sendMsgAsync('gamepb.plantpb.PlantService', 'RefreshLands', payload);
+  if (gid !== ownFarmGid()) throw new Error('农场已切换');
+  return types.RefreshLandsReply.decode(body).lands;
+}
+
 /** 一键收获 */
 async function harvest(landIds) {
   const userState = getUserState();
@@ -212,6 +227,8 @@ module.exports = {
   ORGANIC_FERTILIZER_ID,
   setOperationLimitsCallback,
   getAllLands,
+  refreshOwnLands,
+  ownFarmGid,
   harvest,
   waterLand,
   farming,

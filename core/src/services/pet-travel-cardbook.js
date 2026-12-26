@@ -334,9 +334,20 @@ async function safeGetFragmentCount(fragmentItemId = 1010) {
 }
 
 /** 获取「旅行纪念」完整面板视图 */
-async function getCardBookPanelView(forceRefresh = false) {
+async function getCardBookPanelView(forceRefresh = false, claimedState = null) {
     const fragmentItemId = toNum(cardBookCfg.fragmentItemId) || 1010;
     const cardBookReply = await api.getCardBookForPanel(forceRefresh, 0);
+    // 写后读可能暂时落后于领取回包，只补充服务端已确认领取的档位。
+    if (claimedState) {
+        const books = cardBookReply.books || [];
+        const current = books.find(b => toNum(b.book_id) === toNum(claimedState.book_id));
+        if (current) {
+            current.claimed_reward_ids = [...new Set([...(current.claimed_reward_ids || []),
+                ...(claimedState.claimed_reward_ids || [])].map(toNum))];
+        } else {
+            cardBookReply.books = [...books, claimedState];
+        }
+    }
     const inboxRes = await api.getCardInbox()
         .then(rsp => ({ ok: true, data: rsp, error: '' }))
         .catch(err => ({ ok: false, data: null, error: String((err && err.message) || err || '读取收件箱失败') }));
@@ -373,19 +384,40 @@ async function manualUnlockCard(cardId) {
     };
 }
 
-/** 手动领取集卡进度奖励 */
-async function manualClaimProgressReward(rewardId) {
-    const rId = toNum(rewardId);
-    if (rId <= 0) throw businessError('CARDBOOK_INVALID_REWARD', '进度奖励 ID 无效');
-    const rsp = await api.claimBookProgressReward(rId);
-    const rewards = normalizeRewards(rsp && rsp.rewards);
-    const rewardText = summarizeRewardsText(rewards) || '领取完成';
-    log('旅行纪念', `已领取图册进度奖励 #${rId}：${rewardText}`, {
-        module: 'pet_travel',
-        event: 'cardbook_claim_progress',
-        rewardId: rId,
+// 同一本图册按服务端进度一次领取，自动巡检与手动操作共享锁。
+const claimingBooks = new Set();
+const recentClaims = new Map();
+const CLAIM_SETTLE_MS = 30_000;
+async function claimProgress(bookId, snapshot) {
+    if (!Number.isSafeInteger(bookId) || bookId <= 0) throw businessError('CARDBOOK_INVALID_BOOK', '图册 ID 无效');
+    if (claimingBooks.has(bookId)) throw businessError('CARDBOOK_BUSY', '图册正在领取中');
+    claimingBooks.add(bookId);
+    try {
+        const book = snapshot || buildCardBookView({ cardBookReply: await api.getCardBook(0) }).books.find(b => b.bookId === bookId);
+        if (!book?.progressRewards.some(r => r.claimable)) throw businessError('CARDBOOK_NOT_READY', '该图册暂无可领取奖励，请刷新');
+        // 同一组未领取档位在超时或读到旧快照时不立即重发。
+        const key = book.progressRewards.filter(r => r.claimable).map(r => r.id).join(',');
+        const recent = recentClaims.get(bookId);
+        if (recent?.key === key && Date.now() < recent.until)
+            throw businessError('CARDBOOK_PENDING', '已提交领取，请稍后刷新核实');
+        recentClaims.set(bookId, { key, until: Date.now() + CLAIM_SETTLE_MS });
+        const rsp = await api.claimBookProgressReward(bookId);
+        const rewards = normalizeRewards(rsp?.rewards);
+        const state = rsp?.book_state;
+        const confirmed = state?.claimed_reward_ids?.some(id => book.progressRewards.some(r => r.claimable && r.id === toNum(id)));
+        if ((state && toNum(state.book_id) !== bookId) || (!rewards.length && !confirmed)) throw businessError('CARDBOOK_UNKNOWN', '领取结果未确认，请刷新核实');
+        return { rewards, state };
+    } finally {
+        claimingBooks.delete(bookId);
+    }
+}
+
+async function manualClaimProgressReward(bookId) {
+    const { rewards, state } = await claimProgress(bookId);
+    log('旅行纪念', `已领取图册 #${bookId} 进度奖励：${summarizeRewardsText(rewards)}`, {
+        module: 'pet_travel', event: 'cardbook_claim_progress', bookId,
     });
-    const view = await getCardBookPanelView(true);
+    const view = await getCardBookPanelView(true, state);
     return { rewards, view };
 }
 
@@ -563,6 +595,7 @@ const CARDBOOK_AUTO_COOLDOWN_MS = 30 * 60_000;
 let autoCooldownUntil = 0;
 
 function resetCardBookAutoStateForTests() {
+    recentClaims.clear();
     autoCooldownUntil = 0;
 }
 
@@ -593,22 +626,17 @@ async function runCardBookAutoClaims({ actions = [] } = {}) {
     let claimedGifts = 0;
 
     for (const book of view.books) {
-        for (const pr of book.progressRewards) {
-            if (!pr.claimable) continue;
-            try {
-                const rsp = await api.claimBookProgressReward(pr.id);
-                const rewards = normalizeRewards(rsp && rsp.rewards);
-                const text = summarizeRewardsText(rewards) || '领取完成';
-                claimedProgress += 1;
-                actions.push(`领取${book.name}${pr.requiredUniqueCardCount}张进度奖励(${text})`);
-                log('旅行纪念', `自动领取「${book.name}」收集 ${pr.requiredUniqueCardCount} 张进度奖励：${text}`, {
-                    module: 'pet_travel',
-                    event: 'auto_claim_cardbook_progress',
-                    rewardId: pr.id,
-                });
-            } catch (err) {
-                logWarn('旅行纪念', `自动领取进度奖励 #${pr.id} 失败: ${err.message || err}`);
-            }
+        if (!book.progressRewards.some(r => r.claimable)) continue;
+        try {
+            const { rewards } = await claimProgress(book.bookId, book);
+            const text = summarizeRewardsText(rewards) || '领取完成';
+            claimedProgress += 1;
+            actions.push(`领取${book.name}进度奖励(${text})`);
+            log('旅行纪念', `自动领取「${book.name}」进度奖励：${text}`, {
+                module: 'pet_travel', event: 'auto_claim_cardbook_progress', bookId: book.bookId,
+            });
+        } catch (err) {
+            logWarn('旅行纪念', `自动领取图册 #${book.bookId} 失败: ${err.message || err}`);
         }
     }
 

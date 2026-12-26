@@ -278,3 +278,65 @@ test('account-scoped panel route stops missing and unauthorized accounts before 
   assert.deepEqual(requests, [['allowed', 'inventory', {}]]);
   assert.equal(res.data.ok, true);
 });
+
+test('旅行加成过滤零值，图鉴按类型取等级，仅清除指定果实', async () => {
+  replies.set('GetTravelLevelBonus', { bonus: { duration_reduce: 1000, hidden_rate_bonus: 25 } });
+  assert.deepEqual((await run('travelLevelBonus')).map(x => x.percent), [-10, 0.25]);
+  replies.set('GetIllustratedLevelListV2', { levels: [{ level: 3, point_condition: 12, can_claim: true,
+    buff_effects: [{ attr_id: 3, attr_value: 2 }], rewards: [{ id: 1001, count: 12 }] }] });
+  const [level] = await run('illustratedLevels', { type: 2 });
+  assert.equal(calls.at(-1).args.type, 2);
+  assert.equal(level.claimable, true);
+  assert.equal(level.required, 12);
+  assert.equal(level.rewards[0].count, 12);
+  assert.deepEqual(level.effects, [{ effectType: 3, value: 2 }]);
+  await assert.rejects(run('illustratedRead', { fruitId: 44 }), /未确认/);
+  replies.set('ClearNewUnlockedFruitsV2', { cleared_fruit_ids: [44] });
+  await run('illustratedRead', { fruitId: 44 });
+  assert.deepEqual(calls.at(-1).args.fruit_ids, [44]);
+});
+
+test('只在本场景需要弹窗时查询访客离线汇总', async () => {
+  replies.set('GetInteractInfo', { has_unread: true });
+  assert.equal((await run('visitorInfo', { scene: 1 })).unread, true);
+  assert.equal(calls.length, 1);
+  replies.set('GetInteractInfo', { need_popup: true });
+  replies.set('GetInteractSummary', { summary: { total_steal_count: 3 } });
+  assert.equal((await run('visitorInfo', { scene: 2 })).summary.total_steal_count, '3');
+  assert.deepEqual(calls.map(x => x.args.global_scene_id), [1, 2, 2]);
+});
+
+test('环境模式仅供当前已穿戴且生效的套装，切换时重新校验', async () => {
+  assert.equal((await run('dress')).environment, null);
+  replies.set('SkinsEquipped', { skins: [{ id: 50 }], active_set_effects: [{ set_id: 8, effect_type: 1, is_active: true }] });
+  replies.set('GetSkinEffectTypeParams', { effect_type_params: { 1: { param1_int: 3 } } });
+  assert.deepEqual((await run('dress')).environment, { setId: '8', mode: 3 });
+  await assert.rejects(run('setEnvironment', { setId: 10, mode: 2 }), /变化/);
+  await run('setEnvironment', { setId: 8, mode: 2 });
+  assert.equal(calls.at(-1).args.params.param1_int, '2');
+  assert.equal(calls.at(-1).args.type_id, '1');
+});
+
+test('PC QQ c28a6 访客第 11 字段支持无框、单框、多框，9 和 12 独立', () => {
+  const record = getRoot().lookupType('gamepb.interactpb.InteractRecord');
+  const { normalizeInteractRecord } = require('../src/services/interact');
+  for (const [hex, frames] of [['', []], ['5a020801', ['1']], ['5a0208015a020865', ['1', '101']]]) {
+    const raw = record.decode(Buffer.from('4801' + hex + '6002', 'hex'));
+    const row = normalizeInteractRecord(raw);
+    assert.deepEqual(row.avatarFrames.map(f => f.id), frames);
+    assert.equal(row.authorizedStatus, 1);
+    assert.equal(row.hostType, 2);
+    assert.equal('landId' in row, false);
+  }
+});
+
+test('RefreshLands 只向当前自家农场发送地块与场景，按字段 1 解码返回的土地', async () => {
+  const { refreshOwnLands } = require('../src/services/farm-api');
+  await assert.rejects(refreshOwnLands(11, [1]), /自家/);
+  assert.equal(calls.length, 0);
+  replies.set('RefreshLands', { lands: [{ id: 1 }, { id: 2 }] });
+  assert.deepEqual((await refreshOwnLands(10, [1, 2])).map(row => Number(row.id)), [1, 2]);
+  assert.deepEqual(calls[0].args, { host_gid: '10', land_ids: ['1', '2'], host_type: 0, reason: 0 });
+  const type = getRoot().lookupType('gamepb.plantpb.RefreshLandsReply');
+  assert.equal(Number(type.decode(Buffer.from('0a020807', 'hex')).lands[0].id), 7);
+});

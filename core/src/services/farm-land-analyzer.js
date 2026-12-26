@@ -1,7 +1,7 @@
 const { PlantPhase, PHASE_NAMES } = require('../config/config');
 const { getPlantName, getKnownPlantName, getItemById, getPlantExp, getPlantByIdOrSeedId, getPlantGrowTime, getPlantGrowPhases, getSeedImageBySeedId, isSeedItem, getMutantDisplayPlantId, getMutantPlantImageByPhase, getMutantEffectsByIds } = require('../config/gameConfig');
 const { toNum, toTimeSec, getServerTimeSec, logWarn } = require('../utils/utils');
-const { getAllLands } = require('./farm-api');
+const { getAllLands, ownFarmGid, refreshOwnLands } = require('./farm-api');
 const { normalizeFarmSocialEvents, hasLandSocialItem } = require('../config/intimacy-items');
 const { resolveSocialOwnerName } = require('./social-owner-name');
 
@@ -454,8 +454,12 @@ function getQixiDewStatus(plant) {
 }
 
 async function getLandsDetail() {
+  return renderLandsDetail(getAllLands);
+}
+
+async function renderLandsDetail(readLands) {
   try {
-    const landsReply = await getAllLands();
+    const landsReply = await readLands();
     const result = { lands: [], summary: {} };
     if (!landsReply.lands) return result;
     const serverTime = getServerTimeSec();
@@ -647,40 +651,81 @@ async function getLandsDetail() {
 // 上游错误返回空结构，这里按普通值缓存（失败也缓存 60s，不放大重试）。
 const LANDS_PANEL_CACHE_MS = 60 * 1000;
 let panelLandsCache = null;
-let panelLandsCacheAt = 0;
 let panelLandsInFlight = null;
+let panelOwner = 0;
+
+function duePhaseIds(lands, since, now) {
+  const map = buildLandMap(lands);
+  const ids = new Set();
+  for (const land of lands) {
+    const phases = land.plant?.phases;
+    const id = toNum(land.id);
+    if (!id || !land.unlocked || !phases?.length || isOccupiedSlaveLand(land, map)) continue;
+    if (!(phases[0].phase > 0 && phases[0].phase < PlantPhase.DEAD)) continue;
+    if (phases.slice(1).some(p => p.phase > 0 && p.phase < PlantPhase.DEAD
+      && toTimeSec(p.begin_time) > since && toTimeSec(p.begin_time) <= now)) ids.add(id);
+  }
+  return [...ids];
+}
 
 async function getLandsDetailForPanel() {
-  const now = Date.now();
-  if (panelLandsCache && now - panelLandsCacheAt < LANDS_PANEL_CACHE_MS) {
-    return panelLandsCache;
+  const gid = ownFarmGid?.() || 0;
+  if (gid !== panelOwner) {
+    invalidatePanelLandsCache();
+    panelOwner = gid;
   }
   if (panelLandsInFlight) return panelLandsInFlight;
-  const pending = (async () => {
-    try {
-      const detail = await getLandsDetail();
-      if (panelLandsInFlight === pending) {
-        panelLandsCache = detail;
-        panelLandsCacheAt = Date.now();
+  const cached = panelLandsCache;
+  const now = Date.now();
+  const sec = getServerTimeSec();
+  const withinFullInterval = cached && now - cached.fullAt < 2 * LANDS_PANEL_CACHE_MS;
+  const fresh = withinFullInterval && now - cached.at < LANDS_PANEL_CACHE_MS;
+  // 只刷新阶段跨界的主地块。局部更新最多延迟一次全量轮询，不影响收获或铲除判断。
+  const ids = gid && withinFullInterval && cached.raw
+    && sec - cached.sec >= 2 ? duePhaseIds(cached.raw.lands, cached.sec, sec) : [];
+  if (fresh && !ids.length) return cached.detail;
+
+  let raw = null;
+  let partial = false;
+  async function read() {
+    if (ids.length) {
+      try {
+        const rows = await refreshOwnLands(gid, ids);
+        const updates = new Map(rows.map(row => [toNum(row.id), row]));
+        if (updates.size === ids.length && rows.length === ids.length && ids.every(id => updates.has(id))) {
+          partial = true;
+          raw = { ...cached.raw, lands: cached.raw.lands.map(row => updates.get(toNum(row.id)) || row) };
+          return raw;
+        }
+      } catch {
+        // 读取不完整或服务不可用时回退到正常全量查询，不重发局部请求。
       }
-      return detail;
-    } finally {
-      if (panelLandsInFlight === pending) panelLandsInFlight = null;
+      if (panelLandsCache !== cached || gid !== ownFarmGid()) throw new Error('地块缓存已失效');
     }
-  })();
+    raw = await getAllLands();
+    return raw;
+  }
+  const pending = renderLandsDetail(read).then(detail => {
+    if ((partial && cached !== panelLandsCache) || gid !== (ownFarmGid?.() || 0)) return { lands: [], summary: {}, farmSocialEvents: [] };
+    if (panelLandsInFlight === pending) {
+      const at = Date.now();
+      panelLandsCache = { detail, raw: raw?.lands ? raw : null, sec, at, fullAt: partial ? cached.fullAt : at };
+    }
+    return detail;
+  }).finally(() => {
+    if (panelLandsInFlight === pending) panelLandsInFlight = null;
+  });
   panelLandsInFlight = pending;
   return pending;
 }
 
 function invalidatePanelLandsCache() {
   panelLandsCache = null;
-  panelLandsCacheAt = 0;
-  // 在途读取解除引用：其完成体检查 inFlight === pending 失败，不写回旧状态
   panelLandsInFlight = null;
 }
 
 function getCachedOwnFarmSocialEvents() {
-  return Array.isArray(panelLandsCache?.farmSocialEvents) ? panelLandsCache.farmSocialEvents : [];
+  return Array.isArray(panelLandsCache?.detail.farmSocialEvents) ? panelLandsCache.detail.farmSocialEvents : [];
 }
 
 module.exports = {

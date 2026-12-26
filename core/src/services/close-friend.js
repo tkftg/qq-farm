@@ -781,6 +781,82 @@ async function helpPlantFriend(hostGid, { seedId = 0, landIds = null } = {}) {
     }
 }
 
+function summarizeHelp(ids, reply, action) {
+    const confirmed = new Set([
+        ...(reply.land || []).map(row => toNum(row.id)),
+        ...(reply.land_op_drops || []).map(row => toNum(row.land_id)),
+    ]);
+    const failed = new Set();
+    const warnings = [];
+    for (const [key, value] of Object.entries(reply.warnings || {})) {
+        if (!value || value === '0') continue;
+        // protobufjs decodes int64 map keys as little-endian hashes.
+        const id = key.length === 8 ? Number(Buffer.from(key, 'latin1').readBigInt64LE()) : Number(key);
+        if (ids.includes(id)) failed.add(id);
+        warnings.push({ id, value });
+    }
+    const globalWarning = warnings.some(w => !ids.includes(w.id));
+    const landIds = ids.filter(id => !globalWarning && confirmed.has(id) && !failed.has(id));
+    const unconfirmedCount = ids.length - failed.size - landIds.length;
+    return {
+        ok: landIds.length === ids.length, landIds, failedCount: failed.size, unconfirmedCount, warnings,
+        message: `${action}成功 ${landIds.length} 块，失败 ${failed.size} 块，未确认 ${unconfirmedCount} 块`
+            + (warnings.length ? `（${[...new Set(warnings.map(w => w.value))].join('、')}）` : ''),
+    };
+}
+
+// 每个账号 worker 只保留最近一次预览。写请求不得接受来自页面的地块列表。
+let deadPreview = null;
+
+async function withDeadLands(gid, fn) {
+    const owner = toNum(getUserState()?.gid);
+    if (!owner || !gid || owner === gid) throw new Error('请选择其他密友');
+    const { isOpen, closeFriends } = await getCloseFriends([gid]);
+    if (!isOpen || !closeFriends.some(row => row.gid === gid)) throw new Error('密友关系不可用');
+    const visit = await enterFriendFarm(gid);
+    try {
+        if (toNum(visit.basic?.gid) !== gid || !(await checkCanHelpFriend(gid)).canHelpHarvest)
+            throw new Error('农场不匹配或未授权帮收');
+        const lands = visit.lands || [];
+        const map = buildLandMap(lands);
+        const dead = lands.filter(land => land.unlocked && toNum(land.id) > 0
+            && !isOccupiedSlaveLand(land, map) && toNum(land.plant?.id) > 0
+            && land.plant.phases?.[0]?.phase === PlantPhase.DEAD)
+            .map(({ id, plant }) => [toNum(id), toNum(plant.id), String(plant.phases[0].begin_time)])
+            .sort((a, b) => a[0] - b[0]);
+        if (owner !== toNum(getUserState()?.gid)) throw new Error('账号已切换');
+        return await fn(dead.map(row => row[0]), JSON.stringify([owner, gid, dead]));
+    } finally {
+        await leaveFriendFarm(gid).catch(() => {});
+    }
+}
+
+async function previewDeadLands(gid) {
+    deadPreview = null;
+    return withDeadLands(gid, (landIds, snapshot) => {
+        if (!landIds.length) return { landIds };
+        const ticket = require('node:crypto').randomUUID();
+        deadPreview = { ticket, gid, snapshot, expires: Date.now() + 45000 };
+        return { ticket, landIds };
+    });
+}
+
+async function clearDeadLands(gid, ticket) {
+    const pending = deadPreview;
+    if (!pending || pending.gid !== gid || pending.ticket !== ticket || pending.expires <= Date.now())
+        throw new Error('确认已失效，请重新检查枯株');
+    deadPreview = null;
+    return withDeadLands(gid, async (ids, snapshot) => {
+        if (!ids.length || snapshot !== pending.snapshot || pending.expires <= Date.now())
+            throw new Error('地块已变化或确认超时，请重新检查枯株');
+        const req = types.RemovePlantRequest.encode(types.RemovePlantRequest.create({
+            land_ids: ids.map(id => toLong(id)), host_gid: toLong(gid), mode: 2,
+        })).finish();
+        const { body } = await sendMsgAsync(PLANT_SERVICE, 'RemovePlant', req);
+        return summarizeHelp(ids, types.RemovePlantReply.decode(body), '帮铲');
+    });
+}
+
 async function helpHarvestFriend(hostGid, { landIds = null } = {}) {
     const targetGid = toNum(hostGid);
     if (targetGid <= 0) throw new Error('无效的密友 GID');
@@ -809,21 +885,14 @@ async function helpHarvestFriend(hostGid, { landIds = null } = {}) {
                 mode: HARVEST_MODE_HELP,
             })
         ).finish();
-        await sendMsgAsync(PLANT_SERVICE, 'Harvest', req);
-
-        log('好友', `密友帮收成功：替 GID:${targetGid} 收获 ${matureLands.length} 块地`, {
-            module: 'friend',
-            event: '密友帮收',
-            result: 'success',
-            friendGid: targetGid,
-            harvestedCount: matureLands.length,
+        const { body } = await sendMsgAsync(PLANT_SERVICE, 'Harvest', req);
+        const result = summarizeHelp(matureLands, types.HarvestReply.decode(body), '帮收');
+        const harvestedCount = result.landIds.length;
+        log('好友', `密友 GID:${targetGid} ${result.message}`, {
+            module: 'friend', event: '密友帮收', result: result.ok ? 'success' : 'warning',
+            friendGid: targetGid, harvestedCount,
         });
-
-        return {
-            ok: true,
-            harvestedCount: matureLands.length,
-            landIds: matureLands,
-        };
+        return { ...result, harvestedCount };
     } finally {
         await leaveFriendFarm(targetGid).catch(() => {});
     }
@@ -1214,6 +1283,8 @@ module.exports = {
     selectSeedForHelpPlant,
     helpPlantFriend,
     helpHarvestFriend,
+    previewDeadLands,
+    clearDeadLands,
     checkAndRunCloseFriendAutomation,
     cleanupCloseFriend,
 };

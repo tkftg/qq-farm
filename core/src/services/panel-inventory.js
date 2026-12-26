@@ -63,12 +63,23 @@ async function collectionView(p) {
   return { cards, likes: detail?.collection_like_count || 0, score: detail?.current_score || 0 };
 }
 
+// c28a6 环境效果类型 1，仅当前生效的套装支持自动、白天和夜晚。
+async function activeEnvironment(equipped) {
+  const effect = equipped.active_set_effects.find(e => e.is_active && Number(e.effect_type) === 1 && Number(e.set_id) > 0);
+  if (!effect || !equipped.skins.length) return null;
+  const { effect_type_params: params } = await skins('GetSkinEffectTypeParams');
+  // protobufjs 的 int64 map 键可能为 8 字节 little-endian 字符串。
+  const mode = Number((params['1'] || params['\x01' + '\0'.repeat(7)])?.param1_int || 1);
+  return [1, 2, 3].includes(mode) ? { setId: String(effect.set_id), mode } : null;
+}
+
 async function dress() {
   const [owned, equipped] = await Promise.all([skins('SkinsOwned'), skins('SkinsEquipped')]);
   return {
     skins: owned.skins.map(x => ({ ...x, ...itemInfo(x.id), equipped: equipped.skins.some(y => y.id === x.id) })),
     parts: owned.parts.map(x => ({ ...x, ...itemInfo(x.id), equipped: equipped.skins.some(s => s.part_ids.includes(x.id)) })),
     effects: equipped.active_set_effects,
+    environment: await activeEnvironment(equipped).catch(() => null),
   };
 }
 
@@ -129,6 +140,13 @@ module.exports = {
   equipSkin: p => skins('Equip', { id: id(p.id), skin_type: id(p.type) }),
   equipSet: p => skins('EquipSkinSet', { skin_ids: list(p.ids) }),
   equipPart: p => skins('EquipSkinPart', { ids: [id(p.id)], operate: flag(p.remove) ? 2 : 1 }),
+  async setEnvironment(p) {
+    const mode = integer(p.mode, 1, 3);
+    const active = await activeEnvironment(await skins('SkinsEquipped'));
+    if (!active || active.setId !== id(p.setId)) throw new Error('生效套装已变化，请刷新');
+    return skins('SetSkinSetEffect', { set_id: '0', effect_type: '1', enabled: true, type_id: '1',
+      params: { param1_int: String(mode) } });
+  },
   setEffect: p => skins('SetSkinSetEffect', { set_id: id(p.id), effect_type: id(p.effect), enabled: flag(p.enabled), type_id: 0 }),
   async friendDress(p) {
     const data = await skins('GetFriendSkinsOwned', { friend_id: id(p.gid) });

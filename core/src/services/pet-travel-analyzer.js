@@ -533,7 +533,7 @@ function analyzeTravelSummary(summary, dogInfoReply = null, nowMs = Date.now()) 
     return {
         nowSec,
         tripId: toNum(safe.trip_id),
-        profile: { level, exp, nextLevelExp },
+        profile: { level, exp, nextLevelExp, available: Boolean(safe.travel_profile) },
         dogs,
         activeDog,
         activePhase,

@@ -37,6 +37,7 @@ message IllustratedLevelEntry {
     repeated corepb.Item rewards = 3;
     bool can_claim = 4;
     bool claimed = 5;
+    repeated corepb.BuffEffect buff_effects = 6;
 }
 message GetIllustratedLevelListV2Reply {
     int32 current_level = 1;

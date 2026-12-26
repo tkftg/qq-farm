@@ -660,8 +660,11 @@ function handleLoadShareLogs(tab = 1) {
       <template v-if="exchange">
         <p v-if="!exchange.remote" class="text-gray-500 dark:text-gray-400">官方明细不可用。下方列出商店累计数量和本次运行已确认的兑换。</p>
         <p v-for="(g, i) in exchange.totals" :key="i">{{ g.name }} · 累计 {{ g.count }} 次</p>
-        <p v-for="(r, i) in exchange.records" :key="i">{{ formatTime(r.timestamp) }} · {{ r.name }} {{ r.awards.map(a => a.name + ' ×' + a.count).join('、') }}</p>
-        <p v-if="!exchange.records?.length && !exchange.totals?.length">{{ exchange.remote ? '暂无兑换记录' : '本次运行暂无可核实的明细' }}</p>
+        <p v-for="(r, i) in exchange.records" :key="i">
+          {{ formatTime(r.timestamp) }} · {{ r.name }} {{ r.awards.map(a => a.name + ' ×' + a.count).join('、') }}
+          <span v-if="r.costs?.length">（消耗 {{ r.costs.map(a => a.name + ' ×' + a.count).join('、') }}）</span>
+        </p>
+        <p v-if="!exchange.records?.length && (exchange.remote || !exchange.totals?.length)">{{ exchange.remote ? '暂无兑换记录' : '本次运行暂无可核实的明细' }}</p>
       </template>
     </div>
 

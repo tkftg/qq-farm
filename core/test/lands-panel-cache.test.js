@@ -10,7 +10,7 @@ function mockModule(filename, exports) {
   return { id: filename, filename, loaded: true, exports, paths: [] };
 }
 
-function loadLandsFixture(getAllLands) {
+function loadLandsFixture(getAllLands, api = {}, clock = () => 1000) {
   const servicePath = require.resolve('../src/services/farm-land-analyzer');
   const configPath = require.resolve('../src/config/config');
   const gameConfigPath = require.resolve('../src/config/gameConfig');
@@ -20,7 +20,7 @@ function loadLandsFixture(getAllLands) {
   const previous = new Map(paths.map(file => [file, require.cache[file]]));
 
   require.cache[configPath] = mockModule(configPath, {
-    PlantPhase: {},
+    PlantPhase: { DEAD: 7, MATURE: 6 },
     PHASE_NAMES: [],
   });
   require.cache[gameConfigPath] = mockModule(gameConfigPath, {
@@ -40,10 +40,10 @@ function loadLandsFixture(getAllLands) {
   require.cache[utilsPath] = mockModule(utilsPath, {
     toNum: value => Number(value) || 0,
     toTimeSec: value => Number(value) || 0,
-    getServerTimeSec: () => 1000,
+    getServerTimeSec: clock,
     logWarn: () => {},
   });
-  require.cache[farmApiPath] = mockModule(farmApiPath, { getAllLands });
+  require.cache[farmApiPath] = mockModule(farmApiPath, { getAllLands, ...api });
   delete require.cache[servicePath];
 
   return {
@@ -114,6 +114,47 @@ test('面板操作失效后重新读取，内部 getLandsDetail 仍新鲜', asyn
     const fresh = await fixture.service.getLandsDetail();
     assert.deepEqual(fresh, { lands: [], summary: {}, farmSocialEvents: [] });
     assert.equal(upstreamCalls, 3);
+  } finally {
+    fixture.restore();
+  }
+});
+
+test('阶段切换合并主地块，仅刷新当前账号，局部数据不完整时回退', async () => {
+  let now = 1000;
+  let gid = 8;
+  let full = 0;
+  const batches = [];
+  const lands = [1, 2, 3, 4].map(id => ({
+    id, unlocked: true, plant: { id: 1020001, phases: [
+      { phase: id === 4 ? 7 : 2, begin_time: 900 },
+      { phase: 6, begin_time: id === 3 ? 1020 : 1004 },
+    ] },
+  }));
+  const fixture = loadLandsFixture(async () => {
+    full++;
+    return { lands };
+  }, {
+    ownFarmGid: () => gid,
+    refreshOwnLands: async (host, ids) => {
+      batches.push([host, ids]);
+      return batches.length === 1 ? ids.map(id => ({ id, unlocked: true })) : [];
+    },
+  }, () => now);
+  try {
+    const load = fixture.service.getLandsDetailForPanel;
+    await load();
+    now = 1005;
+    const [result] = await Promise.all([load(), load()]);
+    assert.equal(result.lands.length, 4);
+    assert.deepEqual(batches, [[8, [1, 2]]]);
+    assert.equal(full, 1);
+    now = 1021;
+    await load();
+    assert.deepEqual(batches[1], [8, [3]]);
+    assert.equal(full, 2);
+    gid = 9;
+    await load();
+    assert.equal(full, 3);
   } finally {
     fixture.restore();
   }

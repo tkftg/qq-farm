@@ -36,6 +36,8 @@ const {
   watchlistMeta,
   watchlistNotify,
   autoBadList,
+  visitorInfo,
+  visitorScene,
   interactRecords,
   interactLoading,
   interactError,
@@ -1165,6 +1167,31 @@ async function handleDiscoverFriendGids() {
       </div>
 
       <div v-else-if="activeTab === 'visitors'" class="space-y-4">
+        <div class="module-card flex flex-wrap items-center gap-3 text-sm">
+          <button
+            v-for="(name, i) in ['农场', '牧场']" :key="name" type="button"
+            class="rounded-lg px-3 py-1.5" :aria-pressed="visitorScene === i + 1"
+            :class="visitorScene === i + 1 ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-700'"
+            :disabled="!currentAccountId || (visitorScene === i + 1 && interactLoading)"
+            @click="interactFilter = 'all'; friendStore.fetchInteractRecords(String(currentAccountId), i + 1)"
+          >
+            {{ name }}访客
+          </button>
+          <span v-if="visitorInfo?.unread" class="text-amber-600">有新互动</span>
+          <details v-if="visitorInfo?.summary" class="w-full">
+            <summary class="cursor-pointer">
+              离线期间 · 偷取 {{ visitorInfo.summary.total_steal_count }} 次 · 帮忙 {{ visitorInfo.summary.total_help_count }} 次 · 捣乱 {{ visitorInfo.summary.total_mischief_count }} 次
+            </summary>
+            <p class="my-2 text-xs">
+              被偷 {{ visitorInfo.summary.total_steal_item_num }} 个 · 点赞 {{ visitorInfo.summary.total_like_count }} 次 · 帮收 {{ visitorInfo.summary.total_help_harvest_count }} 次 · 帮种 {{ visitorInfo.summary.total_help_plant_count }} 次
+            </p>
+            <ul class="max-h-48 overflow-auto text-xs">
+              <li v-for="person in visitorInfo.summary.friend_stats" :key="person.gid" class="py-1">
+                {{ person.nickname || '访客' }} · 偷取 {{ person.steal_count }} 次 · 帮忙 {{ person.help_count }} 次 · 捣乱 {{ person.mischief_count }} 次
+              </li>
+            </ul>
+          </details>
+        </div>
         <div class="module-grid grid gap-4 md:grid-cols-2 xl:grid-cols-5">
           <div class="rounded-2xl bg-white px-4 py-3 shadow dark:bg-gray-800">
             <div class="text-xs text-gray-500 dark:text-gray-400">

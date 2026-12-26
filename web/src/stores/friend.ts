@@ -213,6 +213,9 @@ export const useFriendStore = defineStore('friend', () => {
   // （opSeq）裁决：较早发起但携带较新服务端版本的响应仍正常应用。
   let watchlistAccountEpoch = 0
   const autoBadList = ref<BlacklistItem[]>([])
+  let visitorRevision = 0
+  const visitorScene = ref(1)
+  const visitorInfo = ref<any>(null)
   const interactRecords = ref<any[]>([])
   const interactLoading = ref(false)
   const interactError = ref('')
@@ -249,6 +252,10 @@ export const useFriendStore = defineStore('friend', () => {
     watchlistReqSeq++
     watchlistAccountEpoch++
     autoBadList.value = []
+    visitorRevision++
+    visitorScene.value = 1
+    visitorInfo.value = null
+    interactLoading.value = false
     interactRecords.value = []
     interactError.value = ''
     knownFriendGids.value = []
@@ -449,31 +456,39 @@ export const useFriendStore = defineStore('friend', () => {
     }
     return null
   }
-  async function fetchInteractRecords(accountId: string) {
+  async function fetchInteractRecords(accountId: string, scene = visitorScene.value) {
     if (!accountId)
       return
-    const requestedId = String(accountId)
+    const revision = ++visitorRevision
+    const valid = () => revision === visitorRevision && isCurrentAccount(String(accountId))
+    const headers = { 'x-account-id': accountId }
+    if (scene !== visitorScene.value)
+      interactRecords.value = []
+    visitorInfo.value = null
+    visitorScene.value = scene
     interactLoading.value = true
     interactError.value = ''
-
     try {
-      const res = await api.get('/api/interact-records', {
-        headers: { 'x-account-id': accountId },
-      })
-      if (!isCurrentAccount(requestedId))
+      // 先取未读状态，读取明细可能改变服务端的已读时间。
+      const info = await api.post('/api/panel/visitorInfo', { scene }, { headers }).catch(() => null)
+      if (!valid())
         return
-      if (res.data.ok) {
+      visitorInfo.value = info?.data?.data || null
+      const res = await api.get('/api/interact-records', { headers, params: { scene } })
+      if (!valid())
+        return
+      if (res.data.ok)
         interactRecords.value = Array.isArray(res.data.data) ? res.data.data : []
-      }
-      else {
+      else
         interactError.value = res.data.error || '加载访客记录失败'
-      }
     }
     catch (error: any) {
-      interactError.value = error?.response?.data?.error || error?.message || '加载访客记录失败'
+      if (valid())
+        interactError.value = error?.response?.data?.error || error?.message || '加载访客记录失败'
     }
     finally {
-      interactLoading.value = false
+      if (valid())
+        interactLoading.value = false
     }
   }
 
@@ -980,6 +995,8 @@ export const useFriendStore = defineStore('friend', () => {
     watchlistMeta,
     watchlistNotify,
     autoBadList,
+    visitorScene,
+    visitorInfo,
     interactRecords,
     interactLoading,
     interactError,

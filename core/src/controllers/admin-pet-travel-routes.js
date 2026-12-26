@@ -141,8 +141,8 @@ function registerAdminPetTravelRoutes({
   }));
 
   app.post('/api/pet-travel/card-book/claim-progress', withAccount(async (accountId, req, res) => {
-    const rewardId = Number((req.body && req.body.rewardId) || 0) || 0;
-    res.json({ ok: true, data: await provider.petTravelClaimCardProgress(accountId, rewardId) });
+    const bookId = Number((req.body && req.body.bookId) || 0) || 0;
+    res.json({ ok: true, data: await provider.petTravelClaimCardProgress(accountId, bookId) });
   }));
 
   app.post('/api/pet-travel/card-book/clear-new', withAccount(async (accountId, req, res) => {

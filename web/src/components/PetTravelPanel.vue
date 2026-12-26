@@ -5,6 +5,7 @@ import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import PetTravelCardBookTab from '@/components/pet/PetTravelCardBookTab.vue'
+import LevelDetails from '@/components/tools/LevelDetails.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useAccountStore } from '@/stores/account'
@@ -461,6 +462,7 @@ onMounted(() => {
               {{ expProgressText }}
             </span>
           </h3>
+          <LevelDetails v-if="currentAccountId && connected && view?.profile?.available" :key="`${currentAccountId}-${view.profile.level}`" />
           <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
             自动领结算与信件；空闲时可使用金币购买基础食物自动出发，钻石商品仅支持手动确认购买。
           </p>

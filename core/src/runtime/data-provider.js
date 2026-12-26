@@ -237,7 +237,7 @@ function createDataProvider(deps) {
         petTravelSendInvite: (ref, gids) => callWorkerApi(resolveAccountId(ref), 'petTravelSendInvite', gids),
         getPetTravelCardBook: (ref, forceRefresh = false) => callWorkerApi(resolveAccountId(ref), 'getPetTravelCardBook', forceRefresh),
         petTravelUnlockCard: (ref, cardId) => callWorkerApi(resolveAccountId(ref), 'petTravelUnlockCard', cardId),
-        petTravelClaimCardProgress: (ref, rewardId) => callWorkerApi(resolveAccountId(ref), 'petTravelClaimCardProgress', rewardId),
+        petTravelClaimCardProgress: (ref, bookId) => callWorkerApi(resolveAccountId(ref), 'petTravelClaimCardProgress', bookId),
         petTravelClearNewCards: (ref, cardIds) => callWorkerApi(resolveAccountId(ref), 'petTravelClearNewCards', cardIds),
         getPetTravelCardFriendCounts: (ref, cardId) => callWorkerApi(resolveAccountId(ref), 'getPetTravelCardFriendCounts', cardId),
         petTravelGiftCard: (ref, cardId, receiverGid) => callWorkerApi(resolveAccountId(ref), 'petTravelGiftCard', cardId, receiverGid),
@@ -259,7 +259,7 @@ function createDataProvider(deps) {
         probeFriendSummaryDrift: (ref, gapMs = 15_000) => callWorkerApi(
             resolveAccountId(ref), 'probeFriendSummaryDrift', gapMs, 90_000
         ),
-        getInteractRecords: (ref) => callWorkerApi(resolveAccountId(ref), 'getInteractRecords'),
+        getInteractRecords: (ref, scene = 1) => callWorkerApi(resolveAccountId(ref), 'getInteractRecords', scene),
         getFriendLands: (ref, gid) => callWorkerApi(resolveAccountId(ref), 'getFriendLands', gid),
         doFriendOp: (ref, gid, op) => callWorkerApi(resolveAccountId(ref), 'doFriendOp', gid, op),
         getFriendDogInfo: (ref, gid) => callWorkerApi(resolveAccountId(ref), 'getFriendDogInfo', gid),

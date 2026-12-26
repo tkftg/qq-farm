@@ -1052,7 +1052,7 @@ export interface SnowToolsResult {
   offer?: { id: number, name: string, remaining: number | null, limit: number, ready: boolean, canClaim: boolean, soldOut: boolean, expired: boolean, safe: boolean } | null
   remote?: boolean
   totals?: Array<{ name: string, count: number }>
-  records?: Array<{ timestamp: number, name?: string, count?: number, awards: SnowVillageItemView[] }>
+  records?: Array<{ timestamp: number, name?: string, count?: number, costs?: SnowVillageItemView[], awards: SnowVillageItemView[] }>
 }
 
 export interface SnowVillageActivityData {

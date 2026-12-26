@@ -951,12 +951,17 @@ function handleNotify(msg) {
 
         // 红点 / 列表变更 / 农场社交事件 / 纯 UI 提示类推送：业务数据由定时轮询或进入时读取兜底。
         // 按后缀匹配并覆盖已确认无害的常规官方推送，避免反复刷成“未知推送风险”。
+        if (type.includes('InteractNewRecordNotify')) {
+            const notice = types.InteractNewRecordNotify.decode(eventBody);
+            require('../services/interact').invalidateInteractRecords(Number(notice.global_scene_id));
+            return;
+        }
+
         if (
             type.includes('RedDotNotify')
             || type.includes('ListChangedNTF')
             || type.includes('ActiviesChangeNotify')
             || type.includes('FarmSocialEventsNotify')
-            || type.includes('InteractNewRecordNotify')
             || type.includes('TipsNotify')
             || type.includes('SubscribeAuthPromptNotify')
             || type.includes('RanchEntranceHintNotify')

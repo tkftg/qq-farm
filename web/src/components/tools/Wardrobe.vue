@@ -40,6 +40,12 @@ onMounted(refresh)
           套装 #{{ effect.set_id }} · 效果 {{ effect.effect_type }} {{ effect.is_active ? '已开启' : '已关闭' }}
         </button>
       </div>
+      <div v-if="!frames && data.environment" class="tool-actions">
+        <span>农场环境</span>
+        <button v-for="(name, i) in ['自动', '白天', '夜晚']" :key="name" class="tool-btn" :aria-pressed="data.environment.mode === i + 1" :disabled="data.environment.mode === i + 1" @click="change(`将农场环境切换为${name}？`, 'setEnvironment', { setId: data.environment.setId, mode: i + 1 }, refresh)">
+          {{ name }}
+        </button>
+      </div>
       <details v-if="!frames && data.parts.length">
         <summary class="cursor-pointer">
           装饰部件 · {{ data.parts.length }}

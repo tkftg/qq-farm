@@ -25,7 +25,7 @@ function loadInteractService(sendMsgAsync) {
     types: {
       InteractRecordsRequest: {
         create: value => value,
-        encode: () => ({ finish: () => Buffer.alloc(0) }),
+        encode: value => ({ finish: () => Buffer.from([value.global_scene_id]) }),
       },
       InteractRecordsReply: { decode: value => value },
     },
@@ -92,6 +92,31 @@ test('访客记录合并并发读取并复用一分钟本地缓存', async () =>
     assert.deepEqual(await fixture.service.getInteractRecords(), left);
     assert.equal(calls, 1);
     assert.equal(fixture.service.INTERACT_RECORDS_CACHE_MS, 60_000);
+  } finally {
+    fixture.restore();
+  }
+});
+
+test('访客按场景独立缓存和失效，头像框不产生地块号', async () => {
+  const calls = [];
+  const fixture = loadInteractService(async (_service, _method, buf) => {
+    calls.push(buf[0]);
+    return { body: { records: [{ visitor_gid: 20, action_type: 1, authorized_status: 1, host_type: 2,
+      equip_avatar_frames: [{ id: 3 }, { id: 101 }] }] } };
+  });
+  try {
+    const { getInteractRecords, invalidateInteractRecords } = fixture.service;
+    const [row] = await getInteractRecords(1);
+    assert.deepEqual(row.avatarFrames.map(x => x.id), ['3', '101']);
+    assert.equal(row.landId, undefined);
+    assert.equal(row.authorizedStatus, 1);
+    assert.equal(row.hostType, 2);
+    await getInteractRecords(2);
+    invalidateInteractRecords(1);
+    await getInteractRecords(2);
+    await getInteractRecords(1);
+    await assert.rejects(getInteractRecords(0), /场景/);
+    assert.deepEqual(calls, [1, 2, 1]);
   } finally {
     fixture.restore();
   }

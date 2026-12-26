@@ -207,7 +207,7 @@ function registerAdminFriendRoutes({
     }
 
     try {
-      const data = await provider.getInteractRecords(accountId);
+      const data = await provider.getInteractRecords(accountId, Number(req.query?.scene ?? 1));
       res.json({ ok: true, data });
     } catch (error) {
       sendProviderError(res, error);

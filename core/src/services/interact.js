@@ -31,10 +31,12 @@ let lastFetchInteractTime = 0;
 // 两次请求最小间隔：500ms
 const FETCH_INTERACT_MIN_INTERVAL_MS = 500;
 const INTERACT_RECORDS_CACHE_MS = 60 * 1000;
-let interactRecordsCache = null;
-let interactRecordsCacheAt = 0;
-let interactRecordsInFlight = null;
-let interactRecordsRetryAfter = 0;
+// 每个账号使用独立 worker。按场景隔离访客数据，推送后丢弃旧请求结果。
+const scenes = new Map();
+function invalidateInteractRecords(scene) {
+  if (scene === 1 || scene === 2) scenes.delete(scene);
+  else scenes.clear();
+}
 
 // ---- 互动类型标签（对齐 PC QQ 官方 1~15） ----
 
@@ -85,7 +87,6 @@ function buildActionDetail(record) {
   const actionType = Number(record.actionType) || 0;
   const cropCount = Number(record.cropCount) || 0;
   const times = Number(record.times) || 0;
-  const landId = Number(record.landId) || 0;
   const parts = [];
 
   if (actionType === 1 || actionType === 13) {
@@ -142,7 +143,6 @@ function buildActionDetail(record) {
   }
 
   // 官方协议中字段 11 实际为头像框消息，仅在合理地块编号范围内展示
-  if (landId > 0 && landId <= 64) parts.push(`地块 ${landId}`);
 
   return parts.join(' · ');
 }
@@ -170,13 +170,7 @@ function normalizeInteractRecord(raw, index = 0) {
   const cropCount = toNum(raw && raw.crop_count);
   const times = toNum(raw && raw.times);
   const level = toNum(raw && raw.level);
-  const fromType = toNum(raw && raw.from_type);
   const serverTimeSec = toTimeSec(raw && raw.server_time);
-  const extra = (raw && raw.extra) || {};
-  const landId = toNum(extra.land_id);
-  const flag1 = toNum(extra.flag1);
-  const flag2 = toNum(extra.flag2);
-
   const putSocialItemId = toNum(raw && raw.put_social_item_id);
   const putSocialItemNum = toNum(raw && raw.put_social_item_num);
   const socialItemName = resolveItemName(putSocialItemId);
@@ -205,11 +199,13 @@ function normalizeInteractRecord(raw, index = 0) {
     cropName,
     cropCount,
     times,
-    fromType,
     level,
-    landId,
-    flag1,
-    flag2,
+    authorizedStatus: toNum(raw?.authorized_status),
+    hostType: toNum(raw?.host_type),
+    avatarFrames: (raw?.equip_avatar_frames || []).map(f => ({
+      id: String(f.id), type: toNum(f.type), count: toNum(f.count), isNew: !!f.is_new,
+      priority: toNum(f.priority), expireTime: toNum(f.expire_time),
+    })),
     putSocialItemId,
     putSocialItemNum,
     socialItemName,
@@ -231,7 +227,7 @@ function normalizeInteractRecord(raw, index = 0) {
 /**
  * 获取互动记录（单路由，未知错误立即停手）
  */
-async function fetchInteractReply() {
+async function fetchInteractReply(scene) {
   if (!types.InteractRecordsRequest || !types.InteractRecordsReply) {
     throw new Error('访客记录 proto 未加载');
   }
@@ -246,7 +242,7 @@ async function fetchInteractReply() {
   lastFetchInteractTime = Date.now();
 
   const request = types.InteractRecordsRequest.encode(
-    types.InteractRecordsRequest.create({})
+    types.InteractRecordsRequest.create({ global_scene_id: scene })
   ).finish();
 
   const [service, method] = RPC_ROUTE;
@@ -269,19 +265,22 @@ async function fetchInteractReply() {
  * 获取并标准化互动记录列表
  * 按时间降序 → 访客ID降序 → 操作类型降序排列
  */
-async function getInteractRecords() {
+async function getInteractRecords(scene = 1) {
+  if (scene !== 1 && scene !== 2) throw new Error('访客场景无效');
+  if (!scenes.has(scene)) scenes.set(scene, {});
+  const state = scenes.get(scene);
   const now = Date.now();
-  if (interactRecordsCache && now - interactRecordsCacheAt < INTERACT_RECORDS_CACHE_MS) {
-    return interactRecordsCache;
+  if (state.records && now - state.cachedAt < INTERACT_RECORDS_CACHE_MS) {
+    return state.records;
   }
-  if (interactRecordsInFlight) return interactRecordsInFlight;
-  if (now < interactRecordsRetryAfter) {
+  if (state.pending) return state.pending;
+  if (now < state.retryAfter) {
     throw new Error('访客记录接口暂停请求，请稍后再试');
   }
 
   const pending = (async () => {
     try {
-      const reply = await fetchInteractReply();
+      const reply = await fetchInteractReply(scene);
       const records = Array.isArray(reply && reply.records) ? reply.records : [];
       const normalized = records
         .map((raw, idx) => normalizeInteractRecord(raw, idx))
@@ -291,21 +290,21 @@ async function getInteractRecords() {
             b.visitorGid - a.visitorGid ||
             b.actionType - a.actionType
         );
-      interactRecordsCache = normalized;
-      interactRecordsCacheAt = Date.now();
-      interactRecordsRetryAfter = 0;
+      state.records = normalized;
+      state.cachedAt = Date.now();
+      state.retryAfter = 0;
       return normalized;
     } catch (err) {
-      interactRecordsRetryAfter = Date.now() + INTERACT_RECORDS_CACHE_MS;
+      state.retryAfter = Date.now() + INTERACT_RECORDS_CACHE_MS;
       throw err;
     }
   })();
 
-  interactRecordsInFlight = pending;
+  state.pending = pending;
   try {
     return await pending;
   } finally {
-    if (interactRecordsInFlight === pending) interactRecordsInFlight = null;
+    if (state.pending === pending) state.pending = null;
   }
 }
 
@@ -313,6 +312,7 @@ module.exports = {
   INTERACT_RECORDS_CACHE_MS,
   getActionLabel,
   buildActionDetail,
+  invalidateInteractRecords,
   normalizeInteractRecord,
   getInteractRecords,
 };

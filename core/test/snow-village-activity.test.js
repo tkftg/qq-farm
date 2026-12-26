@@ -702,3 +702,31 @@ test('琼酿换万金兼容 12-23 新增 DoubleRewardsStepAll (cmd=131, field 23
   assert.equal(decodedRsp.double_rewards_step_all.steps.length, 2);
   assert.equal(decodedRsp.double_rewards_step_all.steps[1].finished, true);
 });
+
+test('商店历史按 123 和字段 222 区分远端明细与远端空记录', async (t) => {
+  const { ops, replies, run } = await snowFixture(t);
+  replies[123] = { shop_get_exchange_record: { records: [
+    { timestamp: 1798099000, awards: [{ id: 204014, count: 1 }], costs: [{ id: 1001, count: 35 }] },
+  ] } };
+  const history = await run('getExchanges');
+  assert.ok(ops[0].shop_get_exchange_record);
+  assert.equal(history.remote, true);
+  assert.equal(history.records[0].timestamp, 1798099000);
+  assert.equal(history.records[0].costs[0].count, 35);
+  assert.equal(history.records[0].awards[0].itemId, 204014);
+  replies[123] = { shop_get_exchange_record: {} };
+  const empty = await run('getExchanges');
+  assert.equal(empty.remote, true);
+  assert.deepEqual(empty.records, []);
+});
+
+test('商店提前结束不查询兑换记录，合并历史只发祈愿请求', async t => {
+  const { shop, deps, ops, replies, run } = await snowFixture(t);
+  shop.head.end_time = deps.nowMs() / 1000 - 1;
+  await assert.rejects(run('getExchanges'), /未开放/);
+  assert.equal(ops.length, 0);
+  replies[107] = { wish_get_history: { records: [] } };
+  await run('getHistory', { includeExchanges: true });
+  assert.equal(ops.length, 1);
+  assert.notEqual(Number(ops[0].cmd), 123);
+});

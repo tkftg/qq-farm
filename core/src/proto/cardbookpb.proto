@@ -80,6 +80,7 @@ message UnlockCardByFragmentReply {
 
 message ClaimBookProgressRewardRequest {
     int64 reward_id = 1;
+    int32 book_id = 2;
 }
 
 message ClaimBookProgressRewardReply {

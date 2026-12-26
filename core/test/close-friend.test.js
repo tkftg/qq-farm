@@ -29,7 +29,7 @@ function loadCloseFriendWithMocks({ sendMsgAsync, bagItems = [], lands = [], aut
         getBagItems: bag => bag?.items || [],
     };
     const fakeFriendApi = {
-        enterFriendFarm: async () => ({ lands }),
+        enterFriendFarm: async gid => ({ lands, basic: { gid } }),
         leaveFriendFarm: async () => ({}),
     };
 
@@ -199,7 +199,7 @@ test('helpPlantFriend 与 helpHarvestFriend 严格经 CheckCanHelp 校验并发�
                 assert.equal(dec.mode, 3);
                 assert.equal(Number(dec.host_gid), 20002);
                 assert.deepEqual(dec.land_ids.map(Number), [3]);
-                return { body: types.HarvestReply.encode(types.HarvestReply.create({})).finish() };
+                return { body: types.HarvestReply.encode(types.HarvestReply.create({ land: [{ id: 3, unlocked: true }] })).finish() };
             }
             return { body: Buffer.alloc(0) };
         },
@@ -251,4 +251,65 @@ test('密友 HTTP 路由参数校验、权限拦截与转发', async () => {
     await routes.post['/api/close-friends/help-plant']({ body: { gid: 20002, seedId: 20001 } }, rHelp.res);
     assert.equal(rHelp.out.statusCode, 200);
     assert.deepEqual(calls[1], ['helpPlant', '1', 20002, { seedId: 20001, landIds: null }]);
+});
+
+test('密友帮收只计回包确认地块，警告优先，空回包不重发', async () => {
+    await loadProto();
+    let calls = 0;
+    const service = loadCloseFriendWithMocks({
+        lands: [1, 2, 3].map(id => ({ id, unlocked: true, plant: { id: 1020001, phases: [{ phase: 6 }] } })),
+        sendMsgAsync: async (_svc, method) => {
+            if (method === 'CheckCanHelp') return { body: types.CheckCanHelpReply.encode({ can_help_harvest: true }).finish() };
+            assert.equal(method, 'Harvest');
+            return { body: types.HarvestReply.encode(++calls === 1
+                ? { land: [{ id: 1 }, { id: 2 }], warnings: { 2: '作物已收获' } } : {}).finish() };
+        },
+    });
+    const first = await service.helpHarvestFriend(20002);
+    assert.deepEqual(first.landIds, [1]);
+    assert.equal(first.failedCount, 1);
+    assert.equal(first.unconfirmedCount, 1);
+    const second = await service.helpHarvestFriend(20002);
+    assert.equal(second.ok, false);
+    assert.equal(second.unconfirmedCount, 3);
+    assert.equal(calls, 2);
+});
+
+test('帮铲枯株需密友授权，预览后重新校验且只能确认一次', async () => {
+    await loadProto();
+    const lands = [7, 6, 2].map((phase, i) => ({
+        id: i + 1, unlocked: true, plant: { id: 1020001, phases: [{ phase }] },
+    }));
+    let allowed = true;
+    let writes = 0;
+    const service = loadCloseFriendWithMocks({
+        lands,
+        sendMsgAsync: async (_svc, method, bytes) => {
+            if (method === 'GetCloseFriends') return { body: types.CloseFriendGetCloseFriendsReply.encode({
+                is_open: true, close_friends: [{ gid: 20002 }],
+            }).finish() };
+            if (method === 'CheckCanHelp') return { body: types.CheckCanHelpReply.encode({ can_help_harvest: allowed }).finish() };
+            assert.equal(method, 'RemovePlant');
+            const req = types.RemovePlantRequest.decode(bytes);
+            assert.equal(req.mode, 2);
+            assert.equal(Number(req.host_gid), 20002);
+            assert.deepEqual(req.land_ids.map(Number), [1]);
+            writes++;
+            return { body: types.RemovePlantReply.encode({ land: [{ id: 1 }] }).finish() };
+        },
+    });
+    await assert.rejects(service.previewDeadLands(10001), /其他密友/);
+    const first = await service.previewDeadLands(20002);
+    assert.deepEqual(first.landIds, [1]);
+    lands[0].plant.phases[0].phase = 2;
+    await assert.rejects(service.clearDeadLands(20002, first.ticket), /变化/);
+    lands[0].plant.phases[0].phase = 7;
+    const second = await service.previewDeadLands(20002);
+    allowed = false;
+    await assert.rejects(service.clearDeadLands(20002, second.ticket), /未授权/);
+    allowed = true;
+    const third = await service.previewDeadLands(20002);
+    assert.equal((await service.clearDeadLands(20002, third.ticket)).ok, true);
+    await assert.rejects(service.clearDeadLands(20002, third.ticket), /失效/);
+    assert.equal(writes, 1);
 });

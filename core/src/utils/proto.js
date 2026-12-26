@@ -108,6 +108,8 @@ async function performLoad() {
     resolved.AllLandsRequest = newRoot.lookupType('gamepb.plantpb.AllLandsRequest');
     resolved.AllLandsReply = newRoot.lookupType('gamepb.plantpb.AllLandsReply');
     resolved.HarvestRequest = newRoot.lookupType('gamepb.plantpb.HarvestRequest');
+    resolved.RefreshLandsRequest = newRoot.lookupType('gamepb.plantpb.RefreshLandsRequest');
+    resolved.RefreshLandsReply = newRoot.lookupType('gamepb.plantpb.RefreshLandsReply');
     resolved.HarvestReply = newRoot.lookupType('gamepb.plantpb.HarvestReply');
     resolved.WaterLandRequest = newRoot.lookupType('gamepb.plantpb.WaterLandRequest');
     resolved.WaterLandReply = newRoot.lookupType('gamepb.plantpb.WaterLandReply');
@@ -352,7 +354,8 @@ async function performLoad() {
     resolved.FriendApplicationReceivedNotify = newRoot.lookupType('gamepb.friendpb.FriendApplicationReceivedNotify');
     resolved.FriendAddedNotify = newRoot.lookupType('gamepb.friendpb.FriendAddedNotify');
     resolved.InteractRecordsRequest = newRoot.lookupType('gamepb.interactpb.InteractRecordsRequest');
-    resolved.InteractRecordsReply = newRoot.lookupType('gamepb.interactpb.InteractRecordsReply');
+    resolved.InteractNewRecordNotify = newRoot.lookupType('gamepb.interactpb.InteractNewRecordNotify');
+        resolved.InteractRecordsReply = newRoot.lookupType('gamepb.interactpb.InteractRecordsReply');
     resolved.ItemNotify = newRoot.lookupType('gamepb.itempb.ItemNotify');
     resolved.GoodsUnlockNotify = newRoot.lookupType('gamepb.shoppb.GoodsUnlockNotify');
     resolved.RefreshShopNotify = newRoot.lookupType('gamepb.shoppb.RefreshShopNotify');

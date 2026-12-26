@@ -622,6 +622,13 @@ function categoryRank(item) {
   return index < 0 ? DECOR_ORDER.length : index;
 }
 
+function canReadShop(live, timing, nowSec) {
+  const head = live.shopNode?.head;
+  return !!head && timing.inExchangeWindow
+    && (!num64(head.begin_time) || nowSec >= num64(head.begin_time))
+    && (!num64(head.end_time) || nowSec < num64(head.end_time));
+}
+
 function normalizeShopGoods(rawShop, inventory) {
   const goods = [];
   for (const g of list(rawShop?.goods)) {
@@ -860,7 +867,7 @@ async function getSnowVillageActivity(customDeps = {}) {
       specialPool: pools.specialPool.map(withOwnership),
     },
     shop: {
-      available: !!live.shopNode,
+      available: canReadShop(live, timing, nowSec),
       goods: shopGoods,
       ticketGoods,
       exchangeGoods,
@@ -996,18 +1003,17 @@ async function operateTicket(action, input, deps) {
 async function getExchanges(live, deps) {
   const shopId = num64(live.shopNode?.head?.activity_id);
   if (!shopId) fail('SNOW_VILLAGE_SHOP_UNAVAILABLE', '当前未下发兑换商店');
-  // PC QQ afb62 的 ActivityManager 发送 cmd=123，但 activitypb 未声明该 oneof。
-  // 221 属于另一个活动 GiftShop，不可用于雪乡。以商城累计数量和本次已确认回包兜底。
+  // 商店历史与祈愿历史独立；旧服无明细时仅展示已核实的兑换。
   let remote;
   try {
-    const reply = await sendSnowVillageOperate(shopId, 123, null, null, deps);
+    const reply = await sendSnowVillageOperate(shopId, 123, 'shop_get_exchange_record', {}, deps);
     remote = reply.shop_get_exchange_record?.records;
   } catch {
     // 查询失败不影响查看本次确认的兑换。
   }
   deps.checkSession?.();
   const records = Array.isArray(remote)
-    ? remote.map(r => ({ timestamp: num64(r.timestamp), awards: list(r.awards).map(normalizeItem).filter(Boolean) }))
+    ? remote.map(r => ({ timestamp: num64(r.timestamp), costs: list(r.costs).map(normalizeItem).filter(Boolean), awards: list(r.awards).map(normalizeItem).filter(Boolean) }))
     : exchangeHistory.filter(r => r.shopActivityId === shopId);
   const totals = list(live.shopNode.shop?.goods).filter(g => !g.is_hide && !num64(g.bonus_need) && num64(g.purchased_count) > 0)
     .map(g => ({ name: trimTo(g.name, 60) || '#' + g.id, count: num64(g.purchased_count) }));
@@ -1044,7 +1050,10 @@ async function operateSnowVillage(action, input = {}, customDeps = {}) {
     const timing = computeTiming(live.wishNode?.head || live.rootHead, nowSec);
 
     checkSession();
-    if (act === 'getExchanges') return await getExchanges(live, deps);
+    if (act === 'getExchanges') {
+      if (!canReadShop(live, timing, nowSec)) fail('SNOW_VILLAGE_SHOP_UNAVAILABLE', '兑换商店当前未开放');
+      return await getExchanges(live, deps);
+    }
     if (['claimWelcome', 'shareGift', 'receiveGift', 'claimTicket', 'claimMilestones', 'getTicketOffer'].includes(act) && !timing.inWishWindow) {
       fail('SNOW_VILLAGE_CLOSED', '当前不在活动开放时间内，延期期间仅可兑换');
     }
@@ -1167,7 +1176,7 @@ async function operateSnowVillage(action, input = {}, customDeps = {}) {
       }));
       // SkinLotteryControl.reqHistory 同时请求祈愿和商店，按发生时间合并。
       let exchangeSource = 'none';
-      if (safeInput.includeExchanges === true && live.shopNode) {
+      if (safeInput.includeExchanges === true && canReadShop(live, timing, nowSec)) {
         const exchange = await getExchanges(live, deps);
         exchangeSource = exchange.remote ? 'official' : 'session';
         for (const entry of exchange.records) {

@@ -342,6 +342,15 @@ message WishSetSettleShownReq {
 
 message WishSetSettleShownRsp {}
 
+// PC QQ c28a6 商店兑换历史。与 GiftShop 的 221 独立。
+message ShopGetExchangeRecordReq {}
+message ShopExchangeRecord {
+    int64 timestamp = 1;
+    repeated corepb.Item awards = 2;
+    repeated corepb.Item costs = 3;
+}
+message ShopGetExchangeRecordRsp { repeated ShopExchangeRecord records = 1; }
+
 message SnowVillageOperateRequest {
     int64 id = 1;
     int64 cmd = 2;
@@ -351,6 +360,7 @@ message SnowVillageOperateRequest {
     ShareRewardResolveArkReq share_reward_resolve = 156;
     ShareRewardClaimMilestonesReq share_reward_claim_milestones = 154;
     ShareRewardGetLogsReq share_reward_get_logs = 155;
+    ShopGetExchangeRecordReq shop_get_exchange_record = 222;
     WishDoReq wish_do = 231;
     WishGetHistoryReq wish_get_history = 232;
     WishSetSkipAnimReq wish_set_skip_anim = 233;
@@ -368,6 +378,7 @@ message SnowVillageOperateReply {
     ShareRewardResolveArkRsp share_reward_resolve = 156;
     ShareRewardClaimMilestonesRsp share_reward_claim_milestones = 154;
     ShareRewardGetLogsRsp share_reward_get_logs = 155;
+    ShopGetExchangeRecordRsp shop_get_exchange_record = 222;
     WishDoRsp wish_do = 231;
     WishGetHistoryRsp wish_get_history = 232;
     WishSetSkipAnimRsp wish_set_skip_anim = 233;

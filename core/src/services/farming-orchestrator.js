@@ -6,7 +6,7 @@ const { recordOperation } = require('./stats');
 const { recordEvent } = require('./daily-events');
 const { createScheduler } = require('./scheduler');
 const { getAllLands, harvest, farming, unlockLand, upgradeLand } = require('./farm-api');
-const { analyzeLands, resolveRemovableHarvestedLands } = require('./farm-land-analyzer');
+const { analyzeLands, resolveRemovableHarvestedLands, invalidatePanelLandsCache } = require('./farm-land-analyzer');
 const { mergeOwnPlantedLands } = require('./planted-exp-efficiency');
 const { runFertilizerByConfig } = require('./farm-fertilizer');
 const { autoPlantEmptyLands } = require('./planting-service');
@@ -634,6 +634,7 @@ function startFarmCheckLoop(options = {}) {
 
 /** 收到地块变化推送时的响应 */
 function onLandsChangedPush(lands) {
+  invalidatePanelLandsCache?.();
   mergeOwnPlantedLands(lands);
   // 自家农场地块推送里 social_items 的 owner_gid/created_at = 谁在我家放
   // 了道具+何时放（2026-09-22 好友活跃证据，零成本搭车）。

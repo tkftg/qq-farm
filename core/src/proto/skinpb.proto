@@ -96,3 +96,8 @@ message SkinExt {
     Skin skin = 1;
     int64 active_time = 2;
 }
+
+message GetSkinEffectTypeParamsRequest {}
+message GetSkinEffectTypeParamsReply {
+    map<int64, SkinSetEffectTypeParams> effect_type_params = 1;
+}
