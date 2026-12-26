@@ -45,11 +45,13 @@ const showPool = ref(false)
 const showHistory = ref(false)
 const showShareLogs = ref(false)
 
+const wishOpen = computed(() => props.activity?.onlineFound && props.activity.wish.available && props.activity.timing.inWishWindow)
+const shareOpen = computed(() => props.activity?.onlineFound && props.activity.shareReward?.available && props.activity.shareReward.open && props.activity.timing.inWishWindow)
 const busy = computed(() => Boolean(props.loading || props.operating || !props.activity))
 const wish = computed(() => props.activity?.wish || null)
 const inventory = computed(() => props.activity?.inventory || null)
 const farmCheck = computed(() => props.activity?.farmCheck || null)
-const shop = computed(() => props.activity?.shop || null)
+const shop = computed(() => props.activity?.onlineFound && props.activity.timing.inExchangeWindow && props.activity.shop?.available ? props.activity.shop : null)
 const shareReward = computed(() => props.activity?.shareReward || null)
 
 const specialPercent = computed(() => {
@@ -165,10 +167,10 @@ const countdown = computed(() => {
   const timing = props.activity?.timing
   if (!timing || timing.phase === 'ended')
     return ''
-  const target = timing.phase === 'upcoming' ? timing.beginTime : timing.inWishWindow ? timing.settleStartTime : timing.endTime
+  const target = timing.inWishWindow ? timing.settleStartTime : timing.endTime
   const left = Math.max(0, target - clock.value)
-  const prefix = timing.phase === 'upcoming' ? '距开始' : timing.inWishWindow ? '祈愿剩余' : '兑换剩余'
-  return prefix + ' ' + Math.floor(left / 86400) + ' 天 ' + Math.floor(left / 3600) % 24 + ' 时 ' + Math.floor(left / 60) % 60 + ' 分'
+  const prefix = timing.inWishWindow ? '祈愿剩余' : '兑换剩余'
+  return `${prefix} ${Math.floor(left / 86400)} 天 ${Math.floor(left / 3600) % 24} 时 ${Math.floor(left / 60) % 60} 分`
 })
 onMounted(() => {
   tick = setInterval(() => {
@@ -179,7 +181,7 @@ onMounted(() => {
     const { beginTime, endTime, settleStartTime, phase } = data.timing
     const now = clock.value
     const expected = now < beginTime ? 'upcoming' : now >= endTime ? 'ended' : now >= settleStartTime ? 'settling' : 'active'
-    if (phase !== expected || (!data.onlineFound && expected === 'active'))
+    if (phase !== expected)
       emit('refresh')
   }, 30000)
 })
@@ -209,14 +211,16 @@ function selectShortage(cost: number) {
 }
 
 function buyGoods(item: SnowVillageShopGoods) {
-  const count = item.isTicketGoods ? packCount.value : item.maxCount > 1
-    ? Number(window.prompt('兑换数量（1 至 ' + item.maxCount + '）', '1'))
-    : 1
+  const count = item.isTicketGoods
+    ? packCount.value
+    : item.maxCount > 1
+      ? Number(window.prompt(`兑换数量（1 至 ${item.maxCount}）`, '1'))
+      : 1
   if (!Number.isInteger(count) || count < 1 || count > item.maxCount || !item.costs.length)
     return
-  const cost = item.costs.map(c => c.name + ' ×' + c.count * count).join('、')
-  const reward = item.awards.map(i => i.name + ' ×' + i.count * count).join('、')
-  if (!window.confirm('确认消耗 ' + cost + ' 换取 ' + (reward || item.name + ' ×' + count) + '？'))
+  const cost = item.costs.map(c => `${c.name} ×${c.count * count}`).join('、')
+  const reward = item.awards.map(i => `${i.name} ×${i.count * count}`).join('、')
+  if (!window.confirm(`确认消耗 ${cost} 换取 ${reward || `${item.name} ×${count}`}？`))
     return
   emit('operate', 'shopBuy', { goodsId: item.id, count, costs: item.costs.map(c => [c.itemId, c.count]) })
 }
@@ -228,7 +232,7 @@ function handleLoadShareLogs(tab = 1) {
 </script>
 
 <template>
-  <div v-if="activity && wish && inventory && farmCheck" class="space-y-4">
+  <div v-if="activity?.onlineFound && (activity.timing.inWishWindow || activity.timing.inExchangeWindow) && wish && inventory && farmCheck" class="space-y-4">
     <!-- 顶部活动概览 -->
     <div class="module-card">
       <div class="flex flex-wrap items-start justify-between gap-3">
@@ -245,10 +249,10 @@ function handleLoadShareLogs(tab = 1) {
                   ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'
                   : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200'"
             >
-              {{ activity.onlineFound || activity.timing.phase !== 'active' ? activity.timing.phaseLabel : '当前账号尚未下发活动' }}
+              {{ activity.timing.phaseLabel }}
             </span>
             <span
-              v-if="shareReward?.hasClaimableMilestone"
+              v-if="shareOpen && shareReward?.hasClaimableMilestone"
               class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs text-emerald-700 font-medium dark:bg-emerald-900/40 dark:text-emerald-300"
             >
               福气奖励可领
@@ -271,7 +275,7 @@ function handleLoadShareLogs(tab = 1) {
       </div>
 
       <!-- 资产总览 -->
-      <div class="grid grid-cols-2 mt-4 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div class="grid grid-cols-2 mt-4 gap-3 lg:grid-cols-5 sm:grid-cols-3">
         <div class="rounded-xl bg-sky-50/80 p-3 dark:bg-sky-950/30">
           <div class="text-xs text-sky-700 dark:text-sky-300">
             祈愿券（永久保留）
@@ -317,8 +321,8 @@ function handleLoadShareLogs(tab = 1) {
         </div>
       </div>
 
-      <!-- 挂机雪乡变异白嫖体检 -->
       <div
+        v-if="wishOpen"
         class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-xs"
         :class="farmCheck.status === 'optimal'
           ? 'bg-emerald-50/80 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200'
@@ -348,7 +352,7 @@ function handleLoadShareLogs(tab = 1) {
       <!-- 折叠规则说明 -->
       <div v-if="showRules && activity.ruleSections.length" class="mt-4 border-t border-gray-200/70 pt-3 text-xs text-gray-600 space-y-3 dark:border-gray-700/60 dark:text-gray-300">
         <div v-for="sec in activity.ruleSections" :key="sec.id">
-          <div class="mb-1 font-semibold text-gray-800 dark:text-gray-100">
+          <div class="mb-1 text-gray-800 font-semibold dark:text-gray-100">
             {{ sec.title }}
           </div>
           <ul class="list-disc pl-4 space-y-1">
@@ -360,14 +364,18 @@ function handleLoadShareLogs(tab = 1) {
       </div>
     </div>
 
-    <div class="module-card space-y-3">
+    <div v-if="wishOpen" class="module-card space-y-3">
       <h3 class="text-base font-bold">
         活动自动化
       </h3>
       <div v-for="opt in options" :key="opt.key" class="flex items-center justify-between gap-4">
         <div>
-          <div class="text-sm font-medium">{{ opt.title }}</div>
-          <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ opt.tip }}</div>
+          <div class="text-sm font-medium">
+            {{ opt.title }}
+          </div>
+          <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            {{ opt.tip }}
+          </div>
         </div>
         <BaseSwitch
           :model-value="automation?.[opt.key] ?? activity.automation[opt.field]"
@@ -375,42 +383,52 @@ function handleLoadShareLogs(tab = 1) {
           @update:model-value="setOption(opt.key, $event)"
         />
       </div>
-      <p v-if="activity.automation.status" class="text-xs text-sky-600 dark:text-sky-300">{{ activity.automation.status }}</p>
+      <p v-if="activity.automation.status" class="text-xs text-sky-600 dark:text-sky-300">
+        {{ activity.automation.status }}
+      </p>
       <div v-for="drop in farmCheck.drops" :key="drop.id" class="text-xs text-emerald-600 dark:text-emerald-400">
-        {{ drop.desc || drop.item?.name || '雪乡变异掉落' }} · 已掉落 {{ drop.count }}{{ drop.limit ? '/' + drop.limit : '' }}
+        {{ drop.desc || drop.item?.name || '雪乡变异掉落' }} · 已掉落 {{ drop.count }}{{ drop.limit ? `/${drop.limit}` : '' }}
       </div>
-      <div v-if="activity.onlineFound && activity.timing.inWishWindow" class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200/60 pt-3 dark:border-gray-700">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200/60 pt-3 dark:border-gray-700">
         <div class="text-sm">
           免费祈愿券
           <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
             在 PC QQ「商城 → 礼包商城 → 雪乡分享有礼」分享，好友点击后可领取 1 张祈愿券，每日限 1 次。
           </p>
-          <p v-if="ticket === null" class="mt-1 text-xs">当前商城未下发助力商品</p>
+          <p v-if="ticket === null" class="mt-1 text-xs">
+            当前商城未下发助力商品
+          </p>
           <p v-else-if="ticket" class="mt-1 text-xs">
             {{ ticket.name }} <span v-if="ticket.remaining != null">· 剩余 {{ ticket.remaining }}/{{ ticket.limit }}</span> · {{ ticket.expired ? '已过期' : ticket.soldOut ? '今日已领完' : !ticket.ready ? '等待分享助力' : ticket.safe ? '可以领取' : '无法确认免费，请在游戏内核对' }}
           </p>
         </div>
         <div class="flex gap-2">
-          <BaseButton size="sm" variant="secondary" :disabled="busy" @click="runTool('getTicketOffer')">查询助力</BaseButton>
-          <BaseButton v-if="ticket?.canClaim" size="sm" :disabled="busy" @click="runTool('claimTicket', { id: ticket.id })">领免费券</BaseButton>
+          <BaseButton size="sm" variant="secondary" :disabled="busy" @click="runTool('getTicketOffer')">
+            查询助力
+          </BaseButton>
+          <BaseButton v-if="ticket?.canClaim" size="sm" :disabled="busy" @click="runTool('claimTicket', { id: ticket.id })">
+            领免费券
+          </BaseButton>
         </div>
       </div>
-      <div v-if="wish.available && activity.timing.inWishWindow" class="flex items-center justify-between text-sm">
+      <div class="flex items-center justify-between text-sm">
         跳过游戏内祈愿动画
         <BaseSwitch :model-value="wish.skipAnim" :disabled="busy" @update:model-value="emit('operate', 'setSkipAnim', { value: !!$event })" />
       </div>
-      <BaseButton v-if="wish.available && activity.timing.phase === 'settling' && !wish.settleShown" size="sm" :disabled="busy" @click="emit('operate', 'markSettlement', {})">
-        确认已查看活动结算
+    </div>
+    <BaseButton v-if="wish.available && activity.timing.phase === 'settling' && !wish.settleShown" size="sm" :disabled="busy" @click="emit('operate', 'markSettlement', {})">
+      确认已查看活动结算
+    </BaseButton>
+
+    <div v-if="activity.welcome && !activity.welcome.claimed && activity.timing.inWishWindow" class="module-card flex flex-wrap items-center justify-between gap-2 text-sm">
+      <span>迎新赠券 · {{ activity.welcome.items.map(i => `${i.name} ×${i.count}`).join('、') }}</span>
+      <BaseButton size="sm" :disabled="busy" @click="emit('operate', 'claimWelcome', {})">
+        领取迎新奖励
       </BaseButton>
     </div>
 
-    <div v-if="activity.welcome && !activity.welcome.claimed && activity.timing.inWishWindow" class="module-card flex flex-wrap items-center justify-between gap-2 text-sm">
-      <span>迎新赠券 · {{ activity.welcome.items.map(i => i.name + ' ×' + i.count).join('、') }}</span>
-      <BaseButton size="sm" :disabled="busy" @click="emit('operate', 'claimWelcome', {})">领取迎新奖励</BaseButton>
-    </div>
-
     <!-- 雪乡祈愿区 -->
-    <div class="module-card space-y-4">
+    <div v-if="wish.available" class="module-card space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 class="text-base text-gray-900 font-bold dark:text-white">
@@ -425,7 +443,6 @@ function handleLoadShareLogs(tab = 1) {
             {{ showPool ? '隐藏奖池概率' : '查看奖池概率' }}
           </BaseButton>
           <BaseButton
-            v-if="activity.onlineFound && wish.available"
             variant="secondary"
             size="sm"
             :loading="operating === 'getHistory'"
@@ -439,23 +456,23 @@ function handleLoadShareLogs(tab = 1) {
       <!-- 特殊祈愿保底进度 -->
       <div class="rounded-xl bg-slate-50/80 p-3 dark:bg-slate-900/40">
         <div class="flex items-center justify-between text-xs">
-          <span class="font-medium text-gray-700 dark:text-gray-200">
+          <span class="text-gray-700 font-medium dark:text-gray-200">
             特殊祈愿进度（每累计 10 次额外赠 1 次特殊祈愿，不扣券）
           </span>
-          <span class="font-semibold text-sky-600 dark:text-sky-300">
+          <span class="text-sky-600 font-semibold dark:text-sky-300">
             {{ wish.specialProgress }} / {{ wish.specialThreshold }}（再召唤 {{ wish.specialRemaining }} 次触发）
           </span>
         </div>
         <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
           <div
-            class="h-full rounded-full bg-gradient-to-r from-sky-400 to-indigo-500 transition-all"
+            class="h-full rounded-full from-sky-400 to-indigo-500 bg-gradient-to-r transition-all"
             :style="{ width: `${specialPercent}%` }"
           />
         </div>
       </div>
 
       <!-- 手动抽奖按钮 -->
-      <div class="flex flex-wrap items-center gap-3">
+      <div v-if="wishOpen" class="flex flex-wrap items-center gap-3">
         <BaseButton
           variant="primary"
           :disabled="busy || !wish.canWishSingle"
@@ -472,9 +489,6 @@ function handleLoadShareLogs(tab = 1) {
         >
           十连祈愿（消耗 {{ wish.tenCost }} 祈愿券）
         </BaseButton>
-        <span v-if="!activity.onlineFound" class="text-xs text-gray-500 dark:text-gray-400">
-          账号收到活动数据后可祈愿
-        </span>
       </div>
 
       <div v-if="ticketPack && inventory.available && activity.timing.inWishWindow && wish.dailyRemaining > 0 && inventory.ticketCount < wish.tenCost" class="flex flex-wrap gap-2">
@@ -487,12 +501,12 @@ function handleLoadShareLogs(tab = 1) {
       </div>
 
       <!-- 奖池概率折叠表 -->
-      <div v-if="showPool" class="space-y-3 border-t border-gray-200/70 pt-3 dark:border-gray-700/60">
+      <div v-if="showPool" class="border-t border-gray-200/70 pt-3 space-y-3 dark:border-gray-700/60">
         <div>
-          <div class="mb-2 text-xs font-semibold text-gray-700 dark:text-gray-200">
+          <div class="mb-2 text-xs text-gray-700 font-semibold dark:text-gray-200">
             常规奖池（{{ wish.normalPool.length }} 项）
           </div>
-          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          <div class="grid grid-cols-2 gap-2 lg:grid-cols-4 sm:grid-cols-3">
             <div
               v-for="item in wish.normalPool"
               :key="`normal-${item.goodsId}-${item.itemId}`"
@@ -510,10 +524,10 @@ function handleLoadShareLogs(tab = 1) {
           </div>
         </div>
         <div>
-          <div class="mb-2 text-xs font-semibold text-gray-700 dark:text-gray-200">
+          <div class="mb-2 text-xs text-gray-700 font-semibold dark:text-gray-200">
             特殊祈愿奖池（{{ wish.specialPool.length }} 项 · 套装概率 ×10 倍）
           </div>
-          <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          <div class="grid grid-cols-2 gap-2 lg:grid-cols-5 sm:grid-cols-3">
             <div
               v-for="item in wish.specialPool"
               :key="`special-${item.goodsId}-${item.itemId}`"
@@ -534,7 +548,7 @@ function handleLoadShareLogs(tab = 1) {
 
       <!-- 祈愿历史 -->
       <div v-if="showHistory && historyRecords" class="border-t border-gray-200/70 pt-3 dark:border-gray-700/60">
-        <div class="mb-2 flex items-center justify-between text-xs font-semibold text-gray-700 dark:text-gray-200">
+        <div class="mb-2 flex items-center justify-between text-xs text-gray-700 font-semibold dark:text-gray-200">
           <span>活动历史（{{ historyRecords.length }} 条）</span>
           <button class="text-sky-600 underline dark:text-sky-400" @click="showHistory = false">
             收起
@@ -543,7 +557,7 @@ function handleLoadShareLogs(tab = 1) {
         <div v-if="historyRecords.length === 0" class="text-xs text-gray-500">
           暂无祈愿或已确认的兑换记录
         </div>
-        <div v-else class="max-h-56 overflow-y-auto space-y-1.5 text-xs">
+        <div v-else class="max-h-56 overflow-y-auto text-xs space-y-1.5">
           <div
             v-for="(rec, idx) in historyRecords"
             :key="idx"
@@ -559,9 +573,11 @@ function handleLoadShareLogs(tab = 1) {
       </div>
     </div>
 
-    <section v-if="ticketPack && activity.timing.inWishWindow" ref="packSection" class="module-card space-y-3">
+    <section v-if="ticketPack && wishOpen" ref="packSection" class="module-card space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="text-base font-bold">祈愿券礼包</h3>
+        <h3 class="text-base font-bold">
+          祈愿券礼包
+        </h3>
         <span class="text-xs text-sky-700 dark:text-sky-300">钻石余额 {{ inventory.diamondCount ?? '未同步' }}</span>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -569,7 +585,9 @@ function handleLoadShareLogs(tab = 1) {
           购买份数
           <input v-model.number="packCount" type="number" min="1" :max="ticketPack.maxCount" step="1" class="ml-2 w-24 border rounded-lg bg-transparent px-2 py-1.5">
         </label>
-        <BaseButton size="sm" variant="secondary" :disabled="busy || ticketPack.soldOut" @click="packCount = 1">1 份</BaseButton>
+        <BaseButton size="sm" variant="secondary" :disabled="busy || ticketPack.soldOut" @click="packCount = 1">
+          1 份
+        </BaseButton>
         <BaseButton v-if="ticketPack.bonusRemaining > 0" size="sm" variant="secondary" :disabled="busy || ticketPack.maxCount < ticketPack.bonusRemaining" @click="packCount = ticketPack.bonusRemaining">
           补到满赠 · {{ ticketPack.bonusRemaining }} 份
         </BaseButton>
@@ -579,14 +597,18 @@ function handleLoadShareLogs(tab = 1) {
       </div>
       <div v-if="packValid" class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-sky-50 p-3 dark:bg-sky-950/40">
         <div class="text-sm">
-          <div>获得 {{ ticketPack.awards.map(a => a.name + ' ×' + (a.count * packCount).toLocaleString()).join('、') }}</div>
-          <div class="mt-1 text-xs">消耗 {{ ticketPack.costs.map(c => c.name + ' ×' + (c.count * packCount).toLocaleString()).join('、') || '价格未同步' }}</div>
+          <div>获得 {{ ticketPack.awards.map(a => `${a.name} ×${(a.count * packCount).toLocaleString()}`).join('、') }}</div>
+          <div class="mt-1 text-xs">
+            消耗 {{ ticketPack.costs.map(c => `${c.name} ×${(c.count * packCount).toLocaleString()}`).join('、') || '价格未同步' }}
+          </div>
         </div>
         <BaseButton size="sm" :disabled="busy || !ticketPack.canBuy || packCount > ticketPack.maxAffordable" @click="buyGoods(ticketPack)">
           {{ ticketPack.soldOut ? '已售罄' : !ticketPack.costs.length ? '价格未同步' : packCount > ticketPack.maxAffordable ? '余额不足' : '确认购买' }}
         </BaseButton>
       </div>
-      <p v-else class="text-xs text-amber-700">{{ ticketPack.soldOut ? '已售罄' : '请输入 1 至 ' + ticketPack.maxCount + ' 的整数' }}</p>
+      <p v-else class="text-xs text-amber-700">
+        {{ ticketPack.soldOut ? '已售罄' : `请输入 1 至 ${ticketPack.maxCount} 的整数` }}
+      </p>
     </section>
 
     <!-- 星尘兑换商店 -->
@@ -600,12 +622,12 @@ function handleLoadShareLogs(tab = 1) {
             共 {{ shop.exchangeGoods.length }} 件商品 · 延期期间仍可兑换
             <span v-if="shop.preview" class="ml-1 text-indigo-600 dark:text-indigo-300">
               {{ shop.preview.name }} 需 {{ shop.preview.price }} 星尘
-              <span v-if="shop.preview.shortage !== null">{{ shop.preview.shortage ? ' · 还差 ' + shop.preview.shortage : ' · 余额充足' }}</span>
+              <span v-if="shop.preview.shortage !== null">{{ shop.preview.shortage ? ` · 还差 ${shop.preview.shortage}` : ' · 余额充足' }}</span>
             </span>
           </div>
         </div>
       </div>
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div class="grid grid-cols-1 gap-3 lg:grid-cols-3 sm:grid-cols-2">
         <div
           v-for="item in shop.exchangeGoods"
           :key="item.id"
@@ -613,7 +635,7 @@ function handleLoadShareLogs(tab = 1) {
         >
           <div>
             <div class="flex items-center justify-between gap-2">
-              <span class="text-sm font-semibold text-gray-900 dark:text-white">{{ item.name }}</span>
+              <span class="text-sm text-gray-900 font-semibold dark:text-white">{{ item.name }}</span>
               <span
                 v-if="item.blockedByOwnership"
                 class="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
@@ -635,7 +657,7 @@ function handleLoadShareLogs(tab = 1) {
             </div>
           </div>
           <div class="mt-3 flex items-center justify-between gap-2">
-            <span class="text-xs font-medium text-indigo-700 dark:text-indigo-300">
+            <span class="text-xs text-indigo-700 font-medium dark:text-indigo-300">
               {{ item.costs.map(c => `${c.name} ×${c.count}`).join('、') || '价格未同步' }}
             </span>
             <BaseButton
@@ -652,24 +674,34 @@ function handleLoadShareLogs(tab = 1) {
       </div>
     </div>
 
-    <div v-if="shop?.available" class="module-card space-y-2 text-xs">
+    <div v-if="shop?.available" class="module-card text-xs space-y-2">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-bold">兑换记录</h3>
-        <BaseButton variant="secondary" size="sm" :disabled="busy" @click="runTool('getExchanges')">查询记录</BaseButton>
+        <h3 class="text-base font-bold">
+          兑换记录
+        </h3>
+        <BaseButton variant="secondary" size="sm" :disabled="busy" @click="runTool('getExchanges')">
+          查询记录
+        </BaseButton>
       </div>
       <template v-if="exchange">
-        <p v-if="!exchange.remote" class="text-gray-500 dark:text-gray-400">官方明细不可用。下方列出商店累计数量和本次运行已确认的兑换。</p>
-        <p v-for="(g, i) in exchange.totals" :key="i">{{ g.name }} · 累计 {{ g.count }} 次</p>
-        <p v-for="(r, i) in exchange.records" :key="i">
-          {{ formatTime(r.timestamp) }} · {{ r.name }} {{ r.awards.map(a => a.name + ' ×' + a.count).join('、') }}
-          <span v-if="r.costs?.length">（消耗 {{ r.costs.map(a => a.name + ' ×' + a.count).join('、') }}）</span>
+        <p v-if="!exchange.remote" class="text-gray-500 dark:text-gray-400">
+          官方明细不可用。下方列出商店累计数量和本次运行已确认的兑换。
         </p>
-        <p v-if="!exchange.records?.length && (exchange.remote || !exchange.totals?.length)">{{ exchange.remote ? '暂无兑换记录' : '本次运行暂无可核实的明细' }}</p>
+        <p v-for="(g, i) in exchange.totals" :key="i">
+          {{ g.name }} · 累计 {{ g.count }} 次
+        </p>
+        <p v-for="(r, i) in exchange.records" :key="i">
+          {{ formatTime(r.timestamp) }} · {{ r.name }} {{ r.awards.map(a => `${a.name} ×${a.count}`).join('、') }}
+          <span v-if="r.costs?.length">（消耗 {{ r.costs.map(a => `${a.name} ×${a.count}`).join('、') }}）</span>
+        </p>
+        <p v-if="!exchange.records?.length && (exchange.remote || !exchange.totals?.length)">
+          {{ exchange.remote ? '暂无兑换记录' : '本次运行暂无可核实的明细' }}
+        </p>
       </template>
     </div>
 
     <!-- 有福同享礼包与福气里程碑 -->
-    <div v-if="shareReward" class="module-card space-y-3">
+    <div v-if="shareOpen && shareReward" class="module-card space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 class="text-base text-gray-900 font-bold dark:text-white">
@@ -706,31 +738,43 @@ function handleLoadShareLogs(tab = 1) {
         </div>
       </div>
 
-      <div v-if="shareReward.available" class="space-y-3 text-xs">
+      <div v-if="shareReward.available" class="text-xs space-y-3">
         <div v-for="(gift, index) in shareReward.gifts" :key="gift.uid" class="rounded-xl bg-slate-50 p-3 dark:bg-slate-900/40">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span>礼包 {{ index + 1 }} · 已领取 {{ gift.claimed }}/{{ gift.limit }}</span>
             <div class="flex gap-2">
-              <BaseButton size="sm" variant="secondary" :disabled="busy" @click="runTool('getGiftDetail', { uid: gift.uid })">领取详情</BaseButton>
+              <BaseButton size="sm" variant="secondary" :disabled="busy" @click="runTool('getGiftDetail', { uid: gift.uid })">
+                领取详情
+              </BaseButton>
               <BaseButton size="sm" :disabled="busy || gift.claimed >= gift.limit || !shareReward.open" @click="runTool('shareGift', { uid: gift.uid })">
                 {{ gift.claimed >= gift.limit ? '已领完' : '生成分享参数' }}
               </BaseButton>
             </div>
           </div>
           <div v-if="giftInfo?.uid === gift.uid" class="mt-2 space-y-1">
-            <p v-if="!giftInfo.claimers?.length">暂无领取记录</p>
-            <p v-for="(person, i) in giftInfo.claimers" :key="i">{{ person.name }} · {{ person.rewards }} · {{ formatTime(person.time) }}</p>
+            <p v-if="!giftInfo.claimers?.length">
+              暂无领取记录
+            </p>
+            <p v-for="(person, i) in giftInfo.claimers" :key="i">
+              {{ person.name }} · {{ person.rewards }} · {{ formatTime(person.time) }}
+            </p>
           </div>
           <div v-if="sharedGift?.uid === gift.uid && sharedGift.query && shareReward.open" class="mt-3 space-y-2">
             <p>仅发给想邀请的好友。好友可粘贴到下方领取，原生 QQ 卡片请在游戏内发送。</p>
-            <input aria-label="分享参数" readonly :value="sharedGift.query" class="w-full rounded border border-gray-300 bg-transparent p-2" @focus="($event.target as HTMLInputElement).select()">
-            <BaseButton v-if="canShare" size="sm" @click="shareToFriend">分享给好友</BaseButton>
-            <BaseButton size="sm" variant="secondary" @click="copyGift">{{ copyLabel }}</BaseButton>
-            <BaseButton size="sm" variant="text" @click="sharedGift = undefined">收起</BaseButton>
+            <input aria-label="分享参数" readonly :value="sharedGift.query" class="w-full border border-gray-300 rounded bg-transparent p-2" @focus="($event.target as HTMLInputElement).select()">
+            <BaseButton v-if="canShare" size="sm" @click="shareToFriend">
+              分享给好友
+            </BaseButton>
+            <BaseButton size="sm" variant="secondary" @click="copyGift">
+              {{ copyLabel }}
+            </BaseButton>
+            <BaseButton size="sm" variant="text" @click="sharedGift = undefined">
+              收起
+            </BaseButton>
           </div>
         </div>
         <div v-if="shareReward.open" class="flex flex-wrap items-center gap-2">
-          <input v-model.trim="incoming" aria-label="好友礼包参数" placeholder="粘贴好友分享参数或含 ARK 参数的链接" autocomplete="off" maxlength="4096" class="min-w-0 flex-1 rounded-lg border border-gray-300 bg-transparent p-2.5">
+          <input v-model.trim="incoming" aria-label="好友礼包参数" placeholder="粘贴好友分享参数或含 ARK 参数的链接" autocomplete="off" maxlength="4096" class="min-w-0 flex-1 border border-gray-300 rounded-lg bg-transparent p-2.5">
           <BaseButton size="sm" :disabled="busy || !incoming || shareReward.dailyClaimedCount >= shareReward.dailyClaimLimit" @click="runTool('receiveGift', { query: incoming })">
             领取好友礼包
           </BaseButton>
@@ -739,7 +783,7 @@ function handleLoadShareLogs(tab = 1) {
 
       <div class="flex items-center justify-between rounded-xl bg-slate-50/80 px-4 py-2.5 dark:bg-slate-900/40">
         <div>
-          <div class="text-xs font-medium text-gray-800 dark:text-gray-100">
+          <div class="text-xs text-gray-800 font-medium dark:text-gray-100">
             自动领取有福同享福气里程碑（零消耗）
           </div>
           <div class="text-[11px] text-gray-500 dark:text-gray-400">
@@ -756,7 +800,7 @@ function handleLoadShareLogs(tab = 1) {
       <p v-if="nextTier && shareReward.open" class="text-xs text-gray-500 dark:text-gray-400">
         下一档 {{ nextTier.threshold }} 福气值 · 还差 {{ nextTier.threshold - shareReward.currentScore }} 点
       </p>
-      <div v-if="shareReward.milestones.length" class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <div v-if="shareReward.milestones.length" class="grid grid-cols-2 gap-2 lg:grid-cols-5 sm:grid-cols-3">
         <div
           v-for="tier in shareReward.milestones"
           :key="tier.tierId"
@@ -778,7 +822,7 @@ function handleLoadShareLogs(tab = 1) {
       </div>
 
       <div v-if="showShareLogs && shareLogs" class="border-t border-gray-200/70 pt-3 dark:border-gray-700/60">
-        <div class="mb-2 flex items-center justify-between text-xs font-semibold text-gray-700 dark:text-gray-200">
+        <div class="mb-2 flex items-center justify-between text-xs text-gray-700 font-semibold dark:text-gray-200">
           <span>有福同享领取记录（{{ shareLogs.length }} 条）</span>
           <button class="text-sky-600 underline dark:text-sky-400" @click="showShareLogs = false">
             收起
@@ -787,7 +831,7 @@ function handleLoadShareLogs(tab = 1) {
         <div v-if="shareLogs.length === 0" class="text-xs text-gray-500">
           暂无领取记录
         </div>
-        <div v-else class="max-h-48 overflow-y-auto space-y-1.5 text-xs">
+        <div v-else class="max-h-48 overflow-y-auto text-xs space-y-1.5">
           <div
             v-for="item in shareLogs"
             :key="item.seq"

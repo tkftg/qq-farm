@@ -9,7 +9,7 @@ const vue = require(path.join(web, 'node_modules/vue'));
 const compiler = require(path.join(web, 'node_modules/vue/compiler-sfc'));
 const ts = require(path.join(web, 'node_modules/typescript'));
 
-function renderScript(t, file, props = {}) {
+function renderScript(t, file, props = {}, overrides = {}) {
   const account = vue.reactive({ currentAccountId: 'A', currentAccount: {} });
   const friends = vue.reactive({ friends: [], fetchCloseFriendOverview: async () => {} });
   const calls = [];
@@ -21,12 +21,14 @@ function renderScript(t, file, props = {}) {
   const toast = { warning() {}, success() {}, error() {} };
   const deps = {
     'vue': { ...vue, onMounted() {} },
+    '@/router/chunk-recovery': { isChunkLoadError: () => false, recoverCurrentChunk: () => false },
     'pinia': { storeToRefs: vue.toRefs },
     '@/stores/account': { useAccountStore: () => account },
     '@/stores/friend': { useFriendStore: () => friends },
     '@/stores/status': { useStatusStore: () => vue.reactive({ status: {} }) },
     '@/stores/toast': { useToastStore: () => toast },
     '@/api': { __esModule: true, default: { get: queue, post: queue } },
+    ...overrides,
   };
   const source = fs.readFileSync(path.join(web, 'src/components', file), 'utf8');
   const isVue = file.endsWith('.vue');
@@ -123,4 +125,38 @@ test('tool requests ignore old responses and discard pending confirmation after 
   ui.settle(true);
   await vue.nextTick();
   assert.equal(calls.length, 2);
+});
+
+test('图鉴单买与一键购买在账号或图鉴类型变化时作废，只提交当前确认的订单', async (t) => {
+  const orders = [];
+  const apple = { name: '苹果', goodsId: 101, price: 30, canBuy: true };
+  const store = vue.reactive({
+    loading: false, buying: false, items: [apple, { goodsId: 102, price: 50, canBuy: true }],
+    summary: {}, clearIllustratedData() {}, fetchList() {},
+    async buySeed(...args) { orders.push(args); return { ok: true }; },
+    async buyAllSeeds(...args) { orders.push(args); return { ok: true }; },
+  });
+  const { ui, account } = renderScript(t, '../views/Illustrated.vue', {}, {
+    '@/stores/illustrated': { useIllustratedStore: () => store },
+    '@/utils/number-format': { formatGoldAmount: String },
+  });
+  ui.openPurchase(apple);
+  assert.match(ui.confirmMessage.value, /账号 A/);
+  account.currentAccountId = 'B';
+  assert.equal(ui.purchase.value, null);
+  await ui.runConfirmedAction();
+  ui.openPurchase();
+  assert.match(ui.confirmMessage.value, /80 金币/);
+  account.currentAccountId = 'A';
+  await ui.runConfirmedAction();
+  ui.openPurchase();
+  ui.illustratedType.value = 2;
+  await ui.runConfirmedAction();
+  assert.deepEqual(orders, []);
+
+  ui.openPurchase(apple);
+  await Promise.all([ui.runConfirmedAction(), ui.runConfirmedAction()]);
+  ui.openPurchase();
+  await ui.runConfirmedAction();
+  assert.deepEqual(orders, [['A', 101, 30], ['A', 2]]);
 });

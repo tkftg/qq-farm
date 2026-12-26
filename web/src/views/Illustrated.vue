@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import type { IllustratedItem } from '@/stores/illustrated'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import api from '@/api'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import IllustratedItemCard from '@/components/illustrated/IllustratedItemCard.vue'
@@ -15,17 +16,20 @@ const accountStore = useAccountStore()
 const illustratedStore = useIllustratedStore()
 const toast = useToastStore()
 
-const { currentAccountId } = storeToRefs(accountStore)
+const { currentAccountId, currentAccount } = storeToRefs(accountStore)
 const { items, summary, loading, buying, error, userLevel } = storeToRefs(illustratedStore)
 
 const filter = ref<'all' | 'unlocked' | 'locked'>('all')
 const illustratedType = ref(1)
 
-const showConfirm = ref(false)
 const confirmTitle = ref('确认购买')
 const confirmMessage = ref('')
 const confirmLoading = ref(false)
-const pendingAction = ref<null | (() => Promise<void>)>(null)
+const purchase = ref<{
+  accountId: string
+  type: number
+  item?: { goodsId: number, price: number, name: string }
+} | null>(null)
 
 const filteredItems = computed(() => {
   if (filter.value === 'unlocked')
@@ -71,7 +75,7 @@ const filterTabs: Array<{ value: 'all' | 'unlocked' | 'locked', label: string }>
 
 function segmentedButtonClasses(active: boolean) {
   return active
-    ? 'text-white shadow-sm'
+    ? 'text-white shadow-sm dark:text-[#101622]'
     : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'
 }
 
@@ -102,73 +106,72 @@ function getItemStatusLabel(item: any) {
   return '待解锁'
 }
 
-function openConfirm(title: string, message: string, action: () => Promise<void>) {
-  confirmTitle.value = title
-  confirmMessage.value = message
-  pendingAction.value = action
-  showConfirm.value = true
+async function refreshList(force = true) {
+  if (currentAccountId.value)
+    await illustratedStore.fetchList(currentAccountId.value, force, illustratedType.value)
+}
+
+function openPurchase(item?: IllustratedItem) {
+  const accountId = currentAccountId.value
+  if (!accountId || buying.value || loading.value || confirmLoading.value)
+    return
+  const account = `${currentAccount.value?.name || '农场'}（账号 ${accountId}）`
+  const type = illustratedType.value
+  if (item) {
+    if (!item.canBuy || !item.goodsId)
+      return
+    const price = item.price || 0
+    confirmTitle.value = '确认购买'
+    confirmMessage.value = `${account}\n购买 ${item.name} × 1\n价格 ${formatGoldAmount(price)} 金币`
+    purchase.value = { accountId, type, item: { goodsId: item.goodsId, price, name: item.name } }
+  }
+  else {
+    const list = items.value.filter(row => row.canBuy && row.goodsId)
+    if (!list.length)
+      return
+    const total = list.reduce((sum, row) => sum + (row.price || 0), 0)
+    const label = typeTabs.find(tab => tab.value === type)?.label
+    confirmTitle.value = '确认一键购买'
+    confirmMessage.value = `${account}\n${label}全部可购买项目，共 ${list.length} 项\n预计合计 ${formatGoldAmount(total)} 金币`
+    purchase.value = { accountId, type }
+  }
 }
 
 async function runConfirmedAction() {
-  if (!pendingAction.value)
+  const order = purchase.value
+  if (!order || confirmLoading.value)
     return
+  const { accountId, type, item } = order
+  if (accountId !== currentAccountId.value || type !== illustratedType.value) {
+    purchase.value = null
+    return
+  }
   confirmLoading.value = true
   try {
-    await pendingAction.value()
-    showConfirm.value = false
+    const result = item
+      ? await illustratedStore.buySeed(accountId, item.goodsId, item.price)
+      : await illustratedStore.buyAllSeeds(accountId, type)
+    if (purchase.value !== order)
+      return
+    if (!result?.ok) {
+      toast.error(result?.error || '购买失败')
+      return
+    }
+    if (item)
+      toast.success(`已购买 ${item.name}`)
+    else
+      toast.success(`一键购买完成：成功 ${result.data?.successCount || 0}，失败 ${result.data?.failCount || 0}`)
+    await refreshList()
+  }
+  catch (e: any) {
+    if (purchase.value === order)
+      toast.error(e?.response?.data?.error || '购买结果未确认，请刷新图鉴核实')
   }
   finally {
+    if (purchase.value === order)
+      purchase.value = null
     confirmLoading.value = false
-    pendingAction.value = null
   }
-}
-
-function closeConfirm() {
-  if (confirmLoading.value)
-    return
-  showConfirm.value = false
-  pendingAction.value = null
-}
-
-async function refreshList(force = true) {
-  if (!currentAccountId.value)
-    return
-  await illustratedStore.fetchList(currentAccountId.value, force, illustratedType.value)
-}
-
-async function buySeed(item: any) {
-  if (!currentAccountId.value || !item.goodsId)
-    return
-  const result = await illustratedStore.buySeed(currentAccountId.value, item.goodsId, item.price || 0)
-  if (result?.ok) {
-    toast.success(`已购买 ${item.name}`)
-    await refreshList(true)
-  }
-  else {
-    toast.error(result?.error || '购买失败')
-  }
-}
-
-async function buyAll() {
-  if (!currentAccountId.value)
-    return
-  const result = await illustratedStore.buyAllSeeds(currentAccountId.value, illustratedType.value)
-  if (result?.ok) {
-    const data = result.data || {}
-    toast.success(`一键购买完成：成功 ${data.successCount || 0}，失败 ${data.failCount || 0}`)
-    await refreshList(true)
-  }
-  else {
-    toast.error(result?.error || '一键购买失败')
-  }
-}
-
-function confirmBuySeed(item: any) {
-  openConfirm(
-    '确认购买',
-    `确定购买 ${item.name} 吗？\n价格：${formatGoldAmount(item.price || 0)} 金币`,
-    () => buySeed(item),
-  )
 }
 
 const reading = new Set<number>()
@@ -209,23 +212,12 @@ async function claimRewards() {
   }
 }
 
-function confirmBuyAll() {
-  openConfirm(
-    '确认一键购买',
-    `将尝试购买当前图鉴中所有可购买项目。\n可购买数量：${summary.value.canBuy}`,
-    () => buyAll(),
-  )
-}
-
+// 跨标签页的账号切换也必须立即作废旧订单，首次进入时清除上次账号的缓存。
 watch([currentAccountId, illustratedType], () => {
-  if (currentAccountId.value)
-    illustratedStore.clearIllustratedData()
-  refreshList(false)
-})
-
-onMounted(() => {
-  refreshList(false)
-})
+  purchase.value = null
+  illustratedStore.clearIllustratedData()
+  void refreshList(false)
+}, { immediate: true, flush: 'sync' })
 </script>
 
 <template>
@@ -267,17 +259,18 @@ onMounted(() => {
     </div>
 
     <LevelDetails
-        v-if="currentAccountId && summary.total && !loading"
-        :key="`${currentAccountId}-${illustratedType}-${summary.hasClaimableReward}`"
-        :type="illustratedType"
-        :format-effect="formatBuffEffect"
-      />
-      <div class="catalog-controls flex flex-wrap items-center gap-2">
+      v-if="currentAccountId && summary.total && !loading"
+      :key="`${currentAccountId}-${illustratedType}-${summary.hasClaimableReward}`"
+      :type="illustratedType"
+      :format-effect="formatBuffEffect"
+    />
+    <div class="catalog-controls flex flex-wrap items-center gap-2">
       <div class="h-9 inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
         <button
           v-for="item in typeTabs"
           :key="item.value"
           class="min-w-20 rounded-md px-3 text-sm font-medium transition"
+          :aria-pressed="illustratedType === item.value"
           :class="segmentedButtonClasses(illustratedType === item.value)"
           :style="illustratedType === item.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
           @click="illustratedType = item.value"
@@ -290,6 +283,7 @@ onMounted(() => {
           v-for="item in filterTabs"
           :key="item.value"
           class="min-w-16 rounded-md px-3 text-sm font-medium transition"
+          :aria-pressed="filter === item.value"
           :class="segmentedButtonClasses(filter === item.value)"
           :style="filter === item.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
           @click="filter = item.value"
@@ -306,7 +300,7 @@ onMounted(() => {
       >
         领取图鉴奖励
       </BaseButton>
-      <BaseButton class="w-28" variant="primary" :loading="buying" :disabled="summary.canBuy <= 0" @click="confirmBuyAll">
+      <BaseButton class="w-28" variant="primary" :loading="buying" :disabled="loading || summary.canBuy <= 0" @click="openPurchase()">
         一键购买
       </BaseButton>
       <BaseButton class="w-24" variant="primary" :loading="loading" @click="refreshList(true)">
@@ -315,7 +309,6 @@ onMounted(() => {
     </div>
 
     <div class="module-card">
-
       <div v-if="error" class="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
         {{ error }}
       </div>
@@ -343,20 +336,20 @@ onMounted(() => {
             :progress-hint="getProgressHint(item)"
             :unlock-hint="getUnlockHint(item)"
             @read="markRead"
-            @buy="confirmBuySeed"
+            @buy="openPurchase"
           />
         </div>
       </div>
     </div>
 
     <ConfirmModal
-      :show="showConfirm"
+      :show="!!purchase"
       :title="confirmTitle"
       :message="confirmMessage"
       :loading="confirmLoading"
       @confirm="runConfirmedAction"
-      @close="closeConfirm"
-      @cancel="closeConfirm"
+      @close="purchase = null"
+      @cancel="purchase = null"
     />
   </section>
 </template>

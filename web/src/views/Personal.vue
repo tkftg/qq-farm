@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useAccountStore } from '@/stores/account'
 import BagPanel from '@/components/BagPanel.vue'
 import ExtraFeaturesPanel from '@/components/ExtraFeaturesPanel.vue'
 import FarmPanel from '@/components/FarmPanel.vue'
 import PasturePanel from '@/components/PasturePanel.vue'
 import PetTravelPanel from '@/components/PetTravelPanel.vue'
 import TaskPanel from '@/components/TaskPanel.vue'
+import { useAccountStore } from '@/stores/account'
 
 const accounts = useAccountStore()
 const currentTab = ref<'farm' | 'pasture' | 'petTravel' | 'bag' | 'task' | 'extra'>('farm')
@@ -102,17 +102,40 @@ const currentPanel = computed(() =>
   padding: 8px;
   gap: 8px;
 }
-.personal-tabs button { flex: 1; min-height: 48px; }
-.personal-tabs button > div { justify-content: center; }
-.personal-tabs button[aria-pressed="true"] {
+.personal-tabs button {
+  flex: 1;
+  min-height: 48px;
+}
+.personal-tabs button > div {
+  justify-content: center;
+}
+.personal-tabs button[aria-pressed='true'] {
   color: white;
   background: var(--theme-gradient);
   box-shadow: var(--button-shadow);
 }
-@media (max-width: 767px) {
-  .personal-tabs { gap: 4px; padding: 4px; }
-  .personal-tabs button { padding: 8px 0; font-size: .75rem; }
-  .personal-tabs button > div { flex-direction: column; gap: 4px; }
-  .personal-tabs button span { margin: 0; }
+@media (max-width: 899px) {
+  .personal-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+  }
+  .personal-tabs button {
+    min-width: 0;
+    padding: 6px 0;
+  }
+}
+@media (max-width: 479px) {
+  .personal-tabs button {
+    font-size: 0.75rem;
+  }
+  .personal-tabs button > div {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .personal-tabs button span {
+    margin: 0;
+  }
 }
 </style>

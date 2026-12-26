@@ -295,24 +295,43 @@ watch(dogFilter, () => {
   currentPage.value = 1
 })
 
+function interactionCategory(type: number) {
+  if (type === 6 || type === 7)
+    return 'social'
+  if (type === 1 || type === 13)
+    return 'steal'
+  if (type === 2)
+    return 'help'
+  if (type === 3)
+    return 'bad'
+  return 'other'
+}
+
+const visitorStats = computed(() => {
+  const visitors = new Set<string>()
+  const counts = { social: 0, steal: 0, help: 0, bad: 0 }
+  for (const row of interactRecords.value) {
+    const gid = String(row.visitorGid ?? '')
+    if (/^[1-9]\d*$/.test(gid))
+      visitors.add(gid)
+    const category = interactionCategory(Number(row.actionType))
+    if (category !== 'other')
+      counts[category]++
+  }
+  return [
+    { label: '访客人数', value: visitors.size },
+    { label: '互动记录', value: interactRecords.value.length },
+    { label: '互动道具', value: counts.social },
+    { label: '偷菜记录', value: counts.steal },
+    { label: '帮忙记录', value: counts.help },
+    { label: '捣乱记录', value: counts.bad },
+  ]
+})
+
 const filteredInteractRecords = computed(() => {
   if (interactFilter.value === 'all')
     return interactRecords.value
-
-  return interactRecords.value.filter((record: any) => {
-    const actionType = Number(record?.actionType)
-    if (interactFilter.value === 'social')
-      return actionType === 6 || actionType === 7
-    if (interactFilter.value === 'steal')
-      return actionType === 1 || actionType === 13
-    if (interactFilter.value === 'help')
-      return actionType === 2
-    if (interactFilter.value === 'bad')
-      return actionType === 3
-    if (interactFilter.value === 'other')
-      return ![1, 2, 3, 6, 7, 13].includes(actionType)
-    return true
-  })
+  return interactRecords.value.filter(row => interactionCategory(Number(row.actionType)) === interactFilter.value)
 })
 
 const visibleInteractRecords = computed(() => filteredInteractRecords.value.slice(0, 50))
@@ -857,8 +876,8 @@ async function handleDiscoverFriendGids() {
 <template>
   <div class="friends-page index-layout">
     <FriendsPageHeader
-      class="index-heading"
       v-model:search-keyword="searchKeyword"
+      class="index-heading"
       :active-tab="activeTab"
       :friends-count="friends.length"
       :filtered-friends-count="filteredFriends.length"
@@ -868,8 +887,8 @@ async function handleDiscoverFriendGids() {
     />
 
     <FriendsTabs
-      class="section-index"
       v-model:active-tab="activeTab"
+      class="section-index"
       :tabs="TABS"
       :blacklist-count="blacklist.length"
       :close-friend-badge-count="closeFriendBadgeCount"
@@ -879,7 +898,7 @@ async function handleDiscoverFriendGids() {
       <div class="i-svg-spinners-90-ring-with-bg text-4xl text-blue-500" />
     </div>
 
-    <div v-else-if="!currentAccountId" class="empty-state flex flex-col items-center justify-center gap-4 panel-frame p-12 text-center text-gray-500">
+    <div v-else-if="!currentAccountId" class="empty-state panel-frame flex flex-col items-center justify-center gap-4 p-12 text-center text-gray-500">
       <div class="i-carbon-user-offline text-4xl text-gray-400" />
       <div>
         <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
@@ -891,7 +910,7 @@ async function handleDiscoverFriendGids() {
       </div>
     </div>
 
-    <div v-else-if="currentAccountDisconnected && !hasAnyFriendData" class="empty-state flex flex-col items-center justify-center gap-4 panel-frame p-12 text-center text-gray-500">
+    <div v-else-if="currentAccountDisconnected && !hasAnyFriendData" class="empty-state panel-frame flex flex-col items-center justify-center gap-4 p-12 text-center text-gray-500">
       <div class="i-carbon-connection-signal-off text-4xl text-gray-400" />
       <div>
         <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
@@ -1138,7 +1157,7 @@ async function handleDiscoverFriendGids() {
           <div
             v-for="item in blacklist"
             :key="item.gid"
-            class="flex items-center justify-between module-card"
+            class="module-card flex items-center justify-between"
           >
             <div class="flex items-center gap-3">
               <div class="h-10 w-10 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 ring-1 ring-gray-100 dark:bg-gray-600 dark:ring-gray-700">
@@ -1192,56 +1211,25 @@ async function handleDiscoverFriendGids() {
             </ul>
           </details>
         </div>
-        <div class="module-grid grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-          <div class="rounded-2xl bg-white px-4 py-3 shadow dark:bg-gray-800">
-            <div class="text-xs text-gray-500 dark:text-gray-400">
-              访客总数
-            </div>
-            <div class="mt-1 text-lg font-semibold">
-              {{ interactRecords.length }}
-            </div>
+        <dl class="module-card grid grid-cols-3 gap-x-2 gap-y-3 text-center md:grid-cols-6">
+          <div v-for="stat in visitorStats" :key="stat.label">
+            <dt class="text-xs text-gray-600 dark:text-gray-300">
+              {{ stat.label }}
+            </dt>
+            <dd class="mt-0.5 text-base font-semibold tabular-nums">
+              {{ stat.value }}
+            </dd>
           </div>
-          <div class="rounded-2xl bg-white px-4 py-3 shadow dark:bg-gray-800">
-            <div class="text-xs text-gray-500 dark:text-gray-400">
-              互动道具
-            </div>
-            <div class="mt-1 text-lg font-semibold text-indigo-600 dark:text-indigo-300">
-              {{ interactRecords.filter(record => [6, 7].includes(Number(record?.actionType))).length }}
-            </div>
-          </div>
-          <div class="rounded-2xl bg-white px-4 py-3 shadow dark:bg-gray-800">
-            <div class="text-xs text-gray-500 dark:text-gray-400">
-              偷菜记录
-            </div>
-            <div class="mt-1 text-lg font-semibold">
-              {{ interactRecords.filter(record => [1, 13].includes(Number(record?.actionType))).length }}
-            </div>
-          </div>
-          <div class="rounded-2xl bg-white px-4 py-3 shadow dark:bg-gray-800">
-            <div class="text-xs text-gray-500 dark:text-gray-400">
-              帮忙记录
-            </div>
-            <div class="mt-1 text-lg font-semibold">
-              {{ interactRecords.filter(record => Number(record?.actionType) === 2).length }}
-            </div>
-          </div>
-          <div class="rounded-2xl bg-white px-4 py-3 shadow dark:bg-gray-800">
-            <div class="text-xs text-gray-500 dark:text-gray-400">
-              捣乱记录
-            </div>
-            <div class="mt-1 text-lg font-semibold">
-              {{ interactRecords.filter(record => Number(record?.actionType) === 3).length }}
-            </div>
-          </div>
-        </div>
+        </dl>
 
         <div class="flex flex-wrap items-center gap-2">
           <button
             v-for="item in interactFilters"
             :key="item.key"
             class="rounded-full px-3 py-1 text-xs transition"
+            :aria-pressed="interactFilter === item.key"
             :class="interactFilter === item.key
-              ? 'text-white'
+              ? 'text-white dark:text-[#101622]'
               : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'"
             :style="interactFilter === item.key ? { backgroundColor: 'var(--theme-primary)' } : {}"
             @click="interactFilter = item.key"
@@ -1278,7 +1266,7 @@ async function handleDiscoverFriendGids() {
           <div
             v-for="record in visibleInteractRecords"
             :key="record.key"
-            class="flex items-start gap-3 module-card"
+            class="module-card flex items-start gap-3"
           >
             <div class="h-12 w-12 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 ring-1 ring-gray-100 dark:bg-gray-700 dark:ring-gray-600">
               <img
@@ -1303,7 +1291,7 @@ async function handleDiscoverFriendGids() {
                 </span>
                 <span
                   v-if="record.socialItemName"
-                  class="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
+                  class="rounded-full bg-blue-50 px-2 py-0.5 text-xs text-blue-700 font-medium dark:bg-blue-900/30 dark:text-blue-300"
                 >
                   {{ record.socialItemName }}
                 </span>

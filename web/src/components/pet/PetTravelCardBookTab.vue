@@ -66,6 +66,8 @@ const currentBook = computed(() => {
   return books.value.find(b => b.bookId === activeBookId.value) || books.value[0]
 })
 
+const claimableCount = computed(() => currentBook.value?.progressRewards.filter(reward => reward.claimable).length || 0)
+
 const filteredCards = computed(() => {
   const list = currentBook.value?.cards || []
   const kw = keyword.value.trim().toLowerCase()
@@ -227,8 +229,9 @@ async function handleUnlockCard(card: PetTravelCardItem) {
   }
 }
 
-async function handleClaimProgress(bookId: number) {
-  if (!currentAccountId.value)
+async function handleClaimProgress() {
+  const bookId = currentBook.value?.bookId
+  if (!currentAccountId.value || !bookId || !props.connected || operating.value || !claimableCount.value)
     return
   try {
     const res = await travelStore.claimCardProgress(bookId, String(currentAccountId.value))
@@ -411,9 +414,9 @@ async function submitFriendAction(targetGid: number, targetName: string) {
               </span>
               <span class="rounded bg-emerald-100 px-2 py-0.5 text-xs text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
                 今日赠卡 {{ cardBook.quota.dailyGiftRemaining }}/{{ cardBook.quota.dailyGiftLimit }} · 索卡 {{ cardBook.quota.dailyRequestRemaining }}/{{ cardBook.quota.dailyRequestLimit }}
-              <template v-if="cardBook.quota.dailyClaimRemaining != null">
-                · 今日可收 {{ cardBook.quota.dailyClaimRemaining }}
-              </template>
+                <template v-if="cardBook.quota.dailyClaimRemaining != null">
+                  · 今日可收 {{ cardBook.quota.dailyClaimRemaining }}
+                </template>
               </span>
             </div>
             <div class="h-2 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
@@ -444,14 +447,26 @@ async function submitFriendAction(targetGid: number, targetName: string) {
 
         <!-- 收集进度奖励 -->
         <div v-if="currentBook?.progressRewards?.length" class="border border-gray-200 rounded-lg p-3 dark:border-gray-700">
-          <h4 class="mb-2 text-xs text-gray-700 font-semibold dark:text-gray-300">
-            图册收集进度奖励（自动领奖支持）
-          </h4>
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-sm font-semibold">
+              图册收集进度奖励
+            </h4>
+            <BaseButton
+              v-if="claimableCount"
+              size="sm"
+              variant="primary"
+              :loading="operating"
+              :disabled="!props.connected || operating"
+              @click="handleClaimProgress"
+            >
+              领取本册奖励（{{ claimableCount }} 档）
+            </BaseButton>
+          </div>
           <div class="grid grid-cols-2 gap-2 md:grid-cols-4">
             <div
               v-for="pr in currentBook.progressRewards"
               :key="pr.id"
-              class="flex items-center justify-between gap-2 border rounded-lg px-3 py-2 text-xs"
+              class="flex flex-wrap items-center justify-between gap-2 border rounded-lg px-3 py-2 text-xs"
               :class="pr.claimable
                 ? 'border-amber-300 bg-amber-50/70 dark:border-amber-700 dark:bg-amber-900/20'
                 : pr.claimed
@@ -466,23 +481,9 @@ async function submitFriendAction(targetGid: number, targetName: string) {
                   {{ pr.rewards.map(r => `${r.name}×${r.count}`).join('、') }}
                 </div>
               </div>
-              <BaseButton
-                v-if="pr.claimable"
-                size="sm"
-                variant="primary"
-                :loading="operating"
-                :disabled="!props.connected"
-                @click="handleClaimProgress(pr.bookId)"
-              >
-                领取本册奖励
-              </BaseButton>
-              <span
-                v-else
-                class="rounded px-2 py-0.5 text-[11px]"
-                :class="pr.claimed ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-gray-200 text-gray-500 dark:bg-gray-700 dark:text-gray-400'"
-              >
-                {{ pr.claimed ? '已领取' : '未达成' }}
-              </span>
+              <span v-if="pr.claimable" class="text-amber-800 font-medium dark:text-amber-300">可领取</span>
+              <span v-else-if="pr.claimed" class="text-emerald-700 dark:text-emerald-300">已领取</span>
+              <span v-else class="text-gray-600 dark:text-gray-400">未达成</span>
             </div>
           </div>
         </div>

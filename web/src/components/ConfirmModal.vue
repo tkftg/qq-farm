@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 
 type ModalType = 'primary' | 'danger' | 'success' | 'secondary'
@@ -30,6 +30,34 @@ const emit = defineEmits<{
   (e: 'cancel'): void
   (e: 'close'): void
 }>()
+
+const dialog = ref<HTMLDialogElement>()
+const titleId = useId()
+const messageId = useId()
+
+// 原生模态对话框使背景不可交互，close() 将焦点还给触发按钮。
+watch(dialog, (node) => {
+  if (node && props.show)
+    node.showModal()
+}, { flush: 'post' })
+watch(() => props.show, (show) => {
+  if (!show)
+    dialog.value?.close()
+})
+onBeforeUnmount(() => dialog.value?.close())
+
+function cycleFocus(event: KeyboardEvent) {
+  const buttons = dialog.value?.querySelectorAll<HTMLButtonElement>('button:enabled')
+  if (!buttons?.length)
+    return
+  const first = buttons[0]!
+  const last = buttons[buttons.length - 1]!
+  if (first === last || document.activeElement === (event.shiftKey ? first : last)) {
+    event.preventDefault()
+    const next = event.shiftKey ? last : first
+    next.focus()
+  }
+}
 
 const confirmDisabled = computed(() => {
   if (props.loading)
@@ -69,9 +97,14 @@ function confirm() {
 
 <template>
   <Transition name="confirm-modal">
-    <div
+    <dialog
       v-if="show"
+      ref="dialog"
       class="confirm-modal-overlay"
+      :aria-labelledby="titleId"
+      :aria-describedby="messageId"
+      @cancel.prevent="closeModal"
+      @keydown.tab="cycleFocus"
       @click="closeModal"
     >
       <div
@@ -84,10 +117,10 @@ function confirm() {
         </div>
 
         <div class="confirm-modal-content">
-          <h3 class="confirm-modal-title">
+          <h3 :id="titleId" class="confirm-modal-title">
             {{ title }}
           </h3>
-          <p class="confirm-modal-message">
+          <p :id="messageId" class="confirm-modal-message">
             {{ message }}
           </p>
         </div>
@@ -113,12 +146,22 @@ function confirm() {
           </BaseButton>
         </div>
       </div>
-    </div>
+    </dialog>
   </Transition>
 </template>
 
 <style scoped>
-.confirm-modal-overlay {
+.confirm-modal-overlay::backdrop {
+  background: transparent;
+}
+.confirm-modal-overlay[open] {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  margin: 0;
   position: fixed;
   inset: 0;
   z-index: 50;
@@ -132,6 +175,9 @@ function confirm() {
 
 .confirm-modal {
   width: min(100%, 430px);
+  max-height: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
   padding: var(--space);
   text-align: center;
 }
@@ -207,6 +253,10 @@ function confirm() {
   border-radius: 10px;
   font-weight: 700;
 }
+.confirm-modal-button:focus-visible {
+  outline: 2px solid var(--theme-primary);
+  outline-offset: 3px;
+}
 
 .confirm-modal-enter-active,
 .confirm-modal-leave-active {
@@ -229,7 +279,7 @@ function confirm() {
 }
 
 @media (max-width: 480px) {
-  .confirm-modal-overlay {
+  .confirm-modal-overlay[open] {
     align-items: flex-end;
   }
 
