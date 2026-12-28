@@ -884,6 +884,14 @@ const DEFAULT_CODE_PUSH_CONFIG = {
     syncClientVersion: true
 };
 
+const DEFAULT_MENGKA_CONFIG = {
+    enabled: false,
+    apiBase: 'http://127.0.0.1:7878',
+    serviceToken: '',
+    allowNonAdmin: false,
+    autoCacheLogin: true
+};
+
 let accountFallbackConfig = (() => {
     const cfg = { ...DEFAULT_ACCOUNT_CONFIG };
     cfg.automation = { ...DEFAULT_ACCOUNT_CONFIG.automation };
@@ -911,6 +919,7 @@ const globalConfig = {
     globalWxConfig: null,
     captureConfig: null,
     codePushConfig: null,
+    mengkaConfig: null,
     deviceProtocol: null,
     userDeviceProtocols: {},
     accountDeviceProtocols: {},
@@ -1425,6 +1434,17 @@ function loadGlobalConfig() {
                 token: String(data.codePushConfig.token || '').trim(),
                 defaultAccountId: String(data.codePushConfig.defaultAccountId || '').trim(),
                 syncClientVersion: data.codePushConfig.syncClientVersion !== false
+            };
+        }
+
+        // Mengka QQ 登录配置（免费版 HTTP API 集成）
+        if (data.mengkaConfig && typeof data.mengkaConfig === 'object') {
+            globalConfig.mengkaConfig = {
+                enabled: data.mengkaConfig.enabled === true,
+                apiBase: String(data.mengkaConfig.apiBase || DEFAULT_MENGKA_CONFIG.apiBase).trim(),
+                serviceToken: String(data.mengkaConfig.serviceToken || '').trim(),
+                allowNonAdmin: data.mengkaConfig.allowNonAdmin === true,
+                autoCacheLogin: data.mengkaConfig.autoCacheLogin !== false
             };
         }
 
@@ -2342,6 +2362,14 @@ function addOrUpdateAccount(account) {
             wxDefaultsApplied: account.wxDefaultsApplied === true,
             uin: account.uin ? String(account.uin) : '',
             qq: account.qq ? String(account.qq) : (account.uin ? String(account.uin) : ''),
+            mengkaSelfId: account.mengkaSelfId ? String(account.mengkaSelfId).trim() : '',
+            mengkaProtocolId: (
+                account.mengkaProtocolId !== undefined
+                && account.mengkaProtocolId !== null
+                && account.mengkaProtocolId !== ''
+                && Number.isInteger(Number(account.mengkaProtocolId))
+                && Number(account.mengkaProtocolId) >= 0
+            ) ? Number(account.mengkaProtocolId) : null,
             gid: account.gid ? String(account.gid) : '',
             openId: nextOpenId ? String(nextOpenId) : '',
             avatar: nextAvatar || '',
@@ -2661,6 +2689,40 @@ function setCodePushConfig(config) {
     return { ...globalConfig.codePushConfig };
 }
 
+// ==================== Mengka QQ 登录配置（免费版） ====================
+
+function getMengkaConfig() {
+    return globalConfig.mengkaConfig
+        ? { ...DEFAULT_MENGKA_CONFIG, ...globalConfig.mengkaConfig }
+        : { ...DEFAULT_MENGKA_CONFIG };
+}
+
+function setMengkaConfig(config) {
+    if (!config || typeof config !== 'object') return null;
+    const current = getMengkaConfig();
+    let nextToken = current.serviceToken;
+    if (config.clearToken === true) {
+        nextToken = '';
+    } else if (config.serviceToken !== undefined && config.serviceToken !== null && String(config.serviceToken).trim() !== '') {
+        nextToken = String(config.serviceToken).trim();
+    }
+    globalConfig.mengkaConfig = {
+        enabled: config.enabled === undefined ? current.enabled : config.enabled === true,
+        apiBase: config.apiBase === undefined
+            ? current.apiBase
+            : String(config.apiBase || DEFAULT_MENGKA_CONFIG.apiBase).trim(),
+        serviceToken: nextToken,
+        allowNonAdmin: config.allowNonAdmin === undefined
+            ? current.allowNonAdmin
+            : config.allowNonAdmin === true,
+        autoCacheLogin: config.autoCacheLogin === undefined
+            ? current.autoCacheLogin
+            : config.autoCacheLogin !== false
+    };
+    saveGlobalConfig();
+    return { ...globalConfig.mengkaConfig };
+}
+
 // ==================== 设备协议 ====================
 
 const DEFAULT_DEVICE_PROTOCOL = {
@@ -2922,6 +2984,9 @@ module.exports = {
     getCodePushConfig,
     setCodePushConfig,
     DEFAULT_CODE_PUSH_CONFIG,
+    getMengkaConfig,
+    setMengkaConfig,
+    DEFAULT_MENGKA_CONFIG,
     getDeviceProtocol,
     setDeviceProtocol,
     DEFAULT_DEVICE_PROTOCOL,

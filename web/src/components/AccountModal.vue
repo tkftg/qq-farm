@@ -44,9 +44,31 @@ interface CaptureFlowState {
   }
 }
 
-const activeTab = ref<'wx' | 'capture' | 'manual'>('manual')
+interface MengkaBotAccount {
+  selfId: string
+  protocolId: number
+  protocolPlatform: string
+  protocolType: string
+  protocolVersion: string
+  protocolLabel: string
+  nickname: string
+  online: boolean
+  level: number
+  avatar: string
+  extraInfo: string
+}
+
+const activeTab = ref<'wx' | 'mengka' | 'capture' | 'manual'>('manual')
 const loading = ref(false)
 const wxChecking = ref(false)
+const mengkaEnabled = ref(false)
+const mengkaAutoCacheLogin = ref(true)
+const mengkaLoading = ref(false)
+const mengkaFetchingKey = ref('')
+const mengkaError = ref('')
+const mengkaStatusMessage = ref('')
+const mengkaAccountName = ref('')
+const mengkaAccounts = ref<MengkaBotAccount[]>([])
 let modalGeneration = 0
 let ownsWxSession = false
 let confirmedWxLogin: null | { result: { wxid: string, nickname?: string, avatar?: string }, sessionId: string, target: { id: any, name: string } | null, generation: number } = null
@@ -236,6 +258,112 @@ async function loadCaptureConfig() {
   }
   catch {
     captureEnabled.value = false
+  }
+}
+
+async function loadMengkaConfig() {
+  try {
+    const { data } = await api.get('/api/mengka/config')
+    mengkaEnabled.value = data?.ok && data.data?.enabled === true
+    mengkaAutoCacheLogin.value = data?.data?.autoCacheLogin !== false
+    if (!mengkaEnabled.value && activeTab.value === 'mengka')
+      activeTab.value = 'manual'
+  }
+  catch {
+    mengkaEnabled.value = false
+  }
+}
+
+async function loadMengkaAccounts() {
+  if (mengkaLoading.value)
+    return
+  mengkaLoading.value = true
+  mengkaError.value = ''
+  mengkaStatusMessage.value = ''
+  try {
+    const { data } = await api.get('/api/mengka/accounts', { timeout: 20000 })
+    if (data?.ok && Array.isArray(data.data?.accounts)) {
+      mengkaAccounts.value = data.data.accounts
+    }
+    else {
+      mengkaAccounts.value = []
+      mengkaError.value = data?.error || '获取 Mengka 账号列表失败'
+    }
+  }
+  catch (e: any) {
+    mengkaAccounts.value = []
+    mengkaError.value = e?.response?.data?.error || e.message || '获取 Mengka 账号列表失败'
+  }
+  finally {
+    mengkaLoading.value = false
+  }
+}
+
+function mengkaAccountKey(bot: Pick<MengkaBotAccount, 'selfId' | 'protocolId'>) {
+  return `${bot.selfId}:${bot.protocolId}`
+}
+
+function isCurrentEditMengkaBinding(bot: MengkaBotAccount) {
+  if (!props.editData)
+    return false
+  return String(props.editData.mengkaSelfId || '') === bot.selfId
+    && Number(props.editData.mengkaProtocolId) === bot.protocolId
+}
+
+async function loginWithMengkaAccount(bot: MengkaBotAccount) {
+  if (mengkaFetchingKey.value || loading.value)
+    return
+  const requestGeneration = modalGeneration
+  const key = mengkaAccountKey(bot)
+  mengkaFetchingKey.value = key
+  mengkaError.value = ''
+  mengkaStatusMessage.value = bot.online
+    ? `正在向 Mengka 获取 ${bot.nickname} 的农场登录码...`
+    : `正在尝试缓存恢复 ${bot.nickname} 并获取农场登录码...`
+
+  try {
+    const { data } = await api.post('/api/mengka/fetch-code', {
+      selfId: bot.selfId,
+      protocolId: bot.protocolId,
+    }, { timeout: 30000 })
+    if (requestGeneration !== modalGeneration || !props.show)
+      return
+    if (!data?.ok || !data.data?.code) {
+      mengkaError.value = data?.error || '获取 QQ 农场登录码失败'
+      mengkaStatusMessage.value = ''
+      return
+    }
+    const fetched = data.data
+    const remark = mengkaAccountName.value.trim()
+      || (props.editData?.name || '').trim()
+      || bot.nickname
+      || `QQ ${bot.selfId}`
+    mengkaStatusMessage.value = fetched.recoveredByCache
+      ? '已通过缓存恢复上线并拿到登录码，正在保存账号...'
+      : '已获取 QQ 农场登录码，正在保存并启动账号...'
+
+    await addAccount({
+      ...(props.editData?.id ? { id: props.editData.id } : {}),
+      name: remark,
+      code: fetched.code,
+      platform: 'qq',
+      loginType: 'mengka',
+      uin: bot.selfId,
+      qq: bot.selfId,
+      mengkaSelfId: bot.selfId,
+      mengkaProtocolId: bot.protocolId,
+      avatar: fetched.avatar || bot.avatar,
+    }, requestGeneration)
+  }
+  catch (e: any) {
+    if (requestGeneration === modalGeneration && props.show) {
+      mengkaError.value = e?.response?.data?.error || e.message || '获取 QQ 农场登录码失败'
+      mengkaStatusMessage.value = ''
+    }
+  }
+  finally {
+    if (requestGeneration === modalGeneration)
+      mengkaFetchingKey.value = ''
   }
 }
 
@@ -476,16 +604,21 @@ watch(() => props.show, (newVal) => {
   wxChecking.value = false
   loading.value = false
   if (newVal) {
-    activeTab.value = (['wx', 'capture', 'manual'] as const).includes(props.initialTab as any)
-      ? (props.initialTab as 'wx' | 'capture' | 'manual')
+    activeTab.value = (['wx', 'mengka', 'capture', 'manual'] as const).includes(props.initialTab as any)
+      ? (props.initialTab as 'wx' | 'mengka' | 'capture' | 'manual')
       : 'manual'
     errorMessage.value = ''
     captureError.value = ''
     captureCopiedField.value = ''
+    mengkaError.value = ''
+    mengkaStatusMessage.value = ''
+    mengkaFetchingKey.value = ''
     captureAccountName.value = props.editData?.name || ''
+    mengkaAccountName.value = props.editData?.name || ''
     capturePlatform.value = props.editData?.platform === 'wx' ? 'wx' : 'qq'
     captureHelpMode.value = localStorage.getItem(CAPTURE_SUCCESS_STORAGE_KEY) === '1' ? 'daily' : 'first'
     void loadCaptureConfig()
+    void loadMengkaConfig()
     if (props.editData) {
       form.name = props.editData.name || ''
       form.code = props.editData.code || ''
@@ -515,6 +648,8 @@ watch([() => props.show, activeTab], ([show, tab]) => {
   resetWxSession()
   if (show && tab === 'wx')
     void loadWxQRCode()
+  if (show && tab === 'mengka')
+    void loadMengkaAccounts()
   if (tab !== 'capture')
     void cancelCaptureSession()
 }, { immediate: true })
@@ -528,7 +663,7 @@ onUnmounted(() => {
 
 <template>
   <div v-if="show" class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50">
-    <div class="max-h-[90vh] max-w-md w-full overflow-hidden rounded-lg shadow-xl glass-dialog">
+    <div class="glass-dialog max-h-[90vh] max-w-md w-full overflow-hidden rounded-lg shadow-xl">
       <div class="flex items-center justify-between border-b p-4" :style="{ borderColor: 'color-mix(in srgb, var(--theme-text) 10%, transparent)' }">
         <h3 class="text-lg font-semibold" :style="{ color: 'var(--theme-text)' }">
           {{ editData ? '编辑账号' : '添加账号' }}
@@ -565,6 +700,18 @@ onUnmounted(() => {
             @click="activeTab = 'wx'"
           >
             微信扫码
+          </button>
+          <button
+            v-if="mengkaEnabled"
+            class="flex-1 py-2 text-center text-sm font-medium transition-colors"
+            :class="activeTab === 'mengka' ? 'border-b-2' : 'opacity-60'"
+            :style="{
+              color: activeTab === 'mengka' ? 'var(--theme-primary)' : 'var(--theme-text)',
+              borderColor: 'var(--theme-primary)',
+            }"
+            @click="activeTab = 'mengka'"
+          >
+            QQ (Mengka)
           </button>
           <button
             v-if="captureEnabled"
@@ -627,6 +774,110 @@ onUnmounted(() => {
 
           <div class="text-center text-xs opacity-60" :style="{ color: 'var(--theme-text)' }">
             使用微信扫描二维码登录，成功后会自动添加账号
+          </div>
+        </div>
+
+        <div v-if="activeTab === 'mengka'" class="space-y-4">
+          <BaseInput
+            v-model="mengkaAccountName"
+            label="账号备注（可选）"
+            placeholder="留空则使用 QQ 昵称"
+            :disabled="!!mengkaFetchingKey"
+          />
+
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs opacity-75" :style="{ color: 'var(--theme-text)' }">
+              从已连接的 Mengka 实例选择 QQ 账号取农场 Code
+            </span>
+            <BaseButton
+              variant="secondary"
+              size="sm"
+              :loading="mengkaLoading"
+              :disabled="!!mengkaFetchingKey"
+              @click="loadMengkaAccounts"
+            >
+              刷新列表
+            </BaseButton>
+          </div>
+
+          <div v-if="mengkaStatusMessage" class="rounded-lg px-3 py-2 text-xs" style="background: rgba(var(--theme-primary-rgb, 59, 130, 246), 0.12); color: var(--theme-primary);">
+            {{ mengkaStatusMessage }}
+          </div>
+
+          <div v-if="mengkaError" class="rounded-lg px-3 py-2 text-xs text-red-600" style="background: rgba(239, 68, 68, 0.1);">
+            {{ mengkaError }}
+          </div>
+
+          <div v-if="mengkaLoading && mengkaAccounts.length === 0" class="flex items-center justify-center py-8 text-sm opacity-70" :style="{ color: 'var(--theme-text)' }">
+            正在读取 Mengka QQ 账号列表...
+          </div>
+
+          <div v-else-if="mengkaAccounts.length === 0" class="border rounded-lg p-4 text-center text-xs leading-5 opacity-80" :style="{ borderColor: 'color-mix(in srgb, var(--theme-text) 14%, transparent)', color: 'var(--theme-text)' }">
+            <div>当前 Mengka 实例中未检测到可用的 QQ 协议账号</div>
+            <div class="mt-1 opacity-75">
+              请先在 Mengka 后台添加 Linux QQ（或 Android）账号并扫码上线，再点击上方“刷新列表”。
+            </div>
+          </div>
+
+          <div v-else class="max-h-64 overflow-y-auto space-y-2">
+            <div
+              v-for="bot in mengkaAccounts"
+              :key="mengkaAccountKey(bot)"
+              class="flex items-center justify-between gap-3 border rounded-lg p-2.5 transition-colors"
+              :style="{
+                borderColor: isCurrentEditMengkaBinding(bot)
+                  ? 'var(--theme-primary)'
+                  : 'color-mix(in srgb, var(--theme-text) 14%, transparent)',
+              }"
+            >
+              <div class="min-w-0 flex items-center gap-2.5">
+                <img
+                  :src="bot.avatar"
+                  :alt="bot.nickname"
+                  class="h-10 w-10 flex-none rounded-full object-cover"
+                >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="truncate text-sm font-medium" :style="{ color: 'var(--theme-text)' }">
+                      {{ bot.nickname }}
+                    </span>
+                    <span
+                      class="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                      :class="bot.online
+                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                        : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'"
+                    >
+                      {{ bot.online ? '在线' : '离线' }}
+                    </span>
+                    <span
+                      v-if="isCurrentEditMengkaBinding(bot)"
+                      class="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                      style="background: rgba(var(--theme-primary-rgb, 59, 130, 246), 0.14); color: var(--theme-primary);"
+                    >
+                      当前绑定
+                    </span>
+                  </div>
+                  <div class="mt-0.5 truncate text-xs opacity-65" :style="{ color: 'var(--theme-text)' }">
+                    QQ {{ bot.selfId }} · {{ bot.protocolLabel }}
+                  </div>
+                </div>
+              </div>
+
+              <BaseButton
+                variant="primary"
+                size="sm"
+                class="flex-none"
+                :loading="mengkaFetchingKey === mengkaAccountKey(bot)"
+                :disabled="loading || (!!mengkaFetchingKey && mengkaFetchingKey !== mengkaAccountKey(bot)) || (!bot.online && !mengkaAutoCacheLogin)"
+                @click="loginWithMengkaAccount(bot)"
+              >
+                {{ bot.online ? (editData ? '重连' : '登录') : '恢复并登录' }}
+              </BaseButton>
+            </div>
+          </div>
+
+          <div class="text-center text-xs leading-5 opacity-60" :style="{ color: 'var(--theme-text)' }">
+            使用 Mengka 免费版 get_qq_classic_farm_code 接口获取临时登录码，保存后自动开启断线 / 被踢自动续连。
           </div>
         </div>
 
@@ -879,7 +1130,7 @@ onUnmounted(() => {
       class="fixed inset-0 z-[10001] flex items-end justify-center bg-black/50 md:items-center"
       @click.self="showCaptureHelp = false"
     >
-      <div class="max-h-[78vh] max-w-md w-full flex flex-col overflow-hidden rounded-t-lg shadow-2xl md:rounded-lg glass-dialog">
+      <div class="glass-dialog max-h-[78vh] max-w-md w-full flex flex-col overflow-hidden rounded-t-lg shadow-2xl md:rounded-lg">
         <div class="h-14 flex flex-none items-center justify-between border-b border-gray-200 px-4 dark:border-gray-700">
           <h4 class="text-base font-semibold" :style="{ color: 'var(--theme-text)' }">
             抓包登录使用说明

@@ -4,6 +4,7 @@ const {
     resolveAccountId: resolveAccountIdByList
 } = require('../services/account-resolver');
 const { getSchedulerRegistrySnapshot } = require('../services/scheduler');
+const { hasMengkaBinding } = require('../services/mengka-qq-login');
 
 /**
  * 创建数据提供器 —— 封装对 Worker 的 API 调用，供 Admin Server 使用
@@ -500,6 +501,7 @@ function createDataProvider(deps) {
                 acc.running = !!worker;
                 acc.autoLogin = store.isAccountAutoLogin(acc);
                 acc.hasWxCredential = !!acc.loginBuffer;
+                acc.hasMengkaCredential = hasMengkaBinding(acc);
                 // 微信账号凭据已被判定明确失效、等待用户重新扫码。
                 acc.needsWxRescan = acc.platform === 'wx'
                     && typeof needsWxRescan === 'function'
@@ -531,14 +533,19 @@ function createDataProvider(deps) {
             return startWorker(findAccount(id || ref) || account);
         },
 
-        startAccount: async (ref) => {
+        startAccount: async (ref, options = {}) => {
             const id = resolveAccountId(ref);
             const account = findAccount(id || ref);
             if (!account) return false;
             store.addOrUpdateAccount({ id: account.id, autoLogin: true });
             if (typeof scheduleAutoCodeRefresh === 'function') scheduleAutoCodeRefresh(account.id);
             const latest = findAccount(id || ref) || account;
-            if (latest.platform === 'wx' && latest.loginBuffer && typeof refreshAccountCode === 'function') {
+            const skipCodeRefresh = Boolean(options && options.skipCodeRefresh === true);
+            const mengkaCfg = typeof store.getMengkaConfig === 'function' ? store.getMengkaConfig() : null;
+            const canRefreshMengka = hasMengkaBinding(latest)
+                && Boolean(mengkaCfg && mengkaCfg.enabled === true && String(mengkaCfg.serviceToken || '').trim());
+            if (!skipCodeRefresh && typeof refreshAccountCode === 'function'
+                && ((latest.platform === 'wx' && latest.loginBuffer) || canRefreshMengka)) {
                 const refreshed = await refreshAccountCode(latest.id, 'manual_start');
                 if (refreshed) return true;
             }

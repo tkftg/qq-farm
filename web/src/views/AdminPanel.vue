@@ -181,6 +181,8 @@ const {
   wxConfigSaving,
   captureConfigSaving,
   captureConfigTesting,
+  mengkaConfigSaving,
+  mengkaConfigTesting,
   codePushSaving,
   codePushLastGeneratedToken,
   loginLinksSaving,
@@ -194,6 +196,7 @@ const {
   defaultSystemConfig,
   localWxConfig,
   localCaptureConfig,
+  localMengkaConfig,
   localCodePushConfig,
   localLoginLinks,
   platformOptions,
@@ -202,6 +205,9 @@ const {
   loadCaptureConfig,
   handleTestCaptureConfig,
   handleSaveCaptureConfig,
+  loadMengkaConfig,
+  handleTestMengkaConfig,
+  handleSaveMengkaConfig,
   loadCodePushConfig,
   handleSaveCodePushConfig,
   handleRotateCodePushToken,
@@ -228,6 +234,7 @@ onMounted(() => {
   loadSystemConfig()
   loadWxConfig()
   loadCaptureConfig()
+  loadMengkaConfig()
   loadCodePushConfig()
   loadLoginLinks()
   fetchCardClaimStatus()
@@ -324,6 +331,7 @@ onMounted(() => {
         v-model:local-system-config="localSystemConfig"
         v-model:local-wx-config="localWxConfig"
         v-model:local-capture-config="localCaptureConfig"
+        v-model:local-mengka-config="localMengkaConfig"
         v-model:local-code-push-config="localCodePushConfig"
         v-model:local-login-links="localLoginLinks"
         :default-system-config="defaultSystemConfig"
@@ -333,6 +341,8 @@ onMounted(() => {
         :wx-config-saving="wxConfigSaving"
         :capture-config-saving="captureConfigSaving"
         :capture-config-testing="captureConfigTesting"
+        :mengka-config-saving="mengkaConfigSaving"
+        :mengka-config-testing="mengkaConfigTesting"
         :code-push-saving="codePushSaving"
         :code-push-last-generated-token="codePushLastGeneratedToken"
         :login-links-saving="loginLinksSaving"
@@ -344,6 +354,8 @@ onMounted(() => {
         @save-wx="openSaveWxConfigConfirm"
         @test-capture="handleTestCaptureConfig"
         @save-capture="handleSaveCaptureConfig"
+        @test-mengka="handleTestMengkaConfig"
+        @save-mengka="handleSaveMengkaConfig"
         @save-code-push="handleSaveCodePushConfig"
         @rotate-code-push-token="handleRotateCodePushToken"
         @save-login-links="handleSaveLoginLinks"

@@ -6,6 +6,7 @@ const store = require('../models/store');
 const { updateRuntimeConfig } = require('../config/config');
 const { sendPushooMessage, sendSmtpEmail } = require('../services/push');
 const { MiniProgramLoginSession } = require('../services/qrlogin');
+const { hasMengkaBinding } = require('../services/mengka-qq-login');
 const { createAutoCodeRefreshService } = require('./auto-code-refresh');
 const { createDataProvider } = require('./data-provider');
 const { createReloginReminderService } = require('./relogin-reminder');
@@ -361,6 +362,18 @@ function createRuntimeEngine(options = {}) {
                             armStartupWxRecovery(acc.id);
                         }
                         // decision === null：await 期间已暂停/删除，不启动不排程。
+                    }
+                } else if (hasMengkaBinding(acc)) {
+                    const mengkaCfg = typeof store.getMengkaConfig === 'function' ? store.getMengkaConfig() : null;
+                    if (mengkaCfg && mengkaCfg.enabled === true && String(mengkaCfg.serviceToken || '').trim()) {
+                        const refreshed = await autoCodeRefresh.refreshAccountCode(acc.id, 'startup');
+                        const credentialBlocked = typeof autoCodeRefresh.isCredentialBlocked === 'function'
+                            && autoCodeRefresh.isCredentialBlocked(acc.id);
+                        if (!refreshed && !credentialBlocked) {
+                            startWorker(acc);
+                        }
+                    } else {
+                        startWorker(acc);
                     }
                 } else {
                     startWorker(acc);

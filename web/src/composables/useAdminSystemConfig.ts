@@ -48,6 +48,16 @@ export interface CodePushConfig {
   lastPush: CodePushLastRecord | null
 }
 
+export interface MengkaConfig {
+  enabled: boolean
+  apiBase: string
+  serviceToken: string
+  tokenConfigured: boolean
+  tokenMasked: string
+  allowNonAdmin: boolean
+  autoCacheLogin: boolean
+}
+
 export interface LoginLinks {
   logoUrl: string
   title: string
@@ -98,6 +108,16 @@ const defaultCodePushConfig: CodePushConfig = {
   lastPush: null,
 }
 
+const defaultMengkaConfig: MengkaConfig = {
+  enabled: false,
+  apiBase: 'http://127.0.0.1:7878',
+  serviceToken: '',
+  tokenConfigured: false,
+  tokenMasked: '',
+  allowNonAdmin: false,
+  autoCacheLogin: true,
+}
+
 const defaultLoginLinks: LoginLinks = {
   logoUrl: '',
   title: 'QQ农场智能助手',
@@ -113,6 +133,8 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
   const wxConfigSaving = ref(false)
   const captureConfigSaving = ref(false)
   const captureConfigTesting = ref(false)
+  const mengkaConfigSaving = ref(false)
+  const mengkaConfigTesting = ref(false)
   const codePushSaving = ref(false)
   const codePushLastGeneratedToken = ref('')
   const loginLinksSaving = ref(false)
@@ -128,6 +150,7 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
   const defaultSystemConfig = ref<SystemConfig>({ ...defaultSystemConfigValues })
   const localWxConfig = ref<WxConfig>({ ...defaultWxConfig })
   const localCaptureConfig = ref<CaptureConfig>({ ...defaultCaptureConfig })
+  const localMengkaConfig = ref<MengkaConfig>({ ...defaultMengkaConfig })
   const localCodePushConfig = ref<CodePushConfig>({ ...defaultCodePushConfig })
   const localLoginLinks = ref<LoginLinks>({ ...defaultLoginLinks })
 
@@ -253,6 +276,69 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
     }
     catch (e: any) {
       console.error('加载抓包服务配置失败:', e)
+    }
+  }
+
+  async function loadMengkaConfig() {
+    try {
+      const { data } = await api.get('/api/admin/mengka-config')
+      if (data?.ok && data.data)
+        localMengkaConfig.value = { ...defaultMengkaConfig, ...data.data, serviceToken: '' }
+    }
+    catch (e: any) {
+      console.error('加载 Mengka 配置失败:', e)
+    }
+  }
+
+  async function handleTestMengkaConfig() {
+    mengkaConfigTesting.value = true
+    try {
+      const { data } = await api.post('/api/admin/mengka-config/test', {
+        apiBase: localMengkaConfig.value.apiBase,
+        serviceToken: localMengkaConfig.value.serviceToken,
+      }, { timeout: 20000 })
+      if (data?.ok && data.data) {
+        const { protocolsCount = 0, qqBotsCount = 0, onlineQqBotsCount = 0 } = data.data
+        options.showAlert(
+          `连接 Mengka 成功：检测到 ${protocolsCount} 项协议，QQ 账号 ${qqBotsCount} 个（在线 ${onlineQqBotsCount} 个）`,
+          'primary',
+        )
+      }
+      else {
+        options.showAlert(data?.error || '连接 Mengka 失败', 'danger')
+      }
+    }
+    catch (e: any) {
+      options.showAlert(e?.response?.data?.error || `连接 Mengka 失败: ${e.message || '未知错误'}`, 'danger')
+    }
+    finally {
+      mengkaConfigTesting.value = false
+    }
+  }
+
+  async function handleSaveMengkaConfig() {
+    mengkaConfigSaving.value = true
+    try {
+      const { data } = await api.post('/api/admin/mengka-config', {
+        enabled: localMengkaConfig.value.enabled,
+        apiBase: localMengkaConfig.value.apiBase,
+        serviceToken: localMengkaConfig.value.serviceToken,
+        allowNonAdmin: localMengkaConfig.value.allowNonAdmin,
+        autoCacheLogin: localMengkaConfig.value.autoCacheLogin,
+      })
+      if (data?.ok && data.data) {
+        localMengkaConfig.value = { ...defaultMengkaConfig, ...data.data, serviceToken: '' }
+        options.showAlert('Mengka QQ 登录配置已保存', 'primary')
+      }
+      else {
+        options.showAlert(data?.error || '保存失败', 'danger')
+      }
+    }
+    catch (e: any) {
+      options.showAlert(e?.response?.data?.error || `保存失败: ${e.message || '未知错误'}`, 'danger')
+    }
+    finally {
+      mengkaConfigSaving.value = false
     }
   }
 
@@ -476,6 +562,8 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
     wxConfigSaving,
     captureConfigSaving,
     captureConfigTesting,
+    mengkaConfigSaving,
+    mengkaConfigTesting,
     codePushSaving,
     codePushLastGeneratedToken,
     loginLinksSaving,
@@ -489,6 +577,7 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
     defaultSystemConfig,
     localWxConfig,
     localCaptureConfig,
+    localMengkaConfig,
     localCodePushConfig,
     localLoginLinks,
     platformOptions,
@@ -497,6 +586,9 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
     loadCaptureConfig,
     handleTestCaptureConfig,
     handleSaveCaptureConfig,
+    loadMengkaConfig,
+    handleTestMengkaConfig,
+    handleSaveMengkaConfig,
     loadCodePushConfig,
     handleSaveCodePushConfig,
     handleRotateCodePushToken,

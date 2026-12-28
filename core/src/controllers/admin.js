@@ -43,6 +43,7 @@ const { registerAdminCaptureRoutes, setEmbeddedCapture } = require("./admin-capt
 const { registerAdminCloseFriendRoutes } = require("./admin-close-friend-routes");
 const { registerAdminExtraFeaturesRoutes } = require("./admin-extra-features-routes");
 const { registerAdminCodePushRoutes } = require("./admin-code-push-routes");
+const { registerAdminMengkaRoutes } = require("./admin-mengka-routes");
 const { createCaptureCore } = require("../capture/index");
 const { registerAdminCurrentUserRoutes } = require("./admin-current-user-routes");
 const {
@@ -621,6 +622,13 @@ function startAdminServer(dataProvider) {
     requireDangerConfirmation,
     canAccessAccount,
     resolveAccountReference,
+  });
+  registerAdminMengkaRoutes({
+    app,
+    store,
+    logger: adminLogger,
+    requireAdminToken,
+    requireAdminRole,
   });
   registerAdminCardRoutes({
     app,

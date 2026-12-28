@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CaptureConfig, CodePushConfig, LoginLinks, SystemConfig, WxConfig } from '@/composables/useAdminSystemConfig'
+import type { CaptureConfig, CodePushConfig, LoginLinks, MengkaConfig, SystemConfig, WxConfig } from '@/composables/useAdminSystemConfig'
 import { computed, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -18,6 +18,8 @@ const props = defineProps<{
   wxConfigSaving: boolean
   captureConfigSaving: boolean
   captureConfigTesting: boolean
+  mengkaConfigSaving: boolean
+  mengkaConfigTesting: boolean
   codePushSaving: boolean
   codePushLastGeneratedToken: string
   loginLinksSaving: boolean
@@ -31,6 +33,8 @@ const emit = defineEmits<{
   saveWx: []
   testCapture: []
   saveCapture: []
+  testMengka: []
+  saveMengka: []
   saveCodePush: []
   rotateCodePushToken: []
   resetLoginLinks: []
@@ -41,6 +45,7 @@ const emit = defineEmits<{
 const localSystemConfig = defineModel<SystemConfig>('localSystemConfig', { required: true })
 const localWxConfig = defineModel<WxConfig>('localWxConfig', { required: true })
 const localCaptureConfig = defineModel<CaptureConfig>('localCaptureConfig', { required: true })
+const localMengkaConfig = defineModel<MengkaConfig>('localMengkaConfig', { required: true })
 const localCodePushConfig = defineModel<CodePushConfig>('localCodePushConfig', { required: true })
 const localLoginLinks = defineModel<LoginLinks>('localLoginLinks', { required: true })
 const previewLogoFailed = ref(false)
@@ -521,6 +526,108 @@ function handleLogoFileChange(event: Event) {
             size="sm"
             :loading="captureConfigSaving"
             @click="$emit('saveCapture')"
+          >
+            保存
+          </BaseButton>
+        </div>
+      </div>
+
+      <div class="border border-gray-200 rounded-lg bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
+        <h4 class="mb-3 flex items-center gap-2 text-base text-gray-900 font-bold dark:text-gray-100">
+          <div class="i-carbon-bot" />
+          Mengka QQ 登录（免费版）
+        </h4>
+
+        <div class="mb-3 rounded-lg bg-gray-50 px-4 py-3 text-xs text-gray-600 leading-5 dark:bg-gray-900/40 dark:text-gray-300">
+          <div>适配 Mengka Free 永久免费版（≤ 10 账号，无 QQ 等级门槛）：</div>
+          <div class="mt-1">
+            1. 在 Mengka 后台先用 Linux QQ（或 Android）扫码上线需要挂农场的 QQ 账号；
+          </div>
+          <div class="mt-0.5">
+            2. 在 Mengka「插件服务」创建 HTTP 服务并复制服务地址与 Service Token 填到下方；
+          </div>
+          <div class="mt-0.5">
+            3. 启用后可在「添加 / 编辑账号 → QQ (Mengka)」一键取农场 Code 登录，并支持断线 / 被踢后自动续码重连。
+          </div>
+        </div>
+
+        <div class="grid mb-3 gap-3 md:grid-cols-3">
+          <div class="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:bg-gray-900/40 dark:text-gray-200">
+            <div class="text-xs text-gray-500 dark:text-gray-400">
+              服务状态
+            </div>
+            <div class="mt-1 font-semibold">
+              {{ localMengkaConfig.enabled ? '已启用' : '已关闭' }}
+            </div>
+          </div>
+          <div class="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:bg-gray-900/40 dark:text-gray-200">
+            <div class="text-xs text-gray-500 dark:text-gray-400">
+              服务令牌
+            </div>
+            <div class="mt-1 font-semibold">
+              {{ localMengkaConfig.tokenConfigured ? (localMengkaConfig.tokenMasked || '已配置') : '未配置' }}
+            </div>
+          </div>
+          <div class="rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:bg-gray-900/40 dark:text-gray-200">
+            <div class="text-xs text-gray-500 dark:text-gray-400">
+              可见范围
+            </div>
+            <div class="mt-1 font-semibold">
+              {{ localMengkaConfig.allowNonAdmin ? '全部用户' : '仅管理员' }}
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 text-sm">
+          <div class="col-span-2">
+            <BaseSwitch
+              v-model="localMengkaConfig.enabled"
+              label="启用 Mengka QQ 农场取码与自动续连"
+            />
+          </div>
+          <BaseInput
+            v-model="localMengkaConfig.apiBase"
+            label="Mengka HTTP 服务地址"
+            type="text"
+            placeholder="http://127.0.0.1:7878"
+            class="col-span-2"
+          />
+          <BaseInput
+            v-model="localMengkaConfig.serviceToken"
+            label="Service Token（服务令牌）"
+            type="password"
+            :placeholder="localMengkaConfig.tokenConfigured ? '已配置，留空保持不变' : '请输入 Mengka HTTP 插件服务令牌'"
+            class="col-span-2"
+          />
+          <div class="col-span-2">
+            <BaseSwitch
+              v-model="localMengkaConfig.autoCacheLogin"
+              label="账号离线时自动尝试 Mengka 缓存恢复上线（cache_login）"
+            />
+          </div>
+          <div class="col-span-2">
+            <BaseSwitch
+              v-model="localMengkaConfig.allowNonAdmin"
+              label="允许普通用户使用（默认仅管理员可见，开放后普通用户可看到 Mengka 中的 QQ 列表）"
+            />
+          </div>
+        </div>
+
+        <div class="mt-3 flex flex-wrap justify-end gap-2">
+          <BaseButton
+            variant="secondary"
+            size="sm"
+            :loading="mengkaConfigTesting"
+            @click="$emit('testMengka')"
+          >
+            <span class="i-carbon-connection-signal" />
+            测试连接
+          </BaseButton>
+          <BaseButton
+            variant="primary"
+            size="sm"
+            :loading="mengkaConfigSaving"
+            @click="$emit('saveMengka')"
           >
             保存
           </BaseButton>

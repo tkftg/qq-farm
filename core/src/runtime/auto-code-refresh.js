@@ -1,6 +1,7 @@
 const fetch = require('node-fetch');
 const { createScheduler } = require('../services/scheduler');
 const wxLoginAdapter = require('../services/wx-login-adapter');
+const mengkaQqLogin = require('../services/mengka-qq-login');
 
 const WX_KEEPALIVE_AHEAD_MIN_MS = 35 * 60000;
 const WX_KEEPALIVE_AHEAD_MAX_MS = 45 * 60000;
@@ -63,6 +64,9 @@ function createAutoCodeRefreshService(deps) {
   const keepCredentialAlive = typeof deps.keepWxCredentialAlive === 'function'
     ? deps.keepWxCredentialAlive
     : wxLoginAdapter.keepWxCredentialAlive;
+  const fetchMengkaFarmCode = typeof deps.fetchMengkaFarmCode === 'function'
+    ? deps.fetchMengkaFarmCode
+    : mengkaQqLogin.fetchClassicFarmCode;
   const getCredentialKeepaliveDelayMs = typeof deps.getCredentialKeepaliveDelayMs === 'function'
     ? deps.getCredentialKeepaliveDelayMs
     : nextCredentialKeepaliveDelayMs;
@@ -105,13 +109,35 @@ function createAutoCodeRefreshService(deps) {
     return accounts.find(acc => String(acc.id) === String(accountId));
   }
 
-  function isDefinitiveCredentialFailure(error) {
+  function getMengkaConfig() {
+    return store.getMengkaConfig ? store.getMengkaConfig() : { enabled: false, serviceToken: '' };
+  }
+
+  function canUseMengkaAutoRefresh(account) {
+    if (!mengkaQqLogin.hasMengkaBinding(account)) return false;
+    const cfg = getMengkaConfig();
+    return Boolean(cfg && cfg.enabled === true && String(cfg.serviceToken || '').trim());
+  }
+
+  function isDefinitiveCredentialFailure(error, account = null) {
+    if (account && mengkaQqLogin.hasMengkaBinding(account)) {
+      return mengkaQqLogin.isDefinitiveMengkaCredentialError(error);
+    }
     return typeof wxLoginAdapter.isDefinitiveWxCredentialError === 'function'
       && wxLoginAdapter.isDefinitiveWxCredentialError(error && error.message ? error.message : error);
   }
 
   function credentialIdentity(account) {
     if (!account) return '';
+    if (mengkaQqLogin.hasMengkaBinding(account)) {
+      return JSON.stringify([
+        'mengka',
+        String(account.mengkaSelfId || ''),
+        Number(account.mengkaProtocolId),
+        String(account.code || ''),
+        Number(account.updatedAt) || 0,
+      ]);
+    }
     return JSON.stringify([
       String(account.refreshtoken || ''),
       String(account.loginBuffer || ''),
@@ -161,6 +187,21 @@ function createAutoCodeRefreshService(deps) {
   }
 
   async function requestFarmCode(account, wxConfig) {
+    if (mengkaQqLogin.hasMengkaBinding(account)) {
+      const mengkaConfig = getMengkaConfig();
+      if (!mengkaConfig.enabled || !String(mengkaConfig.serviceToken || '').trim()) {
+        throw new Error('Mengka QQ 登录未启用或缺少服务令牌，无法自动刷新 Code');
+      }
+      const result = await fetchMengkaFarmCode(
+        mengkaConfig,
+        account.mengkaSelfId,
+        account.mengkaProtocolId,
+        { autoCacheLogin: mengkaConfig.autoCacheLogin !== false },
+      );
+      if (result && result.code) return String(result.code);
+      throw new Error('Mengka 获取 QQ 农场 Code 失败');
+    }
+
     const wxid = String(account && account.wxid || '').trim();
     if (!wxid) throw new Error('账号缺少 wxid，无法自动刷新 Code');
 
@@ -238,8 +279,9 @@ function createAutoCodeRefreshService(deps) {
     }
     if (recovery) recovery.attempts += 1;
 
+    const isMengkaAccount = mengkaQqLogin.hasMengkaBinding(account);
     const wxConfig = getWxConfig();
-    if (wxConfig.enabled === false && !account.loginBuffer) {
+    if (!isMengkaAccount && wxConfig.enabled === false && !account.loginBuffer) {
       log('系统', '自动刷新 Code 跳过: 微信登录未启用', {
         accountId: String(accountId),
         accountName: account.name,
@@ -250,18 +292,20 @@ function createAutoCodeRefreshService(deps) {
     try {
       // Bot 停止超过一个凭据周期后，不能先拿已经过期的 loginBuffer 去启动
       // Worker。先滚动仍可续期的长凭据；明确撤销的授权仍必须重新授权。
-      const expiresAt = Number(account.wxCredentialExpiresAt) || 0;
-      const credentialNearExpiry = expiresAt <= 0 || expiresAt <= Date.now() + WX_KEEPALIVE_AHEAD_MAX_MS;
-      if (credentialNearExpiry && account.loginBuffer && account.refreshtoken) {
-        const keptAlive = await keepCredentialAlive(account);
-        if (!stillCurrent()) return false;
-        if (keptAlive && !keptAlive.Success
-          && (keptAlive.definitive === true || isDefinitiveCredentialFailure(keptAlive.Message))) {
-          const error = new Error(keptAlive.Message || '微信授权已失效，请重新扫码');
-          error.definitive = true;
-          throw error;
+      if (!isMengkaAccount) {
+        const expiresAt = Number(account.wxCredentialExpiresAt) || 0;
+        const credentialNearExpiry = expiresAt <= 0 || expiresAt <= Date.now() + WX_KEEPALIVE_AHEAD_MAX_MS;
+        if (credentialNearExpiry && account.loginBuffer && account.refreshtoken) {
+          const keptAlive = await keepCredentialAlive(account);
+          if (!stillCurrent()) return false;
+          if (keptAlive && !keptAlive.Success
+            && (keptAlive.definitive === true || isDefinitiveCredentialFailure(keptAlive.Message, account))) {
+            const error = new Error(keptAlive.Message || '微信授权已失效，请重新扫码');
+            error.definitive = true;
+            throw error;
+          }
+          if (keptAlive && keptAlive.Success) account = findAccount(accountId) || account;
         }
-        if (keptAlive && keptAlive.Success) account = findAccount(accountId) || account;
       }
       const code = await requestFarmCode(account, wxConfig);
       if (!stillCurrent()) return false;
@@ -274,7 +318,7 @@ function createAutoCodeRefreshService(deps) {
       if (typeof controls.restartWorker === 'function') controls.restartWorker(nextAccount);
 
       addAccountLog('auto_code_refresh', `自动刷新 Code 成功，已重启账号: ${  account.name}`,
-        account.id, account.name, { reason });
+        account.id, account.name, { reason, source: isMengkaAccount ? 'mengka' : 'wx' });
       log('系统', `自动刷新 Code 成功: ${  account.name}`, {
         accountId: String(account.id),
         accountName: account.name,
@@ -285,9 +329,12 @@ function createAutoCodeRefreshService(deps) {
     } catch (err) {
       if (!stillCurrent()) return false;
       if (recovery) recovery.failures += 1;
-      if (err.definitive === true || isDefinitiveCredentialFailure(err)) {
+      if (err.definitive === true || isDefinitiveCredentialFailure(err, account)) {
         blockCredential(accountId);
-        addAccountLog('auto_relogin_blocked', '微信授权已明确失效，请重新扫码后再继续自动登录',
+        const blockedMsg = isMengkaAccount
+          ? 'Mengka QQ 会话需要前往 Mengka 后台重新扫码或验证后才能继续自动登录'
+          : '微信授权已明确失效，请重新扫码后再继续自动登录';
+        addAccountLog('auto_relogin_blocked', blockedMsg,
           account.id, account.name, { reason });
       }
       addAccountLog('auto_code_refresh_failed', `自动刷新 Code 失败: ${  err.message}`,
@@ -393,9 +440,21 @@ function createAutoCodeRefreshService(deps) {
       return;
     }
     if (account && isCredentialBlocked(accountId)) {
-      log('系统', `微信授权已失效，等待重新扫码后再登录: ${account.name}`, {
+      const blockedTip = mengkaQqLogin.hasMengkaBinding(account)
+        ? `Mengka QQ 会话需在后台重新扫码后再自动登录: ${account.name}`
+        : `微信授权已失效，等待重新扫码后再登录: ${account.name}`;
+      log('系统', blockedTip, {
         accountId: String(accountId), accountName: account.name,
       });
+      return;
+    }
+    if (account && canUseMengkaAutoRefresh(account)) {
+      if (cfg.enabled) {
+        log('系统', `断线自动恢复已启用（Mengka QQ）: ${account.name}，失败后约 ${cfg.intervalMinutes} 分钟重试`, {
+          accountId: String(accountId),
+          accountName: account.name,
+        });
+      }
       return;
     }
     if (!account || !String(account.wxid || '').trim()) {
@@ -487,7 +546,7 @@ function createAutoCodeRefreshService(deps) {
    */
   function scheduleKickoutRelogin(accountId, reason = 'kickout', sessionMs = 0) {
     const account = findAccount(accountId);
-    if (!account || !account.loginBuffer) return false;
+    if (!account || (!account.loginBuffer && !canUseMengkaAutoRefresh(account))) return false;
     if (store.isAccountAutoLogin && !store.isAccountAutoLogin(account)) return false;
     if (isCredentialBlocked(accountId)) return false;
     const recovery = getRecoveryState(accountId);
@@ -534,7 +593,7 @@ function createAutoCodeRefreshService(deps) {
     const cfg = normalizeConfig(accountId);
     if (!cfg.enabled) return false;
     const account = findAccount(accountId);
-    if (!account || !account.loginBuffer) return false;
+    if (!account || (!account.loginBuffer && !canUseMengkaAutoRefresh(account))) return false;
     if (store.isAccountAutoLogin && !store.isAccountAutoLogin(account)) return false;
     if (isCredentialBlocked(accountId)) return false;
     const recovery = getRecoveryState(accountId);

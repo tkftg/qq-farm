@@ -38,6 +38,8 @@ function stripProtectedWxCredentials(source) {
 }
 
 const CLIENT_VERSION_RE = /^\d+(?:\.\d+){2,4}_\d{8}$/;
+const mengkaQqLogin = require("../services/mengka-qq-login");
+const { canUseMengka } = require("./admin-mengka-routes");
 
 function parseOfficialGatewayUrl(value) {
   const raw = String(value || "").trim();
@@ -246,6 +248,38 @@ function registerAdminAccountRoutes({
         ? { ...body, id: resolvedId || String(body.id) }
         : body;
 
+      // 校验 Mengka 绑定字段：防止未授权的普通用户绑定管理员的 Mengka 实例
+      const hasMengkaInput = Object.hasOwn(body, "mengkaSelfId")
+        || Object.hasOwn(body, "mengkaProtocolId")
+        || body.loginType === "mengka";
+      if (hasMengkaInput) {
+        const rawSelfId = body.mengkaSelfId !== undefined ? String(body.mengkaSelfId || "").trim() : "";
+        const rawProtocolId = body.mengkaProtocolId;
+        const bindingProvided = Boolean(rawSelfId)
+          || (rawProtocolId !== undefined && rawProtocolId !== null && rawProtocolId !== "");
+        if (bindingProvided) {
+          const mengkaConfig = store && typeof store.getMengkaConfig === "function"
+            ? store.getMengkaConfig()
+            : null;
+          if (!canUseMengka(mengkaConfig, currentUser)) {
+            return res.status(403).json({ ok: false, error: "Mengka QQ 登录未启用或无权绑定" });
+          }
+          const normalizedSelfId = mengkaQqLogin.normalizeMengkaSelfId(rawSelfId);
+          const parsedProtocolId = mengkaQqLogin.parseMengkaProtocolId(rawProtocolId);
+          if (!normalizedSelfId || parsedProtocolId === null || mengkaQqLogin.OFFICIAL_BOT_PROTOCOL_IDS.has(parsedProtocolId)) {
+            return res.status(400).json({ ok: false, error: "Mengka QQ 绑定参数无效" });
+          }
+          nextAccount.platform = "qq";
+          nextAccount.mengkaSelfId = normalizedSelfId;
+          nextAccount.mengkaProtocolId = parsedProtocolId;
+          nextAccount.uin = normalizedSelfId;
+          nextAccount.qq = normalizedSelfId;
+        } else {
+          nextAccount.mengkaSelfId = "";
+          nextAccount.mengkaProtocolId = null;
+        }
+      }
+
       // 扫码凭证只允许由同一登录用户持有的短期会话写入账号。
       if (body.wxSessionId && body.wxid && currentUser) {
         const wxLoginAdapter = require("../services/wx-login-adapter");
@@ -363,13 +397,19 @@ function registerAdminAccountRoutes({
 
       let autoRefreshEnabled = false;
       let startQueued = false;
+      const isMengkaLogin = nextAccount.platform === "qq"
+        && nextAccount.loginType === "mengka"
+        && mengkaQqLogin.hasMengkaBinding(nextAccount);
       if (!isUpdate) {
         const created = data.accounts.at(-1);
         if (created) {
           const isNativeWxScan = created.platform === "wx"
             && created.loginType === "wx_qr"
             && !!body.wxSessionId;
-          if (isNativeWxScan && typeof provider.saveAutoCodeRefresh === "function") {
+          const isNativeMengkaLogin = created.platform === "qq"
+            && created.loginType === "mengka"
+            && mengkaQqLogin.hasMengkaBinding(created);
+          if ((isNativeWxScan || isNativeMengkaLogin) && typeof provider.saveAutoCodeRefresh === "function") {
             await provider.saveAutoCodeRefresh(created.id, {
               enabled: true,
               intervalMinutes: 60,
@@ -379,7 +419,8 @@ function registerAdminAccountRoutes({
           // 启动微信账号会包含凭证续期和 MMTLS 换 Code，不能阻塞新增账号响应。
           // 账号与刷新策略落盘后立即返回，启动任务在后台继续执行。
           startQueued = true;
-          Promise.resolve(provider.startAccount(created.id)).catch((error) => {
+          const startOptions = isNativeMengkaLogin ? { skipCodeRefresh: true } : undefined;
+          Promise.resolve(provider.startAccount(created.id, startOptions)).catch((error) => {
             if (provider.addAccountLog) {
               provider.addAccountLog(
                 "start_failed",
@@ -394,16 +435,17 @@ function registerAdminAccountRoutes({
         provider.restartAccount(nextAccount.id);
         // 在线原生重扫：用刚保存的二维码 Code 立即重建一次连接（不追加
         // 授权请求、不改 autoLogin），queued 表示正在用新授权重连。
-        if (body.wxSessionId && nextAccount.platform === "wx") startQueued = true;
-      } else if (!wasRunning && body.wxSessionId && nextAccount.platform === "wx") {
+        if ((body.wxSessionId && nextAccount.platform === "wx") || isMengkaLogin) startQueued = true;
+      } else if (!wasRunning && ((body.wxSessionId && nextAccount.platform === "wx") || isMengkaLogin)) {
         // A successful rescan of an offline account is a login request, not just a save.
         if (typeof provider.saveAutoCodeRefresh === "function") {
           await provider.saveAutoCodeRefresh(nextAccount.id, { enabled: true, intervalMinutes: 60 });
           autoRefreshEnabled = true;
         }
         startQueued = true;
-        Promise.resolve().then(() => provider.startAccount(nextAccount.id)).catch(() => {
-          if (provider.addAccountLog) provider.addAccountLog("start_failed", "新扫码授权已保存，账号启动失败，请查看登录状态", nextAccount.id, "");
+        const startOptions = isMengkaLogin ? { skipCodeRefresh: true } : undefined;
+        Promise.resolve().then(() => provider.startAccount(nextAccount.id, startOptions)).catch(() => {
+          if (provider.addAccountLog) provider.addAccountLog("start_failed", "新登录凭据已保存，账号启动失败，请查看登录状态", nextAccount.id, "");
         });
       }
 
