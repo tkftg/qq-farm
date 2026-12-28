@@ -24,14 +24,27 @@ const api = require('./restaurant-api');
 const RESTAURANT_ACTIVITY_CLIENT_IDS = {
     OPENING_SIGNIN: 301,     // 开业大吉-餐厅七日签到
     BOOM_PLAN: 222,          // 爆单计划-餐厅成长基金
-    REUNION: 311,            // 餐厅相聚
-    REUNION_NEWBIE: 312,     // 餐厅相聚-新手红包
+    REUNION: 311,            // 餐厅相聚（2026122900 族）
+    REUNION_NEWBIE: 312,     // 新手红包（2026123100 族，ActivityBodyTask field 124）
 };
+
+// 已适配的线上餐厅活动批次 ID（导出供 activity.js 与活动更新扫描器识别）
+const RESTAURANT_REUNION_ROOT_ACTIVITY_ID = 2026122900;
+const RESTAURANT_REUNION_MAIN_ACTIVITY_ID = 2026122901;
+const RESTAURANT_NEWBIE_REDPACK_ROOT_ACTIVITY_ID = 2026123100;
+const RESTAURANT_NEWBIE_REDPACK_MAIN_ACTIVITY_ID = 2026123101;
+const RESTAURANT_KNOWN_ACTIVITY_IDS = [
+    RESTAURANT_REUNION_ROOT_ACTIVITY_ID,
+    RESTAURANT_REUNION_MAIN_ACTIVITY_ID,
+    RESTAURANT_NEWBIE_REDPACK_ROOT_ACTIVITY_ID,
+    RESTAURANT_NEWBIE_REDPACK_MAIN_ACTIVITY_ID,
+];
 
 const ACTIVITY_CMD = {
     DAILY_SIGNIN_CLAIM: 4,
     GROWTH_FUND_CLAIM: 76,
     NEWBIE_OPEN_SIGNIN_CLAIM: 77,
+    TASK_CLAIM: 82,
     GROWTH_FUND_RESOLVE_GIFT: 104,
     INVITE_GIFT_CLAIM_ALL: 110,
     INVITE_GIFT_GET_RELATIONS: 111,
@@ -419,8 +432,43 @@ function parseReunionNode(entry, nowSec) {
     };
 }
 
+/** 解析新手红包（client_id = 312，2026123100 族，ActivityType=30 TASK，field 124） */
+function parseNewbieRedpackNode(entry, nowSec) {
+    if (!entry) return null;
+    const { head, raw, groupId } = entry;
+    const open = isTimingOpen(head, nowSec);
+    const body = raw && raw.task;
+    const tasks = (Array.isArray(body && body.tasks) ? body.tasks : []).map(t => {
+        const status = toNum(t && t.status); // 1=进行中, 2=已完成可领, 3=已领取, 4=未解锁
+        return {
+            taskId: toNum(t && t.task_id),
+            progress: toNum(t && t.progress),
+            target: toNum(t && t.target),
+            status,
+            claimable: status === 2,
+            claimed: status === 3,
+            desc: String((t && t.desc) || '新手升级红包任务'),
+            rewards: normalizeItems(t && t.reward),
+        };
+    }).filter(t => t.taskId > 0);
+    const claimableTaskIds = tasks.filter(t => t.claimable).map(t => t.taskId);
+    return {
+        found: true,
+        open,
+        activityId: head.id,
+        groupId,
+        clientId: head.clientId,
+        name: head.name || '新手红包',
+        startTime: head.startTime,
+        endTime: head.endTime,
+        tasks,
+        claimableTaskIds,
+        claimableCount: claimableTaskIds.length,
+    };
+}
+
 /**
- * 纯函数：把 ActivityService 返回的组列表解析为三大活动视图。
+ * 纯函数：把 ActivityService 返回的组列表解析为餐厅配套活动视图（开业大吉 / 爆单计划 / 餐厅相聚 / 新手红包）。
  */
 function parseRestaurantActivitiesFromGroups(groups, nowSec = Math.floor(Date.now() / 1000)) {
     const nodes = flattenActivityNodes(groups);
@@ -430,10 +478,11 @@ function parseRestaurantActivitiesFromGroups(groups, nowSec = Math.floor(Date.no
         || nodes.find(n => n.raw && (n.raw.newbie_open || n.raw.daily_signin)) || null;
     const boomEntry = findByClientIds([RESTAURANT_ACTIVITY_CLIENT_IDS.BOOM_PLAN])
         || nodes.find(n => n.raw && n.raw.growth_fund) || null;
-    const reunionEntry = findByClientIds([
-        RESTAURANT_ACTIVITY_CLIENT_IDS.REUNION,
-        RESTAURANT_ACTIVITY_CLIENT_IDS.REUNION_NEWBIE,
-    ]) || nodes.find(n => n.raw && n.raw.invite_gift) || null;
+    const reunionEntry = findByClientIds([RESTAURANT_ACTIVITY_CLIENT_IDS.REUNION])
+        || nodes.find(n => n.raw && n.raw.invite_gift) || null;
+    const newbieRedpackEntry = nodes.find(n => n.head.clientId === RESTAURANT_ACTIVITY_CLIENT_IDS.REUNION_NEWBIE && (n.head.type === 30 || (n.raw && n.raw.task)))
+        || nodes.find(n => n.head.id === RESTAURANT_NEWBIE_REDPACK_MAIN_ACTIVITY_ID)
+        || nodes.find(n => n.raw && n.raw.task && n.head.type === 30) || null;
 
     const openingSignin = parseOpeningSigninNode(signinEntry, nowSec) || {
         found: false, open: false, name: '开业大吉', days: [], claimableCount: 0,
@@ -444,12 +493,16 @@ function parseRestaurantActivitiesFromGroups(groups, nowSec = Math.floor(Date.no
     const reunion = parseReunionNode(reunionEntry, nowSec) || {
         found: false, open: false, name: '餐厅相聚', tiers: [], conds: [], claimableTierIds: [], canClaimSelf: false, claimableCount: 0,
     };
+    const newbieRedpack = parseNewbieRedpackNode(newbieRedpackEntry, nowSec) || {
+        found: false, open: false, name: '新手红包', tasks: [], claimableTaskIds: [], claimableCount: 0,
+    };
 
     return {
         openingSignin,
         boomPlan,
         reunion,
-        totalClaimableCount: openingSignin.claimableCount + boomPlan.claimableCount + reunion.claimableCount,
+        newbieRedpack,
+        totalClaimableCount: openingSignin.claimableCount + boomPlan.claimableCount + reunion.claimableCount + newbieRedpack.claimableCount,
         rawGroupCount: Array.isArray(groups) ? groups.length : 0,
         fetchedAt: Date.now(),
     };
@@ -474,7 +527,7 @@ async function fetchRestaurantActivitiesPanel() {
         const gId = toNum(g && g.head && g.head.id);
         const children = Array.isArray(g && g.children) ? g.children : [];
         const hasTargetChild = children.some(c => targetClientIds.has(toNum(c && c.head && c.head.client_id)));
-        const hasAnyBody = children.some(c => c && (c.daily_signin || c.newbie_open || c.growth_fund || c.invite_gift));
+        const hasAnyBody = children.some(c => c && (c.daily_signin || c.newbie_open || c.growth_fund || c.task || c.invite_gift));
         const gClientId = toNum(g && g.head && g.head.client_id);
 
         if (gId > 0 && ((hasTargetChild && !hasAnyBody) || (children.length === 0 && targetClientIds.has(gClientId)))) {
@@ -704,13 +757,50 @@ async function getReunionRelationsAndReturnable(options = {}) {
     return { inviter, invitees, returnable };
 }
 
+/** 领取「新手红包（2026123100 族）」任务奖励（cmd = 82 TASK_CLAIM） */
+async function claimNewbieRedpackRewards(options = {}) {
+    const panel = options.panel || await fetchRestaurantActivitiesPanel();
+    const act = panel.newbieRedpack;
+    if (!act || !act.found || !act.open || !act.activityId) {
+        return { claimed: 0, claimedTaskIds: [], awards: [], reason: 'unavailable' };
+    }
+    const targetIds = toNum(options.taskId) > 0
+        ? [toNum(options.taskId)]
+        : act.claimableTaskIds;
+    if (!targetIds.length) {
+        return { claimed: 0, claimedTaskIds: [], awards: [], reason: 'nothing_to_claim' };
+    }
+
+    const claimedTaskIds = [];
+    const awards = [];
+    for (const tid of targetIds) {
+        const reply = await api.operateRestaurantActivity(
+            act.activityId,
+            ACTIVITY_CMD.TASK_CLAIM,
+            { task_claim: { task_id: toLong(tid) } },
+        );
+        const rsp = reply && reply.task_claim;
+        const gotIds = Array.isArray(rsp && rsp.claimed_task_ids) && rsp.claimed_task_ids.length
+            ? rsp.claimed_task_ids.map(toNum)
+            : [tid];
+        claimedTaskIds.push(...gotIds);
+        awards.push(...normalizeItems(rsp && rsp.awards));
+    }
+
+    if (claimedTaskIds.length > 0) {
+        log('餐厅', `新手红包已领取 ${claimedTaskIds.length} 项任务奖励`, { module: 'restaurant', event: '新手红包领奖', count: claimedTaskIds.length });
+        noteActivityEvent(`新手红包领取 ${claimedTaskIds.length} 项奖励`);
+    }
+    return { claimed: claimedTaskIds.length, claimedTaskIds, awards };
+}
+
 /**
- * 定时自动巡查三大餐厅活动（纯零成本免费领奖，带 10 分钟冷却）。
+ * 定时自动巡查餐厅配套活动（开业大吉 / 爆单计划 / 餐厅相聚 / 新手红包，纯零成本免费领奖，带 10 分钟冷却）。
  */
 async function runRestaurantActivitiesAutomation(options = {}) {
     const now = Date.now();
     if (!options.force && now - lastActivityCheckAtMs < ACTIVITY_CHECK_COOLDOWN_MS) {
-        return { signin: 0, boomPlan: 0, reunion: 0, skipped: 'cooldown' };
+        return { signin: 0, boomPlan: 0, reunion: 0, newbieRedpack: 0, skipped: 'cooldown' };
     }
     lastActivityCheckAtMs = now;
 
@@ -720,7 +810,7 @@ async function runRestaurantActivitiesAutomation(options = {}) {
     const wantReunion = options.only ? options.only === 'reunion' : auto.restaurant_activity_reunion !== false;
 
     if (!wantSignin && !wantBoom && !wantReunion) {
-        return { signin: 0, boomPlan: 0, reunion: 0 };
+        return { signin: 0, boomPlan: 0, reunion: 0, newbieRedpack: 0 };
     }
 
     let panel;
@@ -728,10 +818,10 @@ async function runRestaurantActivitiesAutomation(options = {}) {
         panel = await fetchRestaurantActivitiesPanel();
     } catch (err) {
         logWarn('餐厅', `查询餐厅活动列表失败: ${err.message}`);
-        return { signin: 0, boomPlan: 0, reunion: 0 };
+        return { signin: 0, boomPlan: 0, reunion: 0, newbieRedpack: 0 };
     }
 
-    const result = { signin: 0, boomPlan: 0, reunion: 0 };
+    const result = { signin: 0, boomPlan: 0, reunion: 0, newbieRedpack: 0 };
 
     if (wantSignin && panel.openingSignin.found && panel.openingSignin.open && panel.openingSignin.claimableCount > 0) {
         try {
@@ -760,6 +850,15 @@ async function runRestaurantActivitiesAutomation(options = {}) {
         }
     }
 
+    if (wantReunion && panel.newbieRedpack.found && panel.newbieRedpack.open && panel.newbieRedpack.claimableCount > 0) {
+        try {
+            const r = await claimNewbieRedpackRewards({ panel });
+            result.newbieRedpack = r.claimed || 0;
+        } catch (err) {
+            logWarn('餐厅', `新手红包自动领奖失败: ${err.message}`);
+        }
+    }
+
     return result;
 }
 
@@ -769,12 +868,18 @@ function resetRestaurantActivityStateForTests() {
 
 module.exports = {
     RESTAURANT_ACTIVITY_CLIENT_IDS,
+    RESTAURANT_REUNION_ROOT_ACTIVITY_ID,
+    RESTAURANT_REUNION_MAIN_ACTIVITY_ID,
+    RESTAURANT_NEWBIE_REDPACK_ROOT_ACTIVITY_ID,
+    RESTAURANT_NEWBIE_REDPACK_MAIN_ACTIVITY_ID,
+    RESTAURANT_KNOWN_ACTIVITY_IDS,
     ACTIVITY_CMD,
     parseRestaurantActivitiesFromGroups,
     fetchRestaurantActivitiesPanel,
     claimOpeningSignin,
     claimBoomPlanRewards,
     claimReunionRewards,
+    claimNewbieRedpackRewards,
     resolveBoomPlanGift,
     getReunionRelationsAndReturnable,
     runRestaurantActivitiesAutomation,

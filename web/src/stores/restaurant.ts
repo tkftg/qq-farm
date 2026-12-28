@@ -224,6 +224,24 @@ export interface RestaurantActivitiesData {
       rewards: RestaurantItemBrief[]
     }>
   }
+  newbieRedpack?: {
+    found: boolean
+    open: boolean
+    activityId?: number
+    name: string
+    claimableCount: number
+    claimableTaskIds: number[]
+    tasks: Array<{
+      taskId: number
+      progress: number
+      target: number
+      status: number
+      claimable: boolean
+      claimed: boolean
+      desc: string
+      rewards: RestaurantItemBrief[]
+    }>
+  }
   totalClaimableCount: number
 }
 

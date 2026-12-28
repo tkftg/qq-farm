@@ -636,3 +636,61 @@ test('扩展功能闭环：开店/改名/形象、爆单赠礼、相聚关系、
     await orch.doRestaurantSubAction('mall', 'buy', { goodsId: 901, count: 1 });
     assert.equal(called.length, 14);
 });
+
+test('新手红包(2026123100, field 124 / cmd=82) 解析领奖与 activity.js 已适配活动 ID 登记', async () => {
+    await loadProto();
+    delete require.cache[require.resolve(path.join(SRC, 'services', 'restaurant-activity'))];
+    delete require.cache[require.resolve(path.join(SRC, 'services', 'activity'))];
+    const activity = require(path.join(SRC, 'services', 'activity'));
+    assert.equal(activity.RESTAURANT_REUNION_ROOT_ACTIVITY_ID, 2026122900);
+    assert.equal(activity.RESTAURANT_REUNION_MAIN_ACTIVITY_ID, 2026122901);
+    assert.equal(activity.RESTAURANT_NEWBIE_REDPACK_ROOT_ACTIVITY_ID, 2026123100);
+    assert.equal(activity.RESTAURANT_NEWBIE_REDPACK_MAIN_ACTIVITY_ID, 2026123101);
+    assert.ok(Array.isArray(activity.RESTAURANT_KNOWN_ACTIVITY_IDS));
+
+    // Proto 编解码验证 field 124 (ActivityBodyTask) & field 182 (TaskClaimReq/Rsp)
+    const opBytes = types.RestaurantActivityOperateRequest.encode(
+        types.RestaurantActivityOperateRequest.create({
+            id: 2026123101,
+            cmd: 82,
+            task_claim: { task_id: 1 },
+        }),
+    ).finish();
+    const opDec = types.RestaurantActivityOperateRequest.decode(opBytes);
+    assert.equal(Number(opDec.cmd), 82);
+    assert.equal(Number(opDec.task_claim.task_id), 1);
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const groups = [
+        {
+            head: { id: 2026123100, name: '新手红包', start_time: nowSec - 3600, end_time: nowSec + 86400 },
+            children: [
+                {
+                    head: { id: 2026123101, group_id: 2026123100, type: 30, client_id: 312, name: '新手红包', start_time: nowSec - 3600, end_time: nowSec + 86400 },
+                    task: {
+                        tasks: [
+                            { task_id: 1, progress: 5, target: 5, status: 2, desc: '餐厅升到5级', reward: [{ id: 101412, count: 1 }] },
+                        ],
+                    },
+                },
+            ],
+        },
+    ];
+    const parsed = parseRestaurantActivitiesFromGroups(groups, nowSec);
+    assert.equal(parsed.newbieRedpack.found, true);
+    assert.deepEqual(parsed.newbieRedpack.claimableTaskIds, [1]);
+
+    const ops = [];
+    const svc = loadFreshActivityService({
+        listRestaurantActivities: async () => ({ groups }),
+        getRestaurantActivityGroup: async () => ({ group: groups[0] }),
+        operateRestaurantActivity: async (id, cmd, body) => {
+            ops.push({ id, cmd, body });
+            return { task_claim: { claimed_task_ids: [1], awards: [{ id: 101412, count: 1 }] } };
+        },
+    });
+    const res = await svc.runRestaurantActivitiesAutomation({ force: true });
+    assert.equal(res.newbieRedpack, 1);
+    assert.equal(ops.length, 1);
+    assert.equal(ops[0].cmd, 82);
+});

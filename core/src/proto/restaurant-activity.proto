@@ -256,6 +256,32 @@ message InviteGiftGetReturnableListRsp {
     repeated InviteGiftReturnableInfo list = 1;
 }
 
+// ─── 新手红包：ActivityBodyTask (field 124, cmd=82 TASK_CLAIM) ───
+
+message ActivityTaskItem {
+    int64 task_id = 1;
+    int64 progress = 2;
+    int64 target = 3;
+    int32 status = 4; // 1=进行中, 2=已完成可领, 3=已领取, 4=未解锁
+    repeated corepb.Item reward = 5;
+    string desc = 6;
+    int64 unlock_day = 7;
+}
+
+message ActivityBodyTask {
+    repeated ActivityTaskItem tasks = 1;
+    int64 tier_points = 2;
+}
+
+message TaskClaimReq {
+    int64 task_id = 1;
+}
+
+message TaskClaimRsp {
+    repeated int64 claimed_task_ids = 1;
+    repeated corepb.Item awards = 2;
+}
+
 // ─── 组与操作封装 ───
 
 message RestaurantActivityData {
@@ -263,6 +289,7 @@ message RestaurantActivityData {
     ActivityBodyDailySignin daily_signin = 103;
     ActivityBodyGrowthFund growth_fund = 122;
     ActivityBodyNewbieOpen newbie_open = 123;
+    ActivityBodyTask task = 124;
     ActivityBodyInviteGift invite_gift = 131;
 }
 
@@ -289,6 +316,7 @@ message RestaurantActivityOperateRequest {
     int64 cmd = 2;
     DailySigninClaimReq daily_signin_claim = 103;
     NewbieOpenSigninClaimReq newbie_open_signin_claim = 175;
+    TaskClaimReq task_claim = 182;
     GrowthFundClaimReq growth_fund_claim = 200;
     GrowthFundResolveGiftReq growth_fund_resolve_gift = 205;
     InviteGiftClaimAllReq invite_gift_claim_all = 210;
@@ -304,6 +332,7 @@ message RestaurantActivityOperateReply {
     DailySigninClaimRsp daily_signin_claim = 104;
     ClaimGrowthFundRsp growth_fund_claim = 176;
     NewbieOpenSigninClaimRsp newbie_open_signin_claim = 177;
+    TaskClaimRsp task_claim = 182;
     InviteGiftClaimAllRsp invite_gift_claim_all = 210;
     InviteGiftGetRelationsRsp invite_gift_get_relations = 211;
     InviteGiftClaimSelfRsp invite_gift_claim_self = 212;

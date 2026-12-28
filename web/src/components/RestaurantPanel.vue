@@ -775,6 +775,54 @@ onMounted(() => {
             </div>
           </div>
         </div>
+
+        <!-- 新手红包（client_id = 312，2026123100 族，ActivityBodyTask field 124） -->
+        <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+                {{ activities?.newbieRedpack?.name || '新手红包' }}
+              </h3>
+              <p class="text-xs text-gray-500 dark:text-gray-400">
+                {{ activities?.newbieRedpack?.found ? (activities.newbieRedpack.open ? `可领 ${activities.newbieRedpack.claimableCount} 项` : '活动未开启或已结束') : '当前未检测到该活动' }}
+              </p>
+            </div>
+            <BaseButton
+              size="sm"
+              variant="primary"
+              :loading="operating"
+              :disabled="!activities?.newbieRedpack?.claimableCount"
+              @click="runAction('activities', '/api/restaurant/activities/claim', { action: 'claim_newbie_redpack' }, '领取新手红包')"
+            >
+              领取新手红包 ({{ activities?.newbieRedpack?.claimableCount || 0 }})
+            </BaseButton>
+          </div>
+          <div v-if="activities?.newbieRedpack?.tasks?.length" class="mt-3 space-y-2">
+            <div
+              v-for="tk in activities.newbieRedpack.tasks"
+              :key="tk.taskId"
+              class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+            >
+              <div>
+                <span class="font-medium text-gray-800 dark:text-gray-200">{{ tk.desc }}</span>
+                <span class="ml-2 text-gray-500 dark:text-gray-400">进度 {{ tk.progress }}/{{ tk.target }}</span>
+                <span class="ml-2 text-gray-600 dark:text-gray-300">{{ formatRewards(tk.rewards) }}</span>
+              </div>
+              <BaseButton
+                v-if="tk.claimable"
+                size="sm"
+                variant="secondary"
+                :loading="operating"
+                @click="runAction('activities', '/api/restaurant/activities/claim', { action: 'claim_newbie_redpack', taskId: tk.taskId }, '领取新手红包任务')"
+              >
+                领取
+              </BaseButton>
+              <span v-else :class="tk.claimed ? 'text-green-600' : 'text-gray-400'">
+                {{ tk.claimed ? '已领取' : '进行中' }}
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
     </template>
 

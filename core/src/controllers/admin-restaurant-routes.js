@@ -52,6 +52,7 @@ const SUB_ACTION_WHITELIST = {
     "claim_boom_plan",
     "claim_reunion_all",
     "claim_reunion_self",
+    "claim_newbie_redpack",
     "claim_all",
     "resolve_gift",
     "relations",

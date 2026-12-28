@@ -45,6 +45,7 @@ const {
     claimOpeningSignin,
     claimBoomPlanRewards,
     claimReunionRewards,
+    claimNewbieRedpackRewards,
     resolveBoomPlanGift,
     getReunionRelationsAndReturnable,
     runRestaurantActivitiesAutomation,
@@ -964,6 +965,7 @@ async function runRestaurantOperation(opType = 'all', options = {}) {
         if (actRes.signin > 0) actions.push('activity_signin');
         if (actRes.boomPlan > 0) actions.push('activity_boom_plan');
         if (actRes.reunion > 0) actions.push('activity_reunion');
+        if (actRes.newbieRedpack > 0) actions.push('activity_newbie_redpack');
     }
 
     if (opType === 'all' || opType === 'visit') {
@@ -1189,6 +1191,9 @@ async function doRestaurantSubAction(section, action, payload = {}) {
             }
             if (action === 'claim_reunion_self') {
                 return claimReunionRewards({ mode: 'self' });
+            }
+            if (action === 'claim_newbie_redpack') {
+                return claimNewbieRedpackRewards({ taskId: toNum(payload.taskId) });
             }
             if (action === 'claim_all') {
                 return runRestaurantActivitiesAutomation({ force: true });
