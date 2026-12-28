@@ -430,6 +430,22 @@ message CreateRestaurantReply {
     Restaurant restaurant = 1;
 }
 
+message RenameRestaurantRequest {
+    string name = 1;
+}
+
+message RenameRestaurantReply {
+    RestaurantProfile profile = 1;
+}
+
+message SetRestaurantCharacterRequest {
+    int64 character_id = 1;
+}
+
+message SetRestaurantCharacterReply {
+    int64 character_id = 1;
+}
+
 // ─── 菜谱与备菜服务（RestaurantRecipeService）───
 
 message GetAllRecipeProgressRequest {}
@@ -716,6 +732,15 @@ message SwitchLayoutRequest {
 }
 
 message SwitchLayoutReply {
+    Layout layout = 1;
+}
+
+message RenameLayoutRequest {
+    int64 layout_id = 1;
+    string name = 2;
+}
+
+message RenameLayoutReply {
     Layout layout = 1;
 }
 

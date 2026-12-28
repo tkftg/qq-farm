@@ -46,7 +46,16 @@ const RESTAURANT_OPS = new Set([
 ]);
 
 const SUB_ACTION_WHITELIST = {
-  activities: new Set(["claim_signin", "claim_boom_plan", "claim_reunion_all", "claim_reunion_self", "claim_all"]),
+  profile: new Set(["create", "rename", "set_character"]),
+  activities: new Set([
+    "claim_signin",
+    "claim_boom_plan",
+    "claim_reunion_all",
+    "claim_reunion_self",
+    "claim_all",
+    "resolve_gift",
+    "relations",
+  ]),
   tasks: new Set(["claim_task", "claim_all", "claim_active"]),
   bag: new Set(["use", "sell"]),
   recipes: new Set(["select_cuisine", "research", "speed_up", "trial", "reveal", "restock", "replace", "recycle"]),
@@ -61,7 +70,9 @@ const SUB_ACTION_WHITELIST = {
     "claim_reward",
     "trust_check_start",
   ]),
-  build: new Set(["switch_layout", "buy_layout", "expand", "upgrade_furniture"]),
+  build: new Set(["switch_layout", "buy_layout", "rename_layout", "expand", "upgrade_furniture", "buy_furniture_good"]),
+  study: new Set(["candidates", "dispatch", "recall", "pay_tuition", "evict", "expose"]),
+  mall: new Set(["buy"]),
 };
 
 function registerAdminRestaurantRoutes({
@@ -183,6 +194,41 @@ function registerAdminRestaurantRoutes({
       return;
     }
     res.json({ ok: true, data: await provider.doRestaurantSubAction(accountId, "build", action, body) });
+  }));
+
+  // ─── 餐厅基础建档/改名/切换形象 ───
+  app.post("/api/restaurant/profile/action", withAccount(async (accountId, req, res) => {
+    const body = req.body || {};
+    const action = String(body.action || "");
+    if (!SUB_ACTION_WHITELIST.profile.has(action)) {
+      res.status(400).json({ ok: false, error: `不支持的餐厅基础操作: ${action}` });
+      return;
+    }
+    res.json({ ok: true, data: await provider.doRestaurantSubAction(accountId, "profile", action, body) });
+  }));
+
+  // ─── 餐厅学艺/偷师独立系统 ───
+  app.get("/api/restaurant/study", withAccount(async (accountId, req, res) => {
+    res.json({ ok: true, data: await provider.getRestaurantSubPanel(accountId, "study") });
+  }));
+
+  app.post("/api/restaurant/study/action", withAccount(async (accountId, req, res) => {
+    const body = req.body || {};
+    const action = String(body.action || "");
+    if (!SUB_ACTION_WHITELIST.study.has(action)) {
+      res.status(400).json({ ok: false, error: `不支持的学艺操作: ${action}` });
+      return;
+    }
+    res.json({ ok: true, data: await provider.doRestaurantSubAction(accountId, "study", action, body) });
+  }));
+
+  // ─── 餐厅礼包/限时商城系统 ───
+  app.get("/api/restaurant/mall", withAccount(async (accountId, req, res) => {
+    res.json({ ok: true, data: await provider.getRestaurantSubPanel(accountId, "mall") });
+  }));
+
+  app.post("/api/restaurant/mall/buy", withAccount(async (accountId, req, res) => {
+    res.json({ ok: true, data: await provider.doRestaurantSubAction(accountId, "mall", "buy", req.body || {}) });
   }));
 }
 

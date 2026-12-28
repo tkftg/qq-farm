@@ -17,6 +17,7 @@ const RESTAURANT_STAFF_SERVICE = 'gamepb.restaurantpb.RestaurantStaffService';
 const RESTAURANT_SOCIAL_SERVICE = 'gamepb.restaurantpb.RestaurantSocialService';
 const RESTAURANT_STUDY_SERVICE = 'gamepb.restaurantpb.RestaurantStudyService';
 const MALL_SERVICE = 'gamepb.mallpb.MallService';
+const SHOP_SERVICE = 'gamepb.shoppb.ShopService';
 const TASK_SERVICE = 'gamepb.taskpb.TaskService';
 const SHARE_SERVICE = 'gamepb.sharepb.ShareService';
 const FRIEND_SERVICE = 'gamepb.friendpb.FriendService';
@@ -135,6 +136,37 @@ async function getRestaurantVisitorView(hostGid, hostType = 0, options = {}) {
         RESTAURANT_SERVICE, 'GetRestaurantVisitorView',
         types.RestaurantGetRestaurantVisitorViewRequest, types.RestaurantGetRestaurantVisitorViewReply,
         { host_gid: toLong(hostGid), host_type: Number(hostType) || 0 },
+        options
+    );
+}
+
+async function createRestaurant(name, cuisineId = 1, characterId = 1, options = {}) {
+    return sendRestaurantRequest(
+        RESTAURANT_SERVICE, 'CreateRestaurant',
+        types.RestaurantCreateRestaurantRequest, types.RestaurantCreateRestaurantReply,
+        {
+            name: String(name || '').trim(),
+            cuisine_id: toLong(cuisineId || 1),
+            character_id: toLong(characterId || 1),
+        },
+        options
+    );
+}
+
+async function renameRestaurant(name, options = {}) {
+    return sendRestaurantRequest(
+        RESTAURANT_SERVICE, 'RenameRestaurant',
+        types.RestaurantRenameRestaurantRequest, types.RestaurantRenameRestaurantReply,
+        { name: String(name || '').trim() },
+        options
+    );
+}
+
+async function setRestaurantCharacter(characterId, options = {}) {
+    return sendRestaurantRequest(
+        RESTAURANT_SERVICE, 'SetRestaurantCharacter',
+        types.RestaurantSetRestaurantCharacterRequest, types.RestaurantSetRestaurantCharacterReply,
+        { character_id: toLong(characterId) },
         options
     );
 }
@@ -328,6 +360,28 @@ async function switchLayout(layoutId, options = {}) {
         RESTAURANT_BUILD_SERVICE, 'SwitchLayout',
         types.RestaurantSwitchLayoutRequest, types.RestaurantSwitchLayoutReply,
         { layout_id: toLong(layoutId) },
+        options
+    );
+}
+
+async function renameLayout(layoutId, name, options = {}) {
+    return sendRestaurantRequest(
+        RESTAURANT_BUILD_SERVICE, 'RenameLayout',
+        types.RestaurantRenameLayoutRequest, types.RestaurantRenameLayoutReply,
+        { layout_id: toLong(layoutId), name: String(name || '').trim() },
+        options
+    );
+}
+
+async function buyRestaurantShopGoods(goodsId, num = 1, price = 0, options = {}) {
+    return sendRestaurantRequest(
+        SHOP_SERVICE, 'BuyGoods',
+        types.BuyGoodsRequest, types.BuyGoodsReply,
+        {
+            goods_id: toLong(goodsId),
+            num: toLong(Math.max(1, Number(num) || 1)),
+            price: toLong(Math.max(0, Number(price) || 0)),
+        },
         options
     );
 }
@@ -840,6 +894,9 @@ module.exports = {
     selfGid,
     getRestaurant,
     getRestaurantVisitorView,
+    createRestaurant,
+    renameRestaurant,
+    setRestaurantCharacter,
     processOrders,
     getAllRecipeProgress,
     restockDish,
@@ -858,6 +915,8 @@ module.exports = {
     getLayout,
     buyLayout,
     switchLayout,
+    renameLayout,
+    buyRestaurantShopGoods,
     expandLayout,
     upgradeFurniture,
     getEmployOverview,

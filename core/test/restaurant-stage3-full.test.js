@@ -543,17 +543,96 @@ test('管理端路由：全部 14 个餐厅子端点鉴权、白名单拦截与�
         assert.equal(r.payload.data.section, sec);
     }
     const postChecks = [
+        ['POST /api/restaurant/profile/action', { action: 'rename', name: '蜀味馆' }],
         ['POST /api/restaurant/activities/claim', { action: 'claim_signin' }],
+        ['POST /api/restaurant/activities/claim', { action: 'resolve_gift', giftId: 'g1', accept: true }],
+        ['POST /api/restaurant/activities/claim', { action: 'relations' }],
         ['POST /api/restaurant/tasks/claim', { action: 'claim_all' }],
         ['POST /api/restaurant/bag/use', { itemId: 1035, count: 1 }],
         ['POST /api/restaurant/bag/sell', { itemId: 1035, count: 1 }],
         ['POST /api/restaurant/recipes/action', { action: 'select_cuisine', cuisineId: 2 }],
         ['POST /api/restaurant/staff/action', { action: 'hire', targetId: 1002 }],
         ['POST /api/restaurant/build/action', { action: 'upgrade_furniture', instanceId: 88 }],
+        ['POST /api/restaurant/build/action', { action: 'buy_furniture_good', goodsId: 501, price: 200 }],
+        ['POST /api/restaurant/study/action', { action: 'pay_tuition', dispatchId: 99 }],
+        ['POST /api/restaurant/mall/buy', { goodsId: 301, count: 1 }],
     ];
     for (const [key, body] of postChecks) {
         const r = await runRoute(key, { headers: { 'x-account-id': 'acc-ok' }, body });
         assert.equal(r.statusCode, 200, `${key} 应返回 200`);
     }
-    assert.equal(called.length, 13);
+    for (const sec of ['study', 'mall']) {
+        const r = await runRoute(`GET /api/restaurant/${sec}`, { headers: { 'x-account-id': 'acc-ok' } });
+        assert.equal(r.statusCode, 200);
+        assert.equal(r.payload.data.section, sec);
+    }
+    assert.equal(called.length, 21);
+});
+
+test('扩展功能闭环：开店/改名/形象、爆单赠礼、相聚关系、装修买家具、学艺交学费/揭发与餐厅商城', async () => {
+    const { buildStudyView, buildMallView } = require(path.join(SRC, 'services', 'restaurant-analyzer'));
+
+    const studyView = buildStudyView(
+        { records: [{ dispatch_id: 77, state: 2, host_gid: 2001, dish_id: 1901001, learned_sec: 120, plan_study_sec: 300, tuition: { id: 1034, count: 100 } }] },
+        { learners: [{ learner: { dispatch_id: 88, dish_id: 1901002, protection_end_at: 0, can_expose: true, profile: { gid: 3001, name: '小王' } }, payable_tuition: { id: 1034, count: 50 } }] },
+        [{ gid: 4001, name: '老李', restaurant: { level: 5, study: { can_study: true, reception_free: 1 }, social: { can_mooch: true } } }],
+    );
+    assert.equal(studyView.dispatches[0].dishName, '酸辣土豆丝');
+    assert.equal(studyView.dispatches[0].canPayTuition, true);
+    assert.equal(studyView.hostLearners[0].canEvict, true);
+    assert.equal(studyView.hostLearners[0].canExpose, true);
+    assert.equal(studyView.studyFriends[0].name, '老李');
+
+    const mallView = buildMallView(
+        { goods: [{ goods_id: 801, name: '每日免费礼', is_free: true, item_ids: [{ id: 1034, count: 500 }], limit: { bought_count: 0, limit_count: 1 } }] },
+        { goods: [{ goods_id: 901, name: '限时特惠', is_free: false, price: { id: 1034, count: 300 }, item_ids: [{ id: 1036, count: 10 }], limit: { bought_count: 0, limit_count: 2 } }] },
+    );
+    assert.equal(mallView.giftGoods[0].canBuy, true);
+    assert.equal(mallView.limitedGoods[0].rewards[0].name, '厨神券');
+
+    const called = [];
+    const orch = loadFreshOrchestrator({
+        apiMock: {
+            createRestaurant: async (name, cid, chid) => { called.push(['create', name, cid, chid]); return {}; },
+            renameRestaurant: async (name) => { called.push(['rename', name]); return { profile: { name } }; },
+            setRestaurantCharacter: async (chid) => { called.push(['char', chid]); return { character_id: chid }; },
+            renameLayout: async (lid, name) => { called.push(['rename_layout', lid, name]); return {}; },
+            buyRestaurantShopGoods: async (gid, num, price) => { called.push(['buy_furn', gid, num, price]); return {}; },
+            getStudyCandidates: async (hgid) => { called.push(['study_cand', hgid]); return { candidates: [{ dish_id: 1901001, is_my_cuisine: true }] }; },
+            dispatchStudy: async (hgid, did) => { called.push(['study_disp', hgid, did]); return { dispatch_id: 101 }; },
+            recallStudy: async (did) => { called.push(['study_recall', did]); return {}; },
+            payStudyTuition: async (did) => { called.push(['study_tuition', did]); return {}; },
+            previewEvictLearner: async () => ({ protection_remain_sec: 0, preview_token: 'tok-1' }),
+            evictLearner: async (lgid, did, tok) => { called.push(['study_evict', lgid, did, tok]); return {}; },
+            exposeLearner: async (hgid, lgid, did) => { called.push(['study_expose', hgid, lgid, did]); return {}; },
+            purchaseRestaurantMall: async (gid, cnt) => { called.push(['mall_buy', gid, cnt]); return { success: true }; },
+        },
+        activityMock: {
+            fetchRestaurantActivitiesPanel: async () => ({}),
+            claimOpeningSignin: async () => ({ claimed: 0 }),
+            claimBoomPlanRewards: async () => ({ claimed: 0 }),
+            claimReunionRewards: async () => ({ claimed: 0 }),
+            resolveBoomPlanGift: async ({ giftId, accept }) => { called.push(['resolve_gift', giftId, accept]); return { giftId, accept }; },
+            getReunionRelationsAndReturnable: async () => { called.push(['relations']); return { inviter: null, invitees: [], returnable: [] }; },
+            runRestaurantActivitiesAutomation: async () => ({ signin: 0, boomPlan: 0, reunion: 0 }),
+            resetRestaurantActivityStateForTests: () => {},
+        },
+    });
+
+    await orch.doRestaurantSubAction('profile', 'create', { name: '椒香小馆', cuisineId: 1, characterId: 2 });
+    await orch.doRestaurantSubAction('profile', 'rename', { name: '巴蜀饭铺' });
+    await orch.doRestaurantSubAction('profile', 'set_character', { characterId: 1 });
+    await orch.doRestaurantSubAction('activities', 'resolve_gift', { giftId: 'gift-1', accept: true });
+    await orch.doRestaurantSubAction('activities', 'relations', {});
+    await orch.doRestaurantSubAction('build', 'rename_layout', { layoutId: 1, name: '极简风' });
+    await orch.doRestaurantSubAction('build', 'buy_furniture_good', { goodsId: 501, num: 1, price: 300 });
+    const cand = await orch.doRestaurantSubAction('study', 'candidates', { hostGid: 4001 });
+    assert.equal(cand.candidates[0].dishName, '酸辣土豆丝');
+    await orch.doRestaurantSubAction('study', 'dispatch', { hostGid: 4001, dishId: 1901001 });
+    await orch.doRestaurantSubAction('study', 'recall', { dispatchId: 101 });
+    await orch.doRestaurantSubAction('study', 'pay_tuition', { dispatchId: 77 });
+    await orch.doRestaurantSubAction('study', 'evict', { learnerGid: 3001, dispatchId: 88 });
+    await orch.doRestaurantSubAction('study', 'expose', { learnerGid: 3001, dispatchId: 88 });
+    await orch.doRestaurantSubAction('mall', 'buy', { goodsId: 901, count: 1 });
+    assert.equal(called.length, 14);
 });

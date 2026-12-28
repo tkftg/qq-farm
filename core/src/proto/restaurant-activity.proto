@@ -160,6 +160,11 @@ message ClaimGrowthFundRsp {
     repeated GrowthFundClaimedTier claimed_tiers = 3;
 }
 
+message GrowthFundResolveGiftReq {
+    string gift_id = 1;
+    bool accept = 2;
+}
+
 // ─── 餐厅相聚：InviteGift / RSTReunion (field 131) ───
 
 message InviteGiftTask {
@@ -219,6 +224,38 @@ message InviteGiftClaimSelfRsp {
     int32 invitee_type = 3;
 }
 
+message InviteGiftGetRelationsReq {}
+
+message InviteGiftInviteeItem {
+    int64 invitee_gid = 1;
+    int32 invitee_type = 2;
+    string name = 3;
+    string avatar_url = 4;
+    int64 level = 5;
+    int64 restaurant_level = 6;
+}
+
+message InviteGiftGetRelationsRsp {
+    InviteGiftInviteeInfo invitee = 1;
+    repeated InviteGiftInviteeItem invitees = 2;
+}
+
+message InviteGiftGetReturnableListReq {}
+
+message InviteGiftReturnableInfo {
+    int64 gid = 1;
+    string name = 2;
+    string avatar_url = 3;
+    int64 level = 4;
+    string open_id = 5;
+    int64 offline_days = 6;
+    int64 last_login_time = 7;
+}
+
+message InviteGiftGetReturnableListRsp {
+    repeated InviteGiftReturnableInfo list = 1;
+}
+
 // ─── 组与操作封装 ───
 
 message RestaurantActivityData {
@@ -253,8 +290,11 @@ message RestaurantActivityOperateRequest {
     DailySigninClaimReq daily_signin_claim = 103;
     NewbieOpenSigninClaimReq newbie_open_signin_claim = 175;
     GrowthFundClaimReq growth_fund_claim = 200;
+    GrowthFundResolveGiftReq growth_fund_resolve_gift = 205;
     InviteGiftClaimAllReq invite_gift_claim_all = 210;
+    InviteGiftGetRelationsReq invite_gift_get_relations = 211;
     InviteGiftClaimSelfReq invite_gift_claim_self = 212;
+    InviteGiftGetReturnableListReq invite_gift_get_returnable_list = 213;
 }
 
 message RestaurantActivityOperateReply {
@@ -265,5 +305,7 @@ message RestaurantActivityOperateReply {
     ClaimGrowthFundRsp growth_fund_claim = 176;
     NewbieOpenSigninClaimRsp newbie_open_signin_claim = 177;
     InviteGiftClaimAllRsp invite_gift_claim_all = 210;
+    InviteGiftGetRelationsRsp invite_gift_get_relations = 211;
     InviteGiftClaimSelfRsp invite_gift_claim_self = 212;
+    InviteGiftGetReturnableListRsp invite_gift_get_returnable_list = 213;
 }

@@ -32,8 +32,11 @@ const ACTIVITY_CMD = {
     DAILY_SIGNIN_CLAIM: 4,
     GROWTH_FUND_CLAIM: 76,
     NEWBIE_OPEN_SIGNIN_CLAIM: 77,
+    GROWTH_FUND_RESOLVE_GIFT: 104,
     INVITE_GIFT_CLAIM_ALL: 110,
+    INVITE_GIFT_GET_RELATIONS: 111,
     INVITE_GIFT_CLAIM_SELF: 112,
+    INVITE_GIFT_GET_RETURNABLE_LIST: 113,
 };
 
 const ACTIVITY_CHECK_COOLDOWN_MS = 10 * 60_000;
@@ -294,6 +297,17 @@ function parseBoomPlanNode(entry, nowSec) {
     const freeClaimableTierIds = flatTiers.filter(t => t.canClaimFree).map(t => t.tierId);
     const claimableTierIds = flatTiers.filter(t => t.claimable).map(t => t.tierId);
 
+    const pendingGifts = (Array.isArray(body.pending_gifts) ? body.pending_gifts : []).map(g => ({
+        giftId: String(g.gift_id || ''),
+        senderGid: toNum(g.sender_gid),
+        senderName: String(g.sender_name || (toNum(g.sender_gid) > 0 ? `好友 #${toNum(g.sender_gid)}` : '')),
+        confirmDeadlineAt: toNum(g.confirm_deadline_at),
+        grantGroupIds: (Array.isArray(g.grant_group_ids) ? g.grant_group_ids : []).map(toNum),
+        giftRuleId: toNum(g.gift_rule_id),
+        state: toNum(g.state), // 1 = PENDING
+        receiverGid: toNum(g.receiver_gid),
+    })).filter(g => g.giftId);
+
     return {
         found: true,
         open,
@@ -313,7 +327,8 @@ function parseBoomPlanNode(entry, nowSec) {
         freeClaimableTierIds,
         claimableTierIds,
         claimableCount: claimableTierIds.length,
-        pendingGiftsCount: Array.isArray(body.pending_gifts) ? body.pending_gifts.length : 0,
+        pendingGifts,
+        pendingGiftsCount: pendingGifts.length,
     };
 }
 
@@ -628,6 +643,67 @@ async function claimReunionRewards(options = {}) {
     return { claimed, claimedTierIds, awards };
 }
 
+/** 接收或拒绝爆单计划好友赠送的礼券（cmd = 104） */
+async function resolveBoomPlanGift({ giftId, accept = true, panel = null } = {}) {
+    const idStr = String(giftId || '').trim();
+    if (!idStr) throw new Error('缺少有效的 giftId');
+    const actPanel = panel || await fetchRestaurantActivitiesPanel();
+    const act = actPanel.boomPlan;
+    if (!act || !act.found || !act.activityId) {
+        throw new Error('当前未检测到爆单计划活动');
+    }
+    await api.operateRestaurantActivity(
+        act.activityId,
+        ACTIVITY_CMD.GROWTH_FUND_RESOLVE_GIFT,
+        { growth_fund_resolve_gift: { gift_id: idStr, accept: !!accept } },
+    );
+    log('餐厅', `${accept ? '接收' : '拒绝'}爆单计划好友赠礼（${idStr}）`, { module: 'restaurant', event: '爆单赠礼处理' });
+    return { giftId: idStr, accept: !!accept };
+}
+
+/** 查询餐厅相聚的邀请关系与可召回好友列表（cmd = 111 & 113） */
+async function getReunionRelationsAndReturnable(options = {}) {
+    const actPanel = options.panel || await fetchRestaurantActivitiesPanel();
+    const act = actPanel.reunion;
+    if (!act || !act.found || !act.activityId) {
+        return { inviter: null, invitees: [], returnable: [] };
+    }
+    const [relRes, retRes] = await Promise.allSettled([
+        api.operateRestaurantActivity(act.activityId, ACTIVITY_CMD.INVITE_GIFT_GET_RELATIONS, { invite_gift_get_relations: {} }),
+        api.operateRestaurantActivity(act.activityId, ACTIVITY_CMD.INVITE_GIFT_GET_RETURNABLE_LIST, { invite_gift_get_returnable_list: {} }),
+    ]);
+
+    const rel = relRes.status === 'fulfilled' ? (relRes.value && relRes.value.invite_gift_get_relations) : null;
+    const ret = retRes.status === 'fulfilled' ? (retRes.value && retRes.value.invite_gift_get_returnable_list) : null;
+
+    const inviter = rel && rel.invitee && toNum(rel.invitee.inviter_gid) > 0
+        ? {
+            gid: toNum(rel.invitee.inviter_gid),
+            name: String(rel.invitee.inviter_name || `好友 #${toNum(rel.invitee.inviter_gid)}`),
+            level: toNum(rel.invitee.inviter_level),
+            inviteeType: toNum(rel.invitee.invitee_type),
+        }
+        : null;
+
+    const invitees = (Array.isArray(rel && rel.invitees) ? rel.invitees : []).map(it => ({
+        gid: toNum(it.invitee_gid),
+        name: String(it.name || `好友 #${toNum(it.invitee_gid)}`),
+        level: toNum(it.level),
+        restaurantLevel: toNum(it.restaurant_level),
+        inviteeType: toNum(it.invitee_type),
+    })).filter(it => it.gid > 0);
+
+    const returnable = (Array.isArray(ret && ret.list) ? ret.list : []).map(it => ({
+        gid: toNum(it.gid),
+        name: String(it.name || `好友 #${toNum(it.gid)}`),
+        level: toNum(it.level),
+        offlineDays: toNum(it.offline_days),
+        lastLoginTime: toNum(it.last_login_time),
+    })).filter(it => it.gid > 0);
+
+    return { inviter, invitees, returnable };
+}
+
 /**
  * 定时自动巡查三大餐厅活动（纯零成本免费领奖，带 10 分钟冷却）。
  */
@@ -699,6 +775,8 @@ module.exports = {
     claimOpeningSignin,
     claimBoomPlanRewards,
     claimReunionRewards,
+    resolveBoomPlanGift,
+    getReunionRelationsAndReturnable,
     runRestaurantActivitiesAutomation,
     resetRestaurantActivityStateForTests,
 };

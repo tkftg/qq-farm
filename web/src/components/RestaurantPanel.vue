@@ -21,6 +21,8 @@ const {
   recipes,
   staff,
   build,
+  study,
+  mall,
   loading,
   subLoading,
   operating,
@@ -33,6 +35,45 @@ const selectedReplaceSlotId = ref(0)
 const selectedReplaceDishId = ref(0)
 const selectedHireJob = ref(1)
 
+// 开店 / 改名 / 形象表单状态
+const createName = ref('我的小馆')
+const createCuisineId = ref(1)
+const createCharacterId = ref(1)
+const showProfileTools = ref(false)
+const renameInput = ref('')
+const characterInput = ref(1)
+
+// 扩建 / 方案改名状态
+const expandX = ref(1)
+const expandY = ref(0)
+const renameLayoutId = ref(0)
+const renameLayoutName = ref('')
+
+// 工作解雇/辞职预览确认状态
+const dismissPreview = ref<{ employmentId: number, name: string, refundCount: number, penaltyBp: number } | null>(null)
+const resignPreview = ref<{ employmentId: number, shopName: string, lostWage: number } | null>(null)
+
+// 餐厅相聚邀请关系与可召回好友明细
+const reunionRelations = ref<{
+  inviter: { gid: number, name: string, level: number } | null
+  invitees: Array<{ gid: number, name: string, level: number, restaurantLevel: number }>
+  returnable: Array<{ gid: number, name: string, level: number, offlineDays: number }>
+} | null>(null)
+
+// 学艺好友候选菜谱
+const studyCandidatesHost = ref<{ gid: number, name: string, candidates: Array<{ dishId: number, dishName: string, totalProficiency: number, proficiencyCap: number, isMyCuisine: boolean, planStudySec: number }> } | null>(null)
+
+const cuisineOptions = [
+  { id: 1, name: '川菜' },
+  { id: 2, name: '鲁菜' },
+  { id: 3, name: '粤菜' },
+  { id: 4, name: '湘菜' },
+  { id: 5, name: '闽菜' },
+  { id: 6, name: '苏菜' },
+  { id: 7, name: '浙菜' },
+  { id: 8, name: '徽菜' },
+]
+
 const subTabs: Array<{ key: SubTabKey, label: string }> = [
   { key: 'overview', label: '总览' },
   { key: 'activities', label: '活动' },
@@ -40,6 +81,8 @@ const subTabs: Array<{ key: SubTabKey, label: string }> = [
   { key: 'recipes', label: '菜谱' },
   { key: 'staff', label: '工作' },
   { key: 'build', label: '装修' },
+  { key: 'study', label: '学艺' },
+  { key: 'mall', label: '商城' },
   { key: 'bag', label: '仓库' },
 ]
 
@@ -142,10 +185,129 @@ async function selectBagTab(tabId: number) {
   await loadTab('bag')
 }
 
+async function submitProfileAction(action: 'create' | 'rename' | 'set_character') {
+  if (!currentAccountId.value)
+    return
+  const body: Record<string, any> = { action }
+  if (action === 'create') {
+    body.name = createName.value.trim()
+    body.cuisineId = createCuisineId.value
+    body.characterId = createCharacterId.value
+  }
+  else if (action === 'rename') {
+    body.name = renameInput.value.trim()
+  }
+  else {
+    body.characterId = characterInput.value
+  }
+  const res = await restaurantStore.callPost(currentAccountId.value, '/api/restaurant/profile/action', body)
+  if (!res) {
+    toast.error(error.value || '操作失败')
+    return
+  }
+  toast.success(action === 'create' ? '餐厅开通成功' : (action === 'rename' ? '餐厅改名成功' : '主角形象已更新'))
+  showProfileTools.value = false
+  await restaurantStore.fetchRestaurant(currentAccountId.value)
+}
+
+async function loadReunionRelations() {
+  if (!currentAccountId.value)
+    return
+  const res = await restaurantStore.callPost(currentAccountId.value, '/api/restaurant/activities/claim', { action: 'relations' })
+  if (!res) {
+    toast.error(error.value || '读取邀请关系失败')
+    return
+  }
+  reunionRelations.value = res
+}
+
+async function previewDismiss(s: { employmentId: number, name: string }) {
+  if (!currentAccountId.value)
+    return
+  const res = await restaurantStore.callPost(currentAccountId.value, '/api/restaurant/staff/action', {
+    action: 'preview_dismiss',
+    employmentId: s.employmentId,
+  })
+  if (!res) {
+    toast.error(error.value || '获取解雇预览失败')
+    return
+  }
+  dismissPreview.value = {
+    employmentId: s.employmentId,
+    name: s.name,
+    refundCount: Number(res.refund?.count || 0),
+    penaltyBp: Number(res.penaltyBp || 0),
+  }
+}
+
+async function confirmDismiss() {
+  if (!dismissPreview.value)
+    return
+  const target = dismissPreview.value
+  dismissPreview.value = null
+  await runAction('staff', '/api/restaurant/staff/action', { action: 'dismiss', employmentId: target.employmentId }, `解雇 ${target.name}`)
+}
+
+async function previewResign(emp: { employmentId: number, shopName: string, employerName: string }) {
+  if (!currentAccountId.value)
+    return
+  const res = await restaurantStore.callPost(currentAccountId.value, '/api/restaurant/staff/action', {
+    action: 'preview_resign',
+    employmentId: emp.employmentId,
+  })
+  if (!res) {
+    toast.error(error.value || '获取辞职预览失败')
+    return
+  }
+  resignPreview.value = {
+    employmentId: emp.employmentId,
+    shopName: emp.shopName || emp.employerName || `#${emp.employmentId}`,
+    lostWage: Number(res.lostWage || 0),
+  }
+}
+
+async function confirmResign() {
+  if (!resignPreview.value)
+    return
+  const target = resignPreview.value
+  resignPreview.value = null
+  await runAction('staff', '/api/restaurant/staff/action', { action: 'resign', employmentId: target.employmentId }, '辞去打工')
+}
+
+async function loadStudyCandidates(f: { gid: number, name: string }) {
+  if (!currentAccountId.value)
+    return
+  const res = await restaurantStore.callPost(currentAccountId.value, '/api/restaurant/study/action', {
+    action: 'candidates',
+    hostGid: f.gid,
+  })
+  if (!res) {
+    toast.error(error.value || '查询可学菜谱失败')
+    return
+  }
+  studyCandidatesHost.value = { gid: f.gid, name: f.name, candidates: res.candidates || [] }
+}
+
+async function submitRenameLayout() {
+  if (!renameLayoutId.value || !renameLayoutName.value.trim())
+    return
+  await runAction('build', '/api/restaurant/build/action', {
+    action: 'rename_layout',
+    layoutId: renameLayoutId.value,
+    name: renameLayoutName.value.trim(),
+  }, '重命名布局方案')
+  renameLayoutId.value = 0
+  renameLayoutName.value = ''
+}
+
 watch(currentAccountId, (id) => {
   restaurantStore.clearRestaurantData()
   activeTab.value = 'overview'
   selectedBagTabId.value = 0
+  dismissPreview.value = null
+  resignPreview.value = null
+  reunionRelations.value = null
+  studyCandidatesHost.value = null
   if (id)
     void restaurantStore.fetchRestaurant(id)
 })
@@ -173,6 +335,14 @@ onMounted(() => {
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <BaseButton
+            v-if="data?.created"
+            size="sm"
+            variant="secondary"
+            @click="showProfileTools = !showProfileTools; renameInput = data?.profile?.name || ''; characterInput = data?.profile?.characterId || 1"
+          >
+            改名/形象
+          </BaseButton>
           <BaseButton size="sm" variant="secondary" :loading="loading || subLoading" @click="refreshCurrent">
             刷新
           </BaseButton>
@@ -180,6 +350,21 @@ onMounted(() => {
             一键日常
           </BaseButton>
         </div>
+      </div>
+
+      <!-- 已开店：改店名 / 切主角形象 -->
+      <div v-if="data?.created && showProfileTools" class="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-gray-50 p-3 text-xs dark:bg-gray-700/50">
+        <input v-model.trim="renameInput" type="text" maxlength="7" placeholder="新店名(2-7字)" class="w-36 rounded border border-gray-200 px-2 py-1 dark:border-gray-600 dark:bg-gray-800">
+        <BaseButton size="sm" variant="secondary" :loading="operating" :disabled="renameInput.length < 2" @click="submitProfileAction('rename')">
+          修改店名
+        </BaseButton>
+        <select v-model.number="characterInput" class="ml-2 rounded border border-gray-200 px-2 py-1 dark:border-gray-600 dark:bg-gray-800">
+          <option :value="1">主角形象 1</option>
+          <option :value="2">主角形象 2</option>
+        </select>
+        <BaseButton size="sm" variant="secondary" :loading="operating" @click="submitProfileAction('set_character')">
+          切换形象
+        </BaseButton>
       </div>
 
       <!-- 子标签页导航 -->
@@ -202,8 +387,21 @@ onMounted(() => {
         {{ error }}
       </div>
 
-      <div v-else-if="!loading && data && !data.created" class="mt-4 rounded-lg bg-amber-50 p-4 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
-        {{ data.error || '当前账号尚未解锁或尚未在游戏内开通餐厅；开通后将自动同步状态并执行日常。' }}
+      <div v-else-if="!loading && data && !data.created" class="mt-4 space-y-3 rounded-lg bg-amber-50 p-4 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+        <div>{{ data.error || '当前账号尚未开通餐厅，可以直接在此创建开店或进入游戏内开通。' }}</div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <input v-model.trim="createName" type="text" maxlength="7" placeholder="餐厅名称(2-7字)" class="w-36 rounded border border-amber-300 bg-white px-2 py-1 text-gray-800 dark:border-amber-700 dark:bg-gray-800 dark:text-gray-100">
+          <select v-model.number="createCuisineId" class="rounded border border-amber-300 bg-white px-2 py-1 text-gray-800 dark:border-amber-700 dark:bg-gray-800 dark:text-gray-100">
+            <option v-for="c in cuisineOptions" :key="c.id" :value="c.id">{{ c.name }}</option>
+          </select>
+          <select v-model.number="createCharacterId" class="rounded border border-amber-300 bg-white px-2 py-1 text-gray-800 dark:border-amber-700 dark:bg-gray-800 dark:text-gray-100">
+            <option :value="1">主角形象 1</option>
+            <option :value="2">主角形象 2</option>
+          </select>
+          <BaseButton size="sm" variant="primary" :loading="operating" :disabled="createName.length < 2" @click="submitProfileAction('create')">
+            立即开店
+          </BaseButton>
+        </div>
       </div>
     </div>
 
@@ -461,6 +659,38 @@ onMounted(() => {
               </span>
             </div>
           </div>
+
+          <!-- 爆单计划：待处理好友赠礼 -->
+          <div v-if="activities?.boomPlan?.pendingGifts?.length" class="mt-3 space-y-2 border-t border-gray-100 pt-3 dark:border-gray-700">
+            <div class="text-xs text-gray-600 font-medium dark:text-gray-300">
+              待处理好友赠礼 ({{ activities.boomPlan.pendingGifts.length }})
+            </div>
+            <div
+              v-for="gift in activities.boomPlan.pendingGifts"
+              :key="gift.giftId"
+              class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/50 px-3 py-2 text-xs dark:border-amber-800 dark:bg-amber-900/10"
+            >
+              <span>来自 {{ gift.senderName }} 的爆单计划赠礼（分组 {{ gift.grantGroupIds.join(',') || '-' }}）</span>
+              <div class="flex gap-1.5">
+                <BaseButton
+                  size="sm"
+                  variant="primary"
+                  :loading="operating"
+                  @click="runAction('activities', '/api/restaurant/activities/claim', { action: 'resolve_gift', giftId: gift.giftId, accept: true }, '接收爆单赠礼')"
+                >
+                  接收
+                </BaseButton>
+                <BaseButton
+                  size="sm"
+                  variant="secondary"
+                  :loading="operating"
+                  @click="runAction('activities', '/api/restaurant/activities/claim', { action: 'resolve_gift', giftId: gift.giftId, accept: false }, '拒绝爆单赠礼')"
+                >
+                  拒绝
+                </BaseButton>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- 餐厅相聚（client_id = 311 / 312） -->
@@ -474,7 +704,16 @@ onMounted(() => {
                 {{ activities?.reunion?.found ? `有效邀请 ${activities.reunion.validInvites || 0} 人 · 可领 ${activities.reunion.claimableCount} 项` : '当前未检测到该活动' }}
               </p>
             </div>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
+              <BaseButton
+                v-if="activities?.reunion?.found"
+                size="sm"
+                variant="secondary"
+                :loading="operating"
+                @click="loadReunionRelations"
+              >
+                邀请关系/可召回好友
+              </BaseButton>
               <BaseButton
                 v-if="activities?.reunion?.canClaimSelf"
                 size="sm"
@@ -509,6 +748,30 @@ onMounted(() => {
               <span :class="tier.claimed ? 'text-green-600' : (tier.claimable ? 'text-amber-600 font-semibold' : 'text-gray-400')">
                 {{ tier.claimed ? '已领取' : (tier.claimable ? '可领取' : '进行中') }}
               </span>
+            </div>
+          </div>
+          <!-- 餐厅相聚邀请关系与可召回列表 -->
+          <div v-if="reunionRelations" class="mt-3 space-y-2 border-t border-gray-100 pt-3 text-xs dark:border-gray-700">
+            <div v-if="reunionRelations.inviter" class="text-gray-700 dark:text-gray-300">
+              我的邀请人：<strong>{{ reunionRelations.inviter.name }}</strong>（Lv.{{ reunionRelations.inviter.level }}）
+            </div>
+            <div>
+              <div class="mb-1 text-gray-500 dark:text-gray-400">已邀请好友 ({{ reunionRelations.invitees.length }})</div>
+              <div v-if="reunionRelations.invitees.length" class="flex flex-wrap gap-2">
+                <span v-for="inv in reunionRelations.invitees" :key="inv.gid" class="rounded bg-gray-100 px-2 py-1 dark:bg-gray-700">
+                  {{ inv.name }} · 农场Lv.{{ inv.level }} / 餐厅Lv.{{ inv.restaurantLevel }}
+                </span>
+              </div>
+              <div v-else class="text-gray-400">暂无已邀请记录</div>
+            </div>
+            <div>
+              <div class="mb-1 text-gray-500 dark:text-gray-400">可召回离线好友 ({{ reunionRelations.returnable.length }})</div>
+              <div v-if="reunionRelations.returnable.length" class="flex flex-wrap gap-2">
+                <span v-for="ret in reunionRelations.returnable" :key="ret.gid" class="rounded bg-amber-50 px-2 py-1 text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+                  {{ ret.name }}（离线 {{ ret.offlineDays }} 天）
+                </span>
+              </div>
+              <div v-else class="text-gray-400">暂无可召回离线好友</div>
             </div>
           </div>
         </div>
@@ -697,6 +960,25 @@ onMounted(() => {
               确认换菜
             </BaseButton>
           </div>
+
+          <!-- 当前菜槽回收 -->
+          <div v-if="recipeAllSlots.some(s => s.unlocked && s.dishId > 0 && s.remaining > 0)" class="mt-3 grid grid-cols-1 gap-2 border-t border-gray-100 pt-3 sm:grid-cols-2 dark:border-gray-700">
+            <div
+              v-for="slot in recipeAllSlots.filter(s => s.unlocked && s.dishId > 0 && s.remaining > 0)"
+              :key="`rec-${slot.slotType}-${slot.slotId}`"
+              class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+            >
+              <span>{{ slot.slotTypeLabel }} #{{ slot.slotId }} · {{ slot.dishName || `菜品 #${slot.dishId}` }}（库存 {{ slot.remaining }}）</span>
+              <BaseButton
+                size="sm"
+                variant="secondary"
+                :loading="operating"
+                @click="runAction('recipes', '/api/restaurant/recipes/action', { action: 'recycle', slotId: slot.slotId, dishId: slot.dishId, count: slot.remaining }, `回收 ${slot.dishName || `#${slot.dishId}`}`)"
+              >
+                回收全部
+              </BaseButton>
+            </div>
+          </div>
         </div>
 
         <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
@@ -820,7 +1102,15 @@ onMounted(() => {
                   size="sm"
                   variant="secondary"
                   :loading="operating"
-                  @click="runAction('staff', '/api/restaurant/staff/action', { action: 'dismiss', employmentId: s.employmentId }, `解雇 ${s.name}`)"
+                  @click="runAction('staff', '/api/restaurant/staff/action', { action: 'trust_check_start', employmentId: s.employmentId, option: 1 }, `对 ${s.name} 发起抽检`)"
+                >
+                  发起抽检
+                </BaseButton>
+                <BaseButton
+                  size="sm"
+                  variant="secondary"
+                  :loading="operating"
+                  @click="previewDismiss(s)"
                 >
                   解雇
                 </BaseButton>
@@ -829,6 +1119,14 @@ onMounted(() => {
           </div>
           <div v-else class="mt-3 text-xs text-gray-400">
             当前无在岗员工
+          </div>
+          <!-- 解雇预览二次确认条 -->
+          <div v-if="dismissPreview" class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200">
+            <span>确认解雇 <strong>{{ dismissPreview.name }}</strong>？预计退还美食金币 {{ dismissPreview.refundCount }}（违约比例 {{ (dismissPreview.penaltyBp / 100).toFixed(0) }}%）</span>
+            <div class="flex gap-1.5">
+              <BaseButton size="sm" variant="primary" :loading="operating" @click="confirmDismiss">确认解雇</BaseButton>
+              <BaseButton size="sm" variant="secondary" @click="dismissPreview = null">取消</BaseButton>
+            </div>
           </div>
         </div>
 
@@ -852,7 +1150,7 @@ onMounted(() => {
                   size="sm"
                   variant="secondary"
                   :loading="operating"
-                  @click="runAction('staff', '/api/restaurant/staff/action', { action: 'resign', employmentId: emp.employmentId }, '辞去打工')"
+                  @click="previewResign(emp)"
                 >
                   辞职
                 </BaseButton>
@@ -860,6 +1158,14 @@ onMounted(() => {
             </div>
             <div v-else class="text-xs text-gray-400">
               当前未在好友餐厅打工
+            </div>
+            <!-- 辞职预览二次确认条 -->
+            <div v-if="resignPreview" class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+              <span>确认辞去「{{ resignPreview.shopName }}」打工？预计损失薪水 {{ resignPreview.lostWage }}</span>
+              <div class="flex gap-1.5">
+                <BaseButton size="sm" variant="primary" :loading="operating" @click="confirmResign">确认辞职</BaseButton>
+                <BaseButton size="sm" variant="secondary" @click="resignPreview = null">取消</BaseButton>
+              </div>
             </div>
           </div>
 
@@ -945,30 +1251,71 @@ onMounted(() => {
             </div>
           </div>
 
-          <!-- 布局方案切换 -->
-          <div v-if="build?.layouts?.length" class="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3 dark:border-gray-700">
-            <span class="text-xs text-gray-500">布局方案：</span>
-            <BaseButton
-              v-for="ly in build.layouts"
-              :key="ly.layoutId"
-              size="sm"
-              :variant="ly.active ? 'primary' : 'secondary'"
-              :loading="operating"
-              :disabled="ly.active"
-              @click="runAction('build', '/api/restaurant/build/action', { action: 'switch_layout', layoutId: ly.layoutId }, `切换至 ${ly.name}`)"
-            >
-              {{ ly.name }}{{ ly.active ? ' (当前)' : '' }}
-            </BaseButton>
+          <!-- 布局方案切换、重命名、购买与餐厅扩建 -->
+          <div class="mt-3 space-y-2 border-t border-gray-100 pt-3 text-xs dark:border-gray-700">
+            <div v-if="build?.layouts?.length" class="flex flex-wrap items-center gap-2">
+              <span class="text-gray-500">布局方案：</span>
+              <BaseButton
+                v-for="ly in build.layouts"
+                :key="ly.layoutId"
+                size="sm"
+                :variant="ly.active ? 'primary' : 'secondary'"
+                :loading="operating"
+                :disabled="ly.active"
+                @click="runAction('build', '/api/restaurant/build/action', { action: 'switch_layout', layoutId: ly.layoutId }, `切换至 ${ly.name}`)"
+              >
+                {{ ly.name }}{{ ly.active ? ' (当前)' : '' }}
+              </BaseButton>
+              <select v-model.number="renameLayoutId" class="ml-2 rounded border border-gray-200 px-2 py-1 dark:border-gray-600 dark:bg-gray-700">
+                <option :value="0">重命名方案</option>
+                <option v-for="ly in build.layouts" :key="`rn-${ly.layoutId}`" :value="ly.layoutId">{{ ly.name }}</option>
+              </select>
+              <input v-if="renameLayoutId" v-model.trim="renameLayoutName" type="text" maxlength="10" placeholder="新方案名" class="w-28 rounded border border-gray-200 px-2 py-1 dark:border-gray-600 dark:bg-gray-700">
+              <BaseButton v-if="renameLayoutId" size="sm" variant="secondary" :loading="operating" :disabled="!renameLayoutName" @click="submitRenameLayout">
+                保存名称
+              </BaseButton>
+            </div>
+
+            <!-- 待购买解锁布局方案 -->
+            <div v-if="build?.layoutProducts?.some(p => !p.unlocked)" class="flex flex-wrap items-center gap-2">
+              <span class="text-gray-500">解锁新方案：</span>
+              <BaseButton
+                v-for="prod in build.layoutProducts.filter(p => !p.unlocked)"
+                :key="prod.layoutId"
+                size="sm"
+                variant="secondary"
+                :loading="operating"
+                @click="runAction('build', '/api/restaurant/build/action', { action: 'buy_layout', layoutId: prod.layoutId, expectedCosts: prod.buyCosts.map(c => ({ id: c.id, count: c.count })) }, `购买方案 #${prod.layoutId}`)"
+              >
+                购买方案 #{{ prod.layoutId }}（{{ formatRewards(prod.buyCosts) }}）
+              </BaseButton>
+            </div>
+
+            <!-- 餐厅扩建 -->
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-gray-500">餐厅扩建：</span>
+              <label class="flex items-center gap-1">X格<input v-model.number="expandX" type="number" min="0" max="10" class="w-14 rounded border border-gray-200 px-1.5 py-0.5 dark:border-gray-600 dark:bg-gray-700"></label>
+              <label class="flex items-center gap-1">Y格<input v-model.number="expandY" type="number" min="0" max="10" class="w-14 rounded border border-gray-200 px-1.5 py-0.5 dark:border-gray-600 dark:bg-gray-700"></label>
+              <BaseButton
+                size="sm"
+                variant="secondary"
+                :loading="operating"
+                :disabled="expandX <= 0 && expandY <= 0"
+                @click="runAction('build', '/api/restaurant/build/action', { action: 'expand', xCells: expandX, yCells: expandY }, `餐厅扩建(+${expandX}x${expandY})`)"
+              >
+                确认扩建
+              </BaseButton>
+            </div>
           </div>
         </div>
 
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <!-- 已摆放家具升级 -->
+          <!-- 已摆放家具升级 + 库存家具 -->
           <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
             <h4 class="mb-2 text-sm text-gray-900 font-semibold dark:text-gray-100">
               已摆放家具 ({{ build?.placedFurnitures?.length || 0 }})
             </h4>
-            <div class="max-h-64 space-y-2 overflow-y-auto pr-1">
+            <div class="max-h-56 space-y-2 overflow-y-auto pr-1">
               <div
                 v-for="f in (build?.placedFurnitures || [])"
                 :key="f.instanceId"
@@ -992,30 +1339,290 @@ onMounted(() => {
                 暂无已摆放家具
               </div>
             </div>
-          </div>
-
-          <!-- 装扮等级加成 -->
-          <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
-            <h4 class="mb-2 text-sm text-gray-900 font-semibold dark:text-gray-100">
-              装扮等级加成 ({{ build?.levelRewards?.length || 0 }})
-            </h4>
-            <div class="max-h-64 space-y-2 overflow-y-auto pr-1">
-              <div
-                v-for="lv in (build?.levelRewards || [])"
-                :key="lv.level"
-                class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
-              >
-                <div>
-                  <span class="font-medium text-gray-800 dark:text-gray-200">Lv.{{ lv.level }}（{{ lv.requiredScore }}分）</span>
-                  <span class="ml-2 text-gray-500 dark:text-gray-400">
-                    {{ lv.buffs.map(b => `${b.typeLabel}+${b.effectValue}`).join('，') || '无' }}
-                  </span>
-                </div>
-                <span :class="lv.reached ? 'text-green-600' : 'text-gray-400'">
-                  {{ lv.reached ? '已生效' : '未达到' }}
+            <div v-if="build?.inventoryFurnitures?.length" class="mt-3 border-t border-gray-100 pt-3 dark:border-gray-700">
+              <h5 class="mb-1.5 text-xs text-gray-500 font-medium dark:text-gray-400">
+                库存家具 ({{ build.inventoryFurnitures.length }})
+              </h5>
+              <div class="max-h-36 flex flex-wrap gap-1.5 overflow-y-auto text-xs">
+                <span v-for="inv in build.inventoryFurnitures" :key="inv.instanceId" class="rounded bg-gray-100 px-2 py-1 dark:bg-gray-700">
+                  {{ inv.name }} Lv.{{ inv.level }}
                 </span>
               </div>
             </div>
+          </div>
+
+          <!-- 家具/皮肤购买商店 -->
+          <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+            <h4 class="mb-2 text-sm text-gray-900 font-semibold dark:text-gray-100">
+              装修商店 · 家具 ({{ build?.furnitureGoods?.length || 0 }}) / 皮肤 ({{ build?.skinGoods?.length || 0 }})
+            </h4>
+            <div class="max-h-72 space-y-2 overflow-y-auto pr-1">
+              <div
+                v-for="g in [...(build?.furnitureGoods || []), ...(build?.skinGoods || [])]"
+                :key="`${g.kind}-${g.goodsId}`"
+                class="flex items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+              >
+                <div>
+                  <span class="font-medium text-gray-800 dark:text-gray-200">{{ g.name }}</span>
+                  <span class="ml-1 rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-500 dark:bg-gray-700 dark:text-gray-300">{{ g.kind === 'skin' ? '皮肤' : '家具' }}</span>
+                  <div class="text-gray-500 dark:text-gray-400">
+                    价格 {{ g.price }} · 已购 {{ g.boughtNum }}{{ g.limitCount > 0 ? `/${g.limitCount}` : '' }}
+                  </div>
+                </div>
+                <BaseButton
+                  v-if="g.canBuy"
+                  size="sm"
+                  variant="secondary"
+                  :loading="operating"
+                  @click="runAction('build', '/api/restaurant/build/action', { action: 'buy_furniture_good', goodsId: g.goodsId, num: 1, price: g.price }, `购买 ${g.name}`)"
+                >
+                  购买
+                </BaseButton>
+                <span v-else class="text-gray-400">{{ g.owned ? '已拥有' : (g.soldOut ? '已售罄' : '未解锁') }}</span>
+              </div>
+              <div v-if="!((build?.furnitureGoods?.length || 0) + (build?.skinGoods?.length || 0))" class="text-xs text-gray-400">
+                暂无可售装修商品
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 装扮等级加成 -->
+        <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+          <h4 class="mb-2 text-sm text-gray-900 font-semibold dark:text-gray-100">
+            装扮等级加成 ({{ build?.levelRewards?.length || 0 }})
+          </h4>
+          <div class="max-h-56 grid grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+            <div
+              v-for="lv in (build?.levelRewards || [])"
+              :key="lv.level"
+              class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+            >
+              <div>
+                <span class="font-medium text-gray-800 dark:text-gray-200">Lv.{{ lv.level }}（{{ lv.requiredScore }}分）</span>
+                <span class="ml-2 text-gray-500 dark:text-gray-400">
+                  {{ lv.buffs.map(b => `${b.typeLabel}+${b.effectValue}`).join('，') || '无' }}
+                </span>
+              </div>
+              <span :class="lv.reached ? 'text-green-600' : 'text-gray-400'">
+                {{ lv.reached ? '已生效' : '未达到' }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- 7. 学艺/偷师独立页 -->
+    <template v-else-if="data && data.created && activeTab === 'study'">
+      <div class="space-y-4">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <!-- 我的外派学艺 -->
+          <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+            <h3 class="mb-2 text-sm text-gray-900 font-semibold dark:text-gray-100">
+              我的外派学艺 ({{ study?.dispatches?.length || 0 }})
+            </h3>
+            <div v-if="study?.dispatches?.length" class="space-y-2">
+              <div
+                v-for="d in study.dispatches"
+                :key="d.dispatchId"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+              >
+                <div>
+                  <div class="font-medium text-gray-800 dark:text-gray-200">
+                    {{ d.dishName }} · <span class="text-amber-600 dark:text-amber-300">{{ d.stateLabel }}</span>
+                  </div>
+                  <div class="text-gray-500 dark:text-gray-400">
+                    好友 #{{ d.hostGid }} · 已学 {{ Math.floor(d.learnedSec / 60) }}/{{ Math.floor(d.planStudySec / 60) }} 分钟 · 熟练度 +{{ d.pendingProficiency || d.gainedProficiency || d.expectedProficiency }}
+                  </div>
+                </div>
+                <div class="flex gap-1.5">
+                  <BaseButton
+                    v-if="d.canRecall"
+                    size="sm"
+                    variant="secondary"
+                    :loading="operating"
+                    @click="runAction('study', '/api/restaurant/study/action', { action: 'recall', dispatchId: d.dispatchId }, `召回学艺 ${d.dishName}`)"
+                  >
+                    召回
+                  </BaseButton>
+                  <BaseButton
+                    v-if="d.canPayTuition"
+                    size="sm"
+                    variant="primary"
+                    :loading="operating"
+                    @click="runAction('study', '/api/restaurant/study/action', { action: 'pay_tuition', dispatchId: d.dispatchId }, `交学费保熟练度 ${d.dishName}`)"
+                  >
+                    交学费({{ d.tuition ? `${d.tuition.name}×${d.tuition.count}` : '' }})
+                  </BaseButton>
+                </div>
+              </div>
+            </div>
+            <div v-else class="text-xs text-gray-400">
+              暂无外派学艺记录
+            </div>
+          </div>
+
+          <!-- 本店来访偷师者 -->
+          <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+            <div class="mb-2 flex items-center justify-between">
+              <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+                来访偷师访客 ({{ study?.hostLearners?.length || 0 }})
+              </h3>
+              <span v-if="study?.dailyTuitionCap?.count" class="text-xs text-gray-500 dark:text-gray-400">
+                今日学费 {{ study.dailyTuitionEarned?.count || 0 }} / {{ study.dailyTuitionCap.count }}
+              </span>
+            </div>
+            <div v-if="study?.hostLearners?.length" class="space-y-2">
+              <div
+                v-for="lr in study.hostLearners"
+                :key="lr.dispatchId"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+              >
+                <div>
+                  <div class="font-medium text-gray-800 dark:text-gray-200">{{ lr.name }} · {{ lr.dishName }}</div>
+                  <div class="text-gray-500 dark:text-gray-400">
+                    {{ lr.inProtection ? '保护期内' : '可驱逐收学费' }}
+                    <span v-if="lr.payableTuition"> · 学费 {{ lr.payableTuition.name }}×{{ lr.payableTuition.count }}</span>
+                  </div>
+                </div>
+                <div class="flex gap-1.5">
+                  <BaseButton
+                    v-if="lr.canEvict"
+                    size="sm"
+                    variant="primary"
+                    :loading="operating"
+                    @click="runAction('study', '/api/restaurant/study/action', { action: 'evict', learnerGid: lr.learnerGid, dispatchId: lr.dispatchId }, `驱逐 ${lr.name}`)"
+                  >
+                    驱逐收学费
+                  </BaseButton>
+                  <BaseButton
+                    v-if="lr.canExpose"
+                    size="sm"
+                    variant="secondary"
+                    :loading="operating"
+                    @click="runAction('study', '/api/restaurant/study/action', { action: 'expose', learnerGid: lr.learnerGid, dispatchId: lr.dispatchId }, `揭发 ${lr.name}`)"
+                  >
+                    揭发
+                  </BaseButton>
+                </div>
+              </div>
+            </div>
+            <div v-else class="text-xs text-gray-400">
+              当前无偷师访客
+            </div>
+          </div>
+        </div>
+
+        <!-- 好友餐厅学艺候选 -->
+        <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+          <h3 class="mb-2 text-sm text-gray-900 font-semibold dark:text-gray-100">
+            可学艺/互动好友餐厅 ({{ study?.studyFriends?.length || 0 }})
+          </h3>
+          <div v-if="study?.studyFriends?.length" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div
+              v-for="f in study.studyFriends"
+              :key="f.gid"
+              class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+            >
+              <div>
+                <div class="font-medium text-gray-800 dark:text-gray-200">{{ f.name }}（Lv.{{ f.restaurantLevel }}）</div>
+                <div class="text-gray-500 dark:text-gray-400">
+                  {{ f.canStudy ? '可学艺' : '' }} {{ f.canMooch ? '可蹭饭' : '' }} {{ f.canCleanTrash ? '可清垃圾' : '' }}
+                </div>
+              </div>
+              <BaseButton
+                v-if="f.canStudy"
+                size="sm"
+                variant="secondary"
+                :loading="operating"
+                @click="loadStudyCandidates(f)"
+              >
+                查可学菜品
+              </BaseButton>
+            </div>
+          </div>
+          <div v-else class="text-xs text-gray-400">
+            暂无可学艺好友餐厅
+          </div>
+
+          <div v-if="studyCandidatesHost" class="mt-3 space-y-2 border-t border-gray-100 pt-3 dark:border-gray-700">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-medium text-gray-800 dark:text-gray-200">{{ studyCandidatesHost.name }} 餐厅可学菜谱 ({{ studyCandidatesHost.candidates.length }})</span>
+              <BaseButton size="sm" variant="secondary" @click="studyCandidatesHost = null">关闭</BaseButton>
+            </div>
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div
+                v-for="c in studyCandidatesHost.candidates"
+                :key="c.dishId"
+                class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+              >
+                <div>
+                  <span class="font-medium text-gray-800 dark:text-gray-200">{{ c.dishName }}</span>
+                  <span v-if="c.isMyCuisine" class="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">本菜系</span>
+                  <div class="text-gray-500 dark:text-gray-400">熟练度 {{ c.totalProficiency }}/{{ c.proficiencyCap }} · 预计 {{ Math.round(c.planStudySec / 60) }} 分钟</div>
+                </div>
+                <BaseButton
+                  size="sm"
+                  variant="primary"
+                  :loading="operating"
+                  @click="runAction('study', '/api/restaurant/study/action', { action: 'dispatch', hostGid: studyCandidatesHost.gid, dishId: c.dishId }, `派驻学艺 ${c.dishName}`)"
+                >
+                  派驻学艺
+                </BaseButton>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- 8. 餐厅商城页（礼包商店 slot=8 / 限时商店 slot=9） -->
+    <template v-else-if="data && data.created && activeTab === 'mall'">
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div
+          v-for="section in [
+            { title: '餐厅礼包商店', list: mall?.giftGoods || [] },
+            { title: '餐厅限时商店', list: mall?.limitedGoods || [] },
+          ]"
+          :key="section.title"
+          class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800"
+        >
+          <h3 class="mb-3 text-sm text-gray-900 font-semibold dark:text-gray-100">
+            {{ section.title }} ({{ section.list.length }})
+          </h3>
+          <div v-if="section.list.length" class="space-y-2">
+            <div
+              v-for="g in section.list"
+              :key="`${g.slotType}-${g.goodsId}`"
+              class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+            >
+              <div>
+                <div class="font-medium text-gray-800 dark:text-gray-200">
+                  {{ g.name }}
+                  <span v-if="g.isFree && !g.isAd" class="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">免费</span>
+                  <span v-else-if="g.isAd" class="ml-1 rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-500 dark:bg-gray-700 dark:text-gray-300">广告</span>
+                </div>
+                <div class="text-gray-500 dark:text-gray-400">
+                  内容：{{ formatRewards(g.rewards) }}
+                  <span v-if="g.price"> · 价格：{{ g.price.name }}×{{ g.price.count }}</span>
+                  <span v-if="g.limitCount > 0"> · 限购 {{ g.boughtCount }}/{{ g.limitCount }}</span>
+                </div>
+              </div>
+              <BaseButton
+                v-if="g.canBuy"
+                size="sm"
+                :variant="g.isFree ? 'primary' : 'secondary'"
+                :loading="operating"
+                @click="runAction('mall', '/api/restaurant/mall/buy', { goodsId: g.goodsId, count: 1 }, `${g.isFree ? '领取' : '购买'} ${g.name}`)"
+              >
+                {{ g.isFree ? '免费领取' : '购买' }}
+              </BaseButton>
+              <span v-else class="text-gray-400">{{ g.isAd ? '需游戏内看广告' : '已售罄' }}</span>
+            </div>
+          </div>
+          <div v-else class="text-xs text-gray-400">
+            暂无在售商品
           </div>
         </div>
       </div>

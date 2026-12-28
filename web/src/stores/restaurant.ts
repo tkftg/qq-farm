@@ -182,6 +182,15 @@ export interface RestaurantActivitiesData {
     claimableCount: number
     freeClaimableTierIds: number[]
     claimableTierIds: number[]
+    pendingGifts?: Array<{
+      giftId: string
+      senderGid: number
+      senderName: string
+      confirmDeadlineAt: number
+      grantGroupIds: number[]
+      state: number
+    }>
+    pendingGiftsCount?: number
     tiers: Array<{
       tierId: number
       groupId?: number
@@ -355,11 +364,105 @@ export interface RestaurantBuildData {
   layoutProducts: Array<{ layoutId: number, unlocked: boolean, buyCosts: RestaurantItemBrief[] }>
   placedFurnitures: Array<{ instanceId: number, itemId: number, name: string, level: number, zoneId: number, zoneName?: string }>
   inventoryFurnitures: Array<{ instanceId: number, itemId: number, name: string, level: number }>
+  furnitureGoods?: Array<{
+    goodsId: number
+    itemId: number
+    kind: string
+    name: string
+    itemCount: number
+    price: number
+    originalPrice: number
+    boughtNum: number
+    limitCount: number
+    unlocked: boolean
+    owned: boolean
+    soldOut: boolean
+    canBuy: boolean
+  }>
+  skinGoods?: Array<{
+    goodsId: number
+    itemId: number
+    kind: string
+    name: string
+    itemCount: number
+    price: number
+    originalPrice: number
+    boughtNum: number
+    limitCount: number
+    unlocked: boolean
+    owned: boolean
+    soldOut: boolean
+    canBuy: boolean
+  }>
   skinCount: number
   levelRewards: Array<{ level: number, requiredScore: number, reached: boolean, buffs: Array<{ typeLabel: string, effectValue: number }> }>
 }
 
-export type RestaurantSubSection = 'activities' | 'tasks' | 'bag' | 'recipes' | 'staff' | 'build'
+export interface RestaurantStudyData {
+  dispatches: Array<{
+    dispatchId: number
+    state: number
+    stateLabel: string
+    hostGid: number
+    hostType: number
+    dishId: number
+    dishName: string
+    learnedSec: number
+    planStudySec: number
+    expectedProficiency: number
+    pendingProficiency: number
+    gainedProficiency: number
+    tuition: RestaurantItemBrief | null
+    canRecall: boolean
+    canPayTuition: boolean
+  }>
+  hostLearners: Array<{
+    dispatchId: number
+    learnerGid: number
+    name: string
+    dishId: number
+    dishName: string
+    learnedSec: number
+    planStudySec: number
+    inProtection: boolean
+    canEvict: boolean
+    canExpose: boolean
+    payableTuition: RestaurantItemBrief | null
+  }>
+  studyFriends: Array<{
+    gid: number
+    name: string
+    restaurantLevel: number
+    canStudy: boolean
+    receptionFree: number
+    canMooch: boolean
+    canCleanTrash: boolean
+  }>
+  dailyTuitionEarned?: RestaurantItemBrief
+  dailyTuitionCap?: RestaurantItemBrief
+}
+
+export interface RestaurantMallGood {
+  goodsId: number
+  slotType: number
+  slotLabel: string
+  name: string
+  isFree: boolean
+  isAd: boolean
+  price: RestaurantItemBrief | null
+  rewards: RestaurantItemBrief[]
+  boughtCount: number
+  limitCount: number
+  soldOut: boolean
+  canBuy: boolean
+}
+
+export interface RestaurantMallData {
+  giftGoods: RestaurantMallGood[]
+  limitedGoods: RestaurantMallGood[]
+}
+
+export type RestaurantSubSection = 'activities' | 'tasks' | 'bag' | 'recipes' | 'staff' | 'build' | 'study' | 'mall'
 
 export const useRestaurantStore = defineStore('restaurant', () => {
   const data = ref<RestaurantPanelData | null>(null)
@@ -369,6 +472,8 @@ export const useRestaurantStore = defineStore('restaurant', () => {
   const recipes = ref<RestaurantRecipesData | null>(null)
   const staff = ref<RestaurantStaffData | null>(null)
   const build = ref<RestaurantBuildData | null>(null)
+  const study = ref<RestaurantStudyData | null>(null)
+  const mall = ref<RestaurantMallData | null>(null)
 
   const loading = ref(false)
   const subLoading = ref(false)
@@ -427,6 +532,10 @@ export const useRestaurantStore = defineStore('restaurant', () => {
         staff.value = payload
       else if (section === 'build')
         build.value = payload
+      else if (section === 'study')
+        study.value = payload
+      else if (section === 'mall')
+        mall.value = payload
       return payload
     }
     catch (err: any) {
@@ -494,6 +603,29 @@ export const useRestaurantStore = defineStore('restaurant', () => {
     }
   }
 
+  async function callPost(accountId: string, endpointPath: string, body: Record<string, any> = {}) {
+    if (!accountId)
+      return null
+    operating.value = true
+    error.value = ''
+    try {
+      const res = await api.post(endpointPath, body, {
+        headers: { 'x-account-id': accountId },
+      })
+      if (res.data?.ok)
+        return res.data.data
+      error.value = res.data?.error || '餐厅操作失败'
+      return null
+    }
+    catch (err: any) {
+      error.value = err?.response?.data?.error || err?.message || '餐厅操作失败'
+      return null
+    }
+    finally {
+      operating.value = false
+    }
+  }
+
   function clearRestaurantData() {
     data.value = null
     activities.value = null
@@ -502,6 +634,8 @@ export const useRestaurantStore = defineStore('restaurant', () => {
     recipes.value = null
     staff.value = null
     build.value = null
+    study.value = null
+    mall.value = null
     error.value = ''
   }
 
@@ -513,6 +647,8 @@ export const useRestaurantStore = defineStore('restaurant', () => {
     recipes,
     staff,
     build,
+    study,
+    mall,
     loading,
     subLoading,
     operating,
@@ -521,6 +657,7 @@ export const useRestaurantStore = defineStore('restaurant', () => {
     fetchSubPanel,
     operate,
     runSubAction,
+    callPost,
     clearRestaurantData,
   }
 })

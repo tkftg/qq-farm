@@ -7,6 +7,7 @@
 
 const { toNum } = require('../utils/utils');
 const { getItemById, getItemImageById } = require('../config/gameConfig');
+const { types } = require('../utils/proto');
 const RESTAURANT_CATALOG = require('../gameConfig/RestaurantCatalog.json');
 const {
     RESTAURANT_STATUS,
@@ -549,6 +550,41 @@ function buildDecorView(restaurant, layoutSetReply, inventoryReply, rewardsReply
         })),
     }));
 
+    const normalizeShopGood = (g, kind) => {
+        const goodsId = toNum(g && g.id);
+        const itemId = toNum(g && g.item_id);
+        const boughtNum = toNum(g && g.bought_num);
+        const limitCount = toNum(g && g.limit_count);
+        const price = toNum(g && g.price);
+        const discountPrice = toNum(g && g.discount_price);
+        const finalPrice = discountPrice > 0 && discountPrice < price ? discountPrice : price;
+        const unlocked = !!(g && g.unlocked);
+        const owned = !!(g && g.owned);
+        const soldOut = limitCount > 0 && boughtNum >= limitCount;
+        return {
+            goodsId,
+            itemId,
+            kind,
+            name: getFurnitureName(itemId),
+            itemCount: Math.max(1, toNum(g && g.item_count)),
+            price: finalPrice,
+            originalPrice: price,
+            boughtNum,
+            limitCount,
+            unlocked,
+            owned,
+            soldOut,
+            canBuy: goodsId > 0 && unlocked && !soldOut && !(kind === 'skin' && owned),
+        };
+    };
+
+    const furnitureGoods = (Array.isArray(inventoryReply && inventoryReply.furniture_goods) ? inventoryReply.furniture_goods : [])
+        .map(g => normalizeShopGood(g, 'furniture'))
+        .filter(g => g.goodsId > 0);
+    const skinGoods = (Array.isArray(inventoryReply && inventoryReply.skin_goods) ? inventoryReply.skin_goods : [])
+        .map(g => normalizeShopGood(g, 'skin'))
+        .filter(g => g.goodsId > 0);
+
     return {
         score: {
             totalScore: toNum(score.total_score),
@@ -573,8 +609,166 @@ function buildDecorView(restaurant, layoutSetReply, inventoryReply, rewardsReply
         layoutProducts: products,
         placedFurnitures,
         inventoryFurnitures,
+        furnitureGoods,
+        skinGoods,
         skinCount: Array.isArray(inventoryReply && inventoryReply.skin_ids) ? inventoryReply.skin_ids.length : 0,
         levelRewards,
+        fetchedAt: Date.now(),
+    };
+}
+
+const STUDY_STATE_LABELS = {
+    [STUDY_STATE.LEARNING]: '学艺中',
+    [STUDY_STATE.DONE]: '待结算',
+    [STUDY_STATE.SETTLED]: '已结算',
+};
+
+/** 构造独立「学艺/偷师」子面板视图 */
+function buildStudyView(dispatchesReply, hostLearnersReply, friendsList = [], nowMs = Date.now()) {
+    const dispatches = (Array.isArray(dispatchesReply && dispatchesReply.records) ? dispatchesReply.records : []).map(r => {
+        const dispatchId = toNum(r.dispatch_id);
+        const state = toNum(r.state);
+        const dishId = toNum(r.dish_id);
+        const learnedSec = toNum(r.learned_sec);
+        const planStudySec = toNum(r.plan_study_sec);
+        const recallReadyAtMs = normalizeMs(r.recall_ready_at);
+        const tuitionCost = formatItemBrief(r.tuition);
+        const canRecall = state === STUDY_STATE.LEARNING && (recallReadyAtMs === 0 || recallReadyAtMs <= nowMs);
+        const canPayTuition = state === STUDY_STATE.DONE && tuitionCost.count > 0;
+        return {
+            dispatchId,
+            state,
+            stateLabel: STUDY_STATE_LABELS[state] || '未知',
+            hostGid: toNum(r.host_gid),
+            hostType: toNum(r.host_type),
+            dishId,
+            dishName: getDishName(dishId),
+            learnedSec,
+            planStudySec,
+            expectedProficiency: toNum(r.expected_proficiency),
+            pendingProficiency: toNum(r.pending_proficiency),
+            gainedProficiency: toNum(r.gained_proficiency),
+            protectionEndAtMs: normalizeMs(r.protection_end_at),
+            recallReadyAtMs,
+            tuition: tuitionCost.count > 0 ? tuitionCost : null,
+            endReason: toNum(r.end_reason),
+            canRecall,
+            canPayTuition,
+        };
+    }).filter(r => r.dispatchId > 0);
+
+    const hostLearners = (Array.isArray(hostLearnersReply && hostLearnersReply.learners) ? hostLearnersReply.learners : []).map(entry => {
+        const lr = entry && entry.learner;
+        const dispatchId = toNum(lr && lr.dispatch_id);
+        const learnerGid = toNum(lr && lr.profile && lr.profile.gid);
+        const dishId = toNum(lr && lr.dish_id);
+        const protectionEndAtMs = normalizeMs(lr && lr.protection_end_at);
+        const tuition = formatItemBrief(entry && entry.payable_tuition);
+        return {
+            dispatchId,
+            learnerGid,
+            name: (lr && lr.profile && lr.profile.name) || `访客 #${learnerGid}`,
+            dishId,
+            dishName: getDishName(dishId),
+            learnedSec: toNum(lr && lr.learned_sec),
+            planStudySec: toNum(lr && lr.plan_study_sec),
+            protectionEndAtMs,
+            inProtection: protectionEndAtMs > nowMs,
+            canEvict: dispatchId > 0 && learnerGid > 0 && (protectionEndAtMs === 0 || protectionEndAtMs <= nowMs),
+            canExpose: !!(lr && lr.can_expose),
+            payableTuition: tuition.count > 0 ? tuition : null,
+        };
+    }).filter(item => item.dispatchId > 0);
+
+    const studyFriends = (Array.isArray(friendsList) ? friendsList : [])
+        .map(f => {
+            const rst = f && f.restaurant;
+            const study = rst && rst.study;
+            const social = rst && rst.social;
+            return {
+                gid: toNum(f && f.gid),
+                name: String((f && (f.remark || f.name)) || `好友 #${toNum(f && f.gid)}`),
+                restaurantLevel: toNum(rst && rst.level),
+                canStudy: !!(study && study.can_study),
+                receptionFree: toNum(study && study.reception_free),
+                canMooch: !!(social && social.can_mooch),
+                canCleanTrash: !!(social && social.can_clean_trash),
+            };
+        })
+        .filter(f => f.gid > 0 && (f.canStudy || f.canMooch || f.canCleanTrash))
+        .sort((a, b) => Number(b.canStudy) - Number(a.canStudy) || b.restaurantLevel - a.restaurantLevel);
+
+    return {
+        dispatches,
+        hostLearners,
+        studyFriends,
+        dailyTuitionEarned: formatItemBrief(hostLearnersReply && hostLearnersReply.daily_tuition_earned),
+        dailyTuitionCap: formatItemBrief(hostLearnersReply && hostLearnersReply.daily_tuition_cap),
+        fetchedAt: Date.now(),
+    };
+}
+
+function decodeCoreItemBytes(raw) {
+    if (!raw) return null;
+    if (typeof raw === 'object' && !Buffer.isBuffer(raw) && !(raw instanceof Uint8Array)) {
+        return formatItemBrief(raw);
+    }
+    try {
+        if (types && types.CoreItem) {
+            return formatItemBrief(types.CoreItem.decode(raw));
+        }
+    } catch { /* ignore */ }
+    return null;
+}
+
+function decodeLimitBytes(raw) {
+    if (!raw) return { boughtCount: 0, limitCount: 0 };
+    if (typeof raw === 'object' && !Buffer.isBuffer(raw) && !(raw instanceof Uint8Array)) {
+        return {
+            boughtCount: toNum(raw.bought_count ?? raw.current_count),
+            limitCount: toNum(raw.limit_count ?? raw.max_count),
+        };
+    }
+    try {
+        if (types && types.PurchaseLimit) {
+            const d = types.PurchaseLimit.decode(raw);
+            return { boughtCount: toNum(d.bought_count), limitCount: toNum(d.limit_count) };
+        }
+    } catch { /* ignore */ }
+    return { boughtCount: 0, limitCount: 0 };
+}
+
+/** 构造餐厅商城（slot=8 礼包商店 / slot=9 限时商店）视图 */
+function buildMallView(giftReply, limitedReply) {
+    const parseGoods = (reply, slotType, slotLabel) => (Array.isArray(reply && reply.goods) ? reply.goods : []).map(g => {
+        const goodsId = toNum(g && g.goods_id);
+        const price = decodeCoreItemBytes(g && g.price);
+        const limit = decodeLimitBytes(g && g.limit);
+        const rewards = (Array.isArray(g && g.item_ids) ? g.item_ids : [])
+            .map(decodeCoreItemBytes)
+            .filter(it => it && it.id > 0);
+        const isAd = toNum(g && g.ad_id) > 0 || !!(g && g.ad_only);
+        const isFree = !!(g && g.is_free) || !price || price.count <= 0;
+        const soldOut = limit.limitCount > 0 && limit.boughtCount >= limit.limitCount;
+        return {
+            goodsId,
+            slotType,
+            slotLabel,
+            name: String((g && g.name) || (rewards[0] && rewards[0].name) || `礼包 #${goodsId}`),
+            isFree,
+            isAd,
+            price: price && price.count > 0 ? price : null,
+            rewards,
+            boughtCount: limit.boughtCount,
+            limitCount: limit.limitCount,
+            soldOut,
+            canBuy: goodsId > 0 && !soldOut && !isAd,
+        };
+    }).filter(g => g.goodsId > 0);
+
+    return {
+        giftGoods: parseGoods(giftReply, 8, '餐厅礼包商店'),
+        limitedGoods: parseGoods(limitedReply, 9, '餐厅限时商店'),
         fetchedAt: Date.now(),
     };
 }
@@ -1008,4 +1202,6 @@ module.exports = {
     buildRecipesView,
     buildStaffView,
     buildDecorView,
+    buildStudyView,
+    buildMallView,
 };

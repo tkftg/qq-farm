@@ -31,6 +31,8 @@ const {
     buildRecipesView,
     buildStaffView,
     buildDecorView,
+    buildStudyView,
+    buildMallView,
     getCuisineName,
     getDishMeta,
     getDishName,
@@ -43,6 +45,8 @@ const {
     claimOpeningSignin,
     claimBoomPlanRewards,
     claimReunionRewards,
+    resolveBoomPlanGift,
+    getReunionRelationsAndReturnable,
     runRestaurantActivitiesAutomation,
     resetRestaurantActivityStateForTests,
 } = require('./restaurant-activity');
@@ -1109,6 +1113,35 @@ async function getRestaurantSubPanel(section, params = {}) {
                 rewRes.status === 'fulfilled' ? rewRes.value : null,
             );
         }
+        case 'study': {
+            const [dispRes, hostRes, friendsRes] = await Promise.allSettled([
+                api.getStudyDispatches(),
+                api.getHostLearners(),
+                api.getRestaurantFriends(),
+            ]);
+            if (dispRes.status === 'rejected' && hostRes.status === 'rejected') {
+                throw dispRes.reason;
+            }
+            return buildStudyView(
+                dispRes.status === 'fulfilled' ? dispRes.value : null,
+                hostRes.status === 'fulfilled' ? hostRes.value : null,
+                friendsRes.status === 'fulfilled' ? friendsRes.value : [],
+                Date.now(),
+            );
+        }
+        case 'mall': {
+            const [giftRes, limitedRes] = await Promise.allSettled([
+                api.getRestaurantMallList(api.RESTAURANT_MALL_SLOT_GIFT),
+                api.getRestaurantMallList(api.RESTAURANT_MALL_SLOT_LIMITED),
+            ]);
+            if (giftRes.status === 'rejected' && limitedRes.status === 'rejected') {
+                throw giftRes.reason;
+            }
+            return buildMallView(
+                giftRes.status === 'fulfilled' ? giftRes.value : null,
+                limitedRes.status === 'fulfilled' ? limitedRes.value : null,
+            );
+        }
         default:
             throw new Error(`未知的餐厅子面板: ${section}`);
     }
@@ -1117,6 +1150,33 @@ async function getRestaurantSubPanel(section, params = {}) {
 /** 餐厅子面板手动操作统一入口（凡消耗币/钻的操作均只由用户手动触发） */
 async function doRestaurantSubAction(section, action, payload = {}) {
     switch (section) {
+        case 'profile': {
+            if (action === 'create') {
+                const name = String(payload.name || '').trim();
+                const cuisineId = toNum(payload.cuisineId) || 1;
+                const characterId = toNum(payload.characterId) || 1;
+                if (name.length < 2 || name.length > 7) throw new Error('餐厅名称需为 2~7 个字符');
+                const reply = await api.createRestaurant(name, cuisineId, characterId);
+                notReadyUntilMs = 0;
+                logRestaurant(`成功开通餐厅「${name}」（${getCuisineName(cuisineId)}）`);
+                return { restaurant: reply && reply.restaurant };
+            }
+            if (action === 'rename') {
+                const name = String(payload.name || '').trim();
+                if (name.length < 2 || name.length > 7) throw new Error('餐厅名称需为 2~7 个字符');
+                const reply = await api.renameRestaurant(name);
+                logRestaurant(`餐厅改名为「${name}」`);
+                return { profile: reply && reply.profile };
+            }
+            if (action === 'set_character') {
+                const characterId = toNum(payload.characterId);
+                if (characterId <= 0) throw new Error('请选择有效的主角形象');
+                const reply = await api.setRestaurantCharacter(characterId);
+                logRestaurant(`切换餐厅主角形象为 #${characterId}`);
+                return { characterId: toNum(reply && reply.character_id) || characterId };
+            }
+            throw new Error(`不支持的餐厅基础操作: ${action}`);
+        }
         case 'activities': {
             if (action === 'claim_signin') {
                 return claimOpeningSignin({ rewardId: toNum(payload.rewardId), force: true });
@@ -1132,6 +1192,12 @@ async function doRestaurantSubAction(section, action, payload = {}) {
             }
             if (action === 'claim_all') {
                 return runRestaurantActivitiesAutomation({ force: true });
+            }
+            if (action === 'resolve_gift') {
+                return resolveBoomPlanGift({ giftId: payload.giftId, accept: payload.accept !== false });
+            }
+            if (action === 'relations') {
+                return getReunionRelationsAndReturnable();
             }
             throw new Error(`不支持的活动操作: ${action}`);
         }
@@ -1379,7 +1445,96 @@ async function doRestaurantSubAction(section, action, payload = {}) {
                 logRestaurant(`升级餐厅家具 #${instanceId}`);
                 return { furniture: reply && reply.furniture, cost: reply && reply.cost };
             }
+            if (action === 'rename_layout') {
+                const layoutId = toNum(payload.layoutId);
+                const name = String(payload.name || '').trim();
+                if (layoutId <= 0 || !name) throw new Error('重命名方案需提供 layoutId 与新名称');
+                const reply = await api.renameLayout(layoutId, name);
+                logRestaurant(`布局方案 #${layoutId} 重命名为「${name}」`);
+                return { layout: reply && reply.layout };
+            }
+            if (action === 'buy_furniture_good') {
+                const goodsId = toNum(payload.goodsId);
+                const num = Math.max(1, toNum(payload.num) || 1);
+                const price = Math.max(0, toNum(payload.price));
+                if (goodsId <= 0) throw new Error('缺少有效的家具商品 goodsId');
+                const reply = await api.buyRestaurantShopGoods(goodsId, num, price);
+                logRestaurant(`购买餐厅装修商品 #${goodsId} x${num}`);
+                return { goods: reply && reply.goods, getItems: (reply && reply.get_items) || [], costItems: (reply && reply.cost_items) || [] };
+            }
             throw new Error(`不支持的装修操作: ${action}`);
+        }
+        case 'study': {
+            if (action === 'candidates') {
+                const hostGid = toNum(payload.hostGid);
+                if (hostGid <= 0) throw new Error('缺少有效的好友 hostGid');
+                const reply = await api.getStudyCandidates(hostGid, toNum(payload.hostType) || 0);
+                const list = (Array.isArray(reply && reply.candidates) ? reply.candidates : []).map(c => ({
+                    dishId: toNum(c.dish_id),
+                    dishName: getDishName(c.dish_id),
+                    totalProficiency: toNum(c.total_proficiency),
+                    proficiencyCap: toNum(c.proficiency_cap),
+                    isMyCuisine: !!c.is_my_cuisine,
+                    planStudySec: toNum(c.preview && c.preview.plan_study_sec),
+                    expectedProficiency: toNum(c.preview && c.preview.expected_proficiency),
+                }));
+                return { hostGid, candidates: list };
+            }
+            if (action === 'dispatch') {
+                const hostGid = toNum(payload.hostGid);
+                const dishId = toNum(payload.dishId);
+                if (hostGid <= 0 || dishId <= 0) throw new Error('派驻学艺需提供 hostGid 与 dishId');
+                const reply = await api.dispatchStudy(hostGid, dishId, toNum(payload.hostType) || 0);
+                logRestaurant(`手动派驻到好友 #${hostGid} 餐厅学艺（${getDishName(dishId)}）`);
+                return { dispatchId: toNum(reply && reply.dispatch_id) };
+            }
+            if (action === 'recall') {
+                const dispatchId = toNum(payload.dispatchId);
+                if (dispatchId <= 0) throw new Error('缺少有效的 dispatchId');
+                const reply = await api.recallStudy(dispatchId);
+                logRestaurant(`手动召回学艺派驻 #${dispatchId}`);
+                return { endReason: toNum(reply && reply.end_reason), gainResult: reply && reply.gain_result };
+            }
+            if (action === 'pay_tuition') {
+                const dispatchId = toNum(payload.dispatchId);
+                if (dispatchId <= 0) throw new Error('缺少有效的 dispatchId');
+                const reply = await api.payStudyTuition(dispatchId);
+                logRestaurant(`已交学费保留学艺熟练度（派驻 #${dispatchId}）`);
+                return { cost: reply && reply.cost, gainResult: reply && reply.gain_result };
+            }
+            if (action === 'evict') {
+                const learnerGid = toNum(payload.learnerGid);
+                const dispatchId = toNum(payload.dispatchId);
+                if (learnerGid <= 0 || dispatchId <= 0) throw new Error('驱逐偷师需提供 learnerGid 与 dispatchId');
+                const preview = await api.previewEvictLearner(learnerGid, dispatchId);
+                if (toNum(preview && preview.protection_remain_sec) > 0) {
+                    throw new Error(`该访客尚在保护期内（剩余 ${toNum(preview.protection_remain_sec)} 秒）`);
+                }
+                const reply = await api.evictLearner(learnerGid, dispatchId, String((preview && preview.preview_token) || ''));
+                logRestaurant(`手动驱逐偷师访客 #${learnerGid}`);
+                return { actualTuition: reply && reply.actual_tuition, billedLearner: !!(reply && reply.billed_learner) };
+            }
+            if (action === 'expose') {
+                const hostGid = toNum(payload.hostGid) || api.selfGid();
+                const learnerGid = toNum(payload.learnerGid);
+                const dispatchId = toNum(payload.dispatchId);
+                if (learnerGid <= 0 || dispatchId <= 0) throw new Error('揭发偷师需提供 learnerGid 与 dispatchId');
+                const reply = await api.exposeLearner(hostGid, learnerGid, dispatchId);
+                logRestaurant(`已揭发偷师访客 #${learnerGid}`);
+                return { learner: reply && reply.learner };
+            }
+            throw new Error(`不支持的学艺操作: ${action}`);
+        }
+        case 'mall': {
+            if (action === 'buy') {
+                const goodsId = toNum(payload.goodsId);
+                const count = Math.max(1, toNum(payload.count) || 1);
+                if (goodsId <= 0) throw new Error('缺少有效的商城商品 goodsId');
+                const reply = await api.purchaseRestaurantMall(goodsId, count);
+                logRestaurant(`手动购买餐厅商城商品 #${goodsId} x${count}`);
+                return { goodsId, count, success: !!(reply && reply.success !== false) };
+            }
+            throw new Error(`不支持的商城操作: ${action}`);
         }
         default:
             throw new Error(`未知的餐厅子系统: ${section}`);
