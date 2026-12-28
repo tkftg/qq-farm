@@ -5,6 +5,7 @@ package gamepb.friendpb;
 import "avatarframepb.proto";
 
 import "closefriendpb.proto";
+import "restaurantpb.proto";
 
 // ============ 好友农场摘要信息 ============
 message Plant {
@@ -23,6 +24,13 @@ message Plant {
 message Tags {
     bool is_new = 1;
     bool is_follow = 2;
+}
+
+// ============ 好友餐厅摘要信息 ============
+message FriendRestaurant {
+    gamepb.restaurantpb.RestaurantBrief restaurant = 1;
+    gamepb.restaurantpb.StudyFriendBrief study = 2;
+    gamepb.restaurantpb.SocialFriendBrief social = 3;
 }
 
 // ============ 好友信息 ============
@@ -46,6 +54,7 @@ message GameFriend {
     // 仓库命名 last_login，同一 field 19 双方独立逆向确认存在；服务端是否填值待验证）
     int64 last_login = 19;
     gamepb.closefriendpb.IntimacyRelation intimacy_relation = 29;
+    FriendRestaurant restaurant = 101;
 }
 
 // ============ 请求/回复 ============
@@ -80,6 +89,7 @@ message GetBriefInfoReply {
 message SyncAllRequest {
     // field 1 reserved
     repeated string open_ids = 2;
+    int32 global_scene_id = 3;
 }
 
 message SyncAllReply {

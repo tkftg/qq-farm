@@ -221,6 +221,12 @@ function createDataProvider(deps) {
         getPastureLab: (ref) => callWorkerApi(resolveAccountId(ref), 'getPastureLab'),
         researchPastureAnimal: (ref, animalId) => callWorkerApi(resolveAccountId(ref), 'researchPastureAnimal', animalId),
 
+        // ========== Restaurant API ==========
+        getRestaurant: (ref) => callWorkerApi(resolveAccountId(ref), 'getRestaurant'),
+        doRestaurantOp: (ref, opType) => callWorkerApi(resolveAccountId(ref), 'doRestaurantOp', opType),
+        getRestaurantSubPanel: (ref, section, params) => callWorkerApi(resolveAccountId(ref), 'getRestaurantSubPanel', section, params || {}),
+        doRestaurantSubAction: (ref, section, action, payload) => callWorkerApi(resolveAccountId(ref), 'doRestaurantSubAction', section, action, payload || {}),
+
         // ========== Pet Travel API ==========
         getPetTravel: (ref, forceRefresh = false) => callWorkerApi(resolveAccountId(ref), 'getPetTravel', forceRefresh),
         doPetTravelOp: (ref) => callWorkerApi(resolveAccountId(ref), 'doPetTravelOp'),

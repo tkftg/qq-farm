@@ -1074,6 +1074,17 @@ function handleNotify(msg) {
             || type.includes('DogSkinChangeNotify')
             || type.includes('ShareFreeCountNotify')
             || type.includes('RanchLabStateNotify')
+            || type.includes('BusinessForecastNotify')
+            || type.includes('RecipeResearchCompletedNotify')
+            || type.includes('RestaurantLearnerNotify')
+            || type.includes('RestaurantLevelUpNotify')
+            || type.includes('RestaurantMoochStatusNotify')
+            || type.includes('RestaurantStaffMemberNotify')
+            || type.includes('RestaurantStaffRefreshNotify')
+            || type.includes('RestaurantTrashNotify')
+            || type.includes('SocialItemsNotify')
+            || type.includes('StudyEvictedNotify')
+            || type.includes('GlobalSceneStateNotify')
             || type.endsWith('.NeedNotify')
         ) return;
 

@@ -315,6 +315,27 @@ const DEFAULT_AUTOMATION = {
     // 内部兼容：场景模式（默认直连即可读写，不额外展示多余开关）
     pasture_use_scene: false,
 
+    // ─── 常驻：餐厅（Restaurant / RST，global_scene_id=3）───
+    // 第一阶段零成本日常默认开启；第二阶段涉及消耗餐厅币或好友互动的开关默认关闭，未开通自动退避 60 分钟。
+    restaurant: true,
+    restaurant_orders: true,
+    restaurant_clean: true,
+    restaurant_wage: true,
+    restaurant_daily_benefit: true,
+    restaurant_share: true,
+    restaurant_task: true,
+    restaurant_trust_check: true,
+    restaurant_study_recall: true,
+    restaurant_restock: false,
+    restaurant_research: false,
+    restaurant_evict_learner: false,
+    restaurant_friend_clean: false,
+    restaurant_friend_mooch: false,
+    restaurant_study_dispatch: false,
+    restaurant_activity_signin: true,
+    restaurant_activity_boom_plan: true,
+    restaurant_activity_reunion: true,
+
     // ─── 限时活动：以薯换福（MapleMarket）───
     maple_market_auto_claim_seed: false,
     maple_market_auto_share_boost: false,

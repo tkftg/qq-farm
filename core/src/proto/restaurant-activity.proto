@@ -1,0 +1,269 @@
+// 餐厅三大配套活动协议定义（对齐 PC QQ 官方客户端 client_1.19.0.2 activitypb.ts）
+// 覆盖：
+//   - 开业大吉-餐厅七日签到（client_id = 301，兼容 DailySignin cmd=4 与 NewbieOpen cmd=77）
+//   - 爆单计划-餐厅成长基金（client_id = 222，GrowthFund cmd=76，含 1.19.0.2 多分组 groups/offers/pending_gifts）
+//   - 餐厅相聚 / 新手红包（client_id = 311 / 312，InviteGift cmd=110 领档位 / cmd=112 领自身福利）
+
+syntax = "proto3";
+
+package gamepb.restaurantactivitypb;
+
+import "corepb.proto";
+
+message RestaurantActivityListRequest {
+    int32 game_scene_id = 1;
+}
+
+message RestaurantActivitySummary {
+    int64 id = 1;
+    string name = 2;
+    int64 start_time = 3;
+    int64 end_time = 4;
+}
+
+message RestaurantActivityHead {
+    int64 id = 1;
+    int64 group_id = 2;
+    int64 type = 3;
+    string name = 4;
+    string desc = 5;
+    int64 start_time = 6;
+    int64 end_time = 7;
+    int64 client_id = 8;
+    int32 status = 20;
+    int64 splash_order = 21;
+    bool splashed = 22;
+    bool has_red_dot = 23;
+    int64 settle_start_time = 24;
+    repeated int32 game_scene_ids = 25;
+}
+
+// ─── 开业大吉：DailySignin (field 103) 与 NewbieOpen (field 123) ───
+
+message DailySigninRewardInfo {
+    int64 id = 1;
+    string desc = 2;
+    repeated corepb.Item item = 3;
+}
+
+message ActivityBodyDailySignin {
+    bool claimed_today = 1;
+    repeated DailySigninRewardInfo rewards = 2;
+}
+
+message DailySigninClaimReq {
+    int64 reward_id = 1;
+}
+
+message DailySigninClaimRsp {
+    repeated corepb.Item awards = 1;
+}
+
+message NewbieOpenSigninDay {
+    int32 day = 1;
+    int32 state = 2; // 1=LOCKED, 2=CLAIMABLE, 3=CLAIMED
+    repeated corepb.Item rewards = 3;
+}
+
+message ActivityBodyNewbieOpen {
+    int32 view_type = 1;
+    int64 participate_end_at = 2;
+    int64 privilege_expire_at = 3;
+    repeated NewbieOpenSigninDay signin_days = 4;
+    bool month_card_granted = 5;
+}
+
+message NewbieOpenSigninClaimReq {}
+
+message NewbieOpenSigninClaimRsp {
+    repeated int32 claimed_days = 1;
+    repeated corepb.Item awards = 2;
+}
+
+// ─── 爆单计划：GrowthFund (field 122, 1.19.0.2 多分组扩展) ───
+
+message GrowthFundConditionView {
+    string type = 1;
+    int64 current_value = 2;
+    int64 target_value = 3;
+    bool reached = 4;
+}
+
+message GrowthFundTierView {
+    int32 tier_id = 1;
+    repeated GrowthFundConditionView conditions = 2;
+    repeated corepb.Item reward = 3;
+    int32 state = 4;
+    repeated corepb.Item free_reward = 5;
+    bool free_claimed = 6;
+    bool paid_claimed = 7;
+    int32 group_id = 8;
+    bool reached = 9;
+    bool claimable = 10;
+}
+
+message GrowthFundGroupView {
+    int32 group_id = 1;
+    bool unlocked = 2;
+    repeated GrowthFundTierView tiers = 3;
+    int32 level = 4;
+    bool has_claimable_reward = 5;
+}
+
+message GrowthFundGroupOfferView {
+    int32 offer_id = 1;
+    repeated corepb.Item unlock_cost = 2;
+    repeated int32 grant_group_ids = 3;
+    repeated corepb.Item gift_coupon = 4;
+    bool available = 5;
+}
+
+message GrowthFundPendingGift {
+    string gift_id = 1;
+    int64 sender_gid = 2;
+    string sender_name = 3;
+    string sender_avatar_url = 4;
+    int64 confirm_deadline_at = 5;
+    repeated int32 grant_group_ids = 6;
+    int32 gift_rule_id = 7;
+    int32 state = 8;
+    int64 receiver_gid = 9;
+}
+
+message ActivityBodyGrowthFund {
+    bool unlocked = 1;
+    repeated corepb.Item unlock_cost = 2;
+    repeated GrowthFundTierView tiers = 3;
+    int64 score = 4;
+    int32 level = 5;
+    int32 pass_type = 6;
+    int64 exp_per_diamond = 7;
+    int64 score_item_id = 8;
+    map<int32, int32> anim_played_tiers = 9;
+    repeated GrowthFundGroupView groups = 10;
+    repeated GrowthFundGroupOfferView offers = 11;
+    repeated GrowthFundPendingGift pending_gifts = 12;
+}
+
+message GrowthFundClaimReq {
+    int32 tier_id = 1;
+}
+
+message GrowthFundClaimedTier {
+    int32 group_id = 1;
+    int32 tier_id = 2;
+}
+
+message ClaimGrowthFundRsp {
+    repeated int32 claimed_tier_ids = 1;
+    repeated corepb.Item awards = 2;
+    repeated GrowthFundClaimedTier claimed_tiers = 3;
+}
+
+// ─── 餐厅相聚：InviteGift / RSTReunion (field 131) ───
+
+message InviteGiftTask {
+    int32 id = 1; // 1 = RESTAURANT_LEVEL
+    int64 value = 2;
+}
+
+message InviteGiftTierInfo {
+    int64 tier_id = 1;
+    int64 required_invites = 2;
+    repeated corepb.Item reward = 3;
+    int32 status = 4; // 0=未达标, 1=可领取, 2=已领取
+    int64 progress = 5;
+    repeated InviteGiftTask task = 6;
+}
+
+message InviteGiftCondInfo {
+    int32 invitee_type = 1;
+    repeated int64 params = 2;
+    repeated corepb.Item reward = 3;
+    int64 buff_id = 4;
+    int64 buff_duration = 5;
+    bool reward_claimed = 6;
+}
+
+message InviteGiftInviteeInfo {
+    int64 inviter_gid = 1;
+    string inviter_name = 2;
+    string inviter_avatar_url = 3;
+    int32 invitee_type = 4;
+    int64 inviter_level = 5;
+}
+
+message ActivityBodyInviteGift {
+    int64 valid_invites = 1;
+    repeated InviteGiftTierInfo tiers = 2;
+    repeated InviteGiftCondInfo conds = 3;
+    int32 my_invitee_type = 4;
+    int64 buff_expire_at = 5;
+    InviteGiftInviteeInfo inviter = 6;
+}
+
+message InviteGiftClaimAllReq {
+    repeated int64 tier_ids = 1;
+}
+
+message InviteGiftClaimAllRsp {
+    repeated int64 claimed_tier_ids = 1;
+    repeated corepb.Item awards = 2;
+}
+
+message InviteGiftClaimSelfReq {}
+
+message InviteGiftClaimSelfRsp {
+    repeated corepb.Item awards = 1;
+    int64 buff_id = 2;
+    int32 invitee_type = 3;
+}
+
+// ─── 组与操作封装 ───
+
+message RestaurantActivityData {
+    RestaurantActivityHead head = 1;
+    ActivityBodyDailySignin daily_signin = 103;
+    ActivityBodyGrowthFund growth_fund = 122;
+    ActivityBodyNewbieOpen newbie_open = 123;
+    ActivityBodyInviteGift invite_gift = 131;
+}
+
+message RestaurantActivityGroup {
+    RestaurantActivityHead head = 1;
+    repeated RestaurantActivityData children = 2;
+}
+
+message RestaurantActivityListReply {
+    repeated RestaurantActivityGroup groups = 1;
+    repeated RestaurantActivitySummary all_activities = 2;
+}
+
+message RestaurantActivityGetGroupRequest {
+    int64 group_id = 1;
+}
+
+message RestaurantActivityGetGroupReply {
+    RestaurantActivityGroup group = 1;
+}
+
+message RestaurantActivityOperateRequest {
+    int64 id = 1;
+    int64 cmd = 2;
+    DailySigninClaimReq daily_signin_claim = 103;
+    NewbieOpenSigninClaimReq newbie_open_signin_claim = 175;
+    GrowthFundClaimReq growth_fund_claim = 200;
+    InviteGiftClaimAllReq invite_gift_claim_all = 210;
+    InviteGiftClaimSelfReq invite_gift_claim_self = 212;
+}
+
+message RestaurantActivityOperateReply {
+    int64 id = 1;
+    int64 cmd = 2;
+    RestaurantActivityData activity = 3;
+    DailySigninClaimRsp daily_signin_claim = 104;
+    ClaimGrowthFundRsp growth_fund_claim = 176;
+    NewbieOpenSigninClaimRsp newbie_open_signin_claim = 177;
+    InviteGiftClaimAllRsp invite_gift_claim_all = 210;
+    InviteGiftClaimSelfRsp invite_gift_claim_self = 212;
+}

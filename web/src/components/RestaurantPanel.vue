@@ -1,0 +1,1091 @@
+<script setup lang="ts">
+import { storeToRefs } from 'pinia'
+import { computed, onMounted, ref, watch } from 'vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import { useAccountStore } from '@/stores/account'
+import { type RestaurantSubSection, useRestaurantStore } from '@/stores/restaurant'
+import { useToastStore } from '@/stores/toast'
+
+type SubTabKey = 'overview' | RestaurantSubSection
+
+const accountStore = useAccountStore()
+const restaurantStore = useRestaurantStore()
+const toast = useToastStore()
+
+const { currentAccountId } = storeToRefs(accountStore)
+const {
+  data,
+  activities,
+  tasksDetail,
+  bag,
+  recipes,
+  staff,
+  build,
+  loading,
+  subLoading,
+  operating,
+  error,
+} = storeToRefs(restaurantStore)
+
+const activeTab = ref<SubTabKey>('overview')
+const selectedBagTabId = ref(0)
+const selectedReplaceSlotId = ref(0)
+const selectedReplaceDishId = ref(0)
+const selectedHireJob = ref(1)
+
+const subTabs: Array<{ key: SubTabKey, label: string }> = [
+  { key: 'overview', label: '总览' },
+  { key: 'activities', label: '活动' },
+  { key: 'tasks', label: '任务' },
+  { key: 'recipes', label: '菜谱' },
+  { key: 'staff', label: '工作' },
+  { key: 'build', label: '装修' },
+  { key: 'bag', label: '仓库' },
+]
+
+const allSlots = computed(() => {
+  const slots = data.value?.dishSlots
+  if (!slots)
+    return []
+  return [...(slots.main || []), ...(slots.side || [])]
+})
+
+const recipeAllSlots = computed(() => {
+  const slots = recipes.value?.dishSlots
+  if (!slots)
+    return allSlots.value
+  return [...(slots.main || []), ...(slots.side || [])]
+})
+
+const masteredDishes = computed(() => {
+  return (recipes.value?.recipes || []).filter(r => r.state === 2)
+})
+
+async function loadTab(tab: SubTabKey) {
+  const accId = currentAccountId.value
+  if (!accId)
+    return
+  if (tab === 'overview') {
+    await restaurantStore.fetchRestaurant(accId)
+    return
+  }
+  const params = tab === 'bag' && selectedBagTabId.value > 0 ? { tabId: selectedBagTabId.value } : {}
+  await restaurantStore.fetchSubPanel(accId, tab, params)
+}
+
+async function switchTab(tab: SubTabKey) {
+  activeTab.value = tab
+  await loadTab(tab)
+}
+
+async function refreshCurrent() {
+  await loadTab(activeTab.value)
+}
+
+async function runOp(op: string, label: string) {
+  if (!currentAccountId.value)
+    return
+  const result = await restaurantStore.operate(currentAccountId.value, op)
+  if (!result) {
+    toast.error(error.value || `${label}失败`)
+    return
+  }
+  const actions: string[] = Array.isArray(result.actions) ? result.actions : []
+  if (actions.length > 0) {
+    toast.success(`${label}完成（执行 ${actions.length} 项）`)
+  }
+  else {
+    toast.info(`${label}：当前无可处理项目`)
+  }
+}
+
+async function runAction(
+  section: RestaurantSubSection,
+  endpoint: string,
+  body: Record<string, any>,
+  label: string,
+) {
+  if (!currentAccountId.value)
+    return
+  const refreshParams = section === 'bag' && selectedBagTabId.value > 0 ? { tabId: selectedBagTabId.value } : {}
+  const res = await restaurantStore.runSubAction(currentAccountId.value, section, endpoint, body, refreshParams)
+  if (!res) {
+    toast.error(error.value || `${label}失败`)
+    return
+  }
+  toast.success(`${label}已执行`)
+}
+
+function dailyStatusText(entry?: { done: boolean, result: string }) {
+  if (!entry)
+    return '未检查'
+  if (entry.done) {
+    if (entry.result === 'ok')
+      return '已领取'
+    if (entry.result === 'already_claimed')
+      return '今日已领'
+    if (entry.result === 'unavailable')
+      return '今日无项'
+    return '已完成'
+  }
+  return entry.result === 'error' ? '待重试' : '待领取'
+}
+
+function formatRewards(items?: Array<{ id: number, count: number, name?: string }>) {
+  if (!items || !items.length)
+    return '无'
+  return items.map(i => `${i.name || `#${i.id}`}×${i.count}`).join('、')
+}
+
+async function selectBagTab(tabId: number) {
+  selectedBagTabId.value = tabId
+  await loadTab('bag')
+}
+
+watch(currentAccountId, (id) => {
+  restaurantStore.clearRestaurantData()
+  activeTab.value = 'overview'
+  selectedBagTabId.value = 0
+  if (id)
+    void restaurantStore.fetchRestaurant(id)
+})
+
+onMounted(() => {
+  if (currentAccountId.value)
+    void restaurantStore.fetchRestaurant(currentAccountId.value)
+})
+</script>
+
+<template>
+  <div class="space-y-4">
+    <!-- 顶部主卡片与子标签栏 -->
+    <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <div class="i-carbon-restaurant text-xl text-amber-500" />
+          <div>
+            <h2 class="text-base text-gray-900 font-semibold dark:text-gray-100">
+              {{ data?.profile?.name || '我的餐厅' }}
+            </h2>
+            <p class="text-xs text-gray-500 dark:text-gray-400">
+              {{ data?.label || '支持总览、三大活动、任务、菜谱、工作、装修与仓库管理' }}
+            </p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <BaseButton size="sm" variant="secondary" :loading="loading || subLoading" @click="refreshCurrent">
+            刷新
+          </BaseButton>
+          <BaseButton size="sm" variant="primary" :loading="operating" :disabled="!data?.created" @click="runOp('all', '餐厅一键日常')">
+            一键日常
+          </BaseButton>
+        </div>
+      </div>
+
+      <!-- 子标签页导航 -->
+      <div v-if="data && data.created" class="mt-3 flex flex-wrap gap-1.5 border-t border-gray-100 pt-3 dark:border-gray-700">
+        <button
+          v-for="tab in subTabs"
+          :key="tab.key"
+          type="button"
+          class="rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+          :class="activeTab === tab.key
+            ? 'bg-amber-500 text-white shadow-sm'
+            : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600'"
+          @click="switchTab(tab.key)"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
+
+      <div v-if="error" class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600 dark:bg-red-900/20 dark:text-red-300">
+        {{ error }}
+      </div>
+
+      <div v-else-if="!loading && data && !data.created" class="mt-4 rounded-lg bg-amber-50 p-4 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+        {{ data.error || '当前账号尚未解锁或尚未在游戏内开通餐厅；开通后将自动同步状态并执行日常。' }}
+      </div>
+    </div>
+
+    <!-- 1. 总览页 -->
+    <template v-if="data && data.created && activeTab === 'overview'">
+      <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">
+            <div class="text-xs text-gray-500 dark:text-gray-400">
+              餐厅等级 / 菜系
+            </div>
+            <div class="mt-1 text-base text-gray-900 font-semibold dark:text-gray-100">
+              Lv.{{ data.profile?.level || 0 }} · {{ data.cuisine?.name || '未选' }}
+            </div>
+          </div>
+          <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">
+            <div class="text-xs text-gray-500 dark:text-gray-400">
+              装扮等级 / 总分
+            </div>
+            <div class="mt-1 text-base text-gray-900 font-semibold dark:text-gray-100">
+              Lv.{{ data.score?.decorLevel || 0 }} · {{ data.score?.totalScore || 0 }}
+            </div>
+          </div>
+          <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">
+            <div class="text-xs text-gray-500 dark:text-gray-400">
+              预计收益（每小时）
+            </div>
+            <div class="mt-1 text-base text-gray-900 font-semibold dark:text-gray-100">
+              {{ data.forecast?.coinPerHour || 0 }} 币 / {{ data.forecast?.expPerHour || 0 }} 经验
+            </div>
+          </div>
+          <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">
+            <div class="text-xs text-gray-500 dark:text-gray-400">
+              总备菜库存
+            </div>
+            <div class="mt-1 text-base text-gray-900 font-semibold dark:text-gray-100">
+              {{ data.dishSlots?.totalRemaining || 0 }} / {{ data.dishSlots?.totalCapacity || 0 }}
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-4 flex flex-wrap gap-2">
+          <BaseButton size="sm" variant="secondary" :loading="operating" @click="runOp('orders', '订单结算')">
+            结算订单 ({{ data.orders?.readyCount || 0 }}/{{ data.orders?.openCount || 0 }})
+          </BaseButton>
+          <BaseButton size="sm" variant="secondary" :loading="operating" @click="runOp('clean', '清理垃圾与道具')">
+            清理 ({{ (data.social?.trashCount || 0) + (data.social?.socialItemCount || 0) }})
+          </BaseButton>
+          <BaseButton size="sm" variant="secondary" :loading="operating" @click="runOp('wage', '领取薪水与雇佣奖励')">
+            领薪/奖励 ({{ (data.employment?.unclaimedWageCount || 0) + (data.employment?.unclaimedRewardCount || 0) }})
+          </BaseButton>
+          <BaseButton size="sm" variant="secondary" :loading="operating" @click="runOp('benefit', '领取餐厅每日福利')">
+            免费礼包 ({{ dailyStatusText(data.daily?.benefit) }})
+          </BaseButton>
+          <BaseButton size="sm" variant="secondary" :loading="operating" @click="runOp('share', '领取餐厅每日分享')">
+            每日分享 ({{ dailyStatusText(data.daily?.share) }})
+          </BaseButton>
+          <BaseButton size="sm" variant="secondary" :loading="operating" @click="runOp('task', '领取餐厅任务')">
+            餐厅任务 ({{ data.tasks?.claimableCount || 0 }}/{{ data.tasks?.total || 0 }})
+          </BaseButton>
+          <BaseButton size="sm" variant="secondary" :loading="operating" @click="runOp('activities', '一键领取三大活动免费福利')">
+            三大活动领奖
+          </BaseButton>
+          <BaseButton size="sm" variant="secondary" :loading="operating" @click="runOp('restock', '一键补菜（消耗餐厅币）')">
+            一键补菜 ({{ data.dishSlots?.restockNeededCount || 0 }})
+          </BaseButton>
+          <BaseButton size="sm" variant="secondary" :loading="operating" @click="runOp('research', '菜谱研发')">
+            菜谱研发 ({{ data.cuisine?.researchableCount || 0 }})
+          </BaseButton>
+          <BaseButton size="sm" variant="secondary" :loading="operating" @click="runOp('trust_check', '处理信任抽检')">
+            信任抽检 ({{ data.pendingTrustCheckCount || 0 }})
+          </BaseButton>
+          <BaseButton size="sm" variant="secondary" :loading="operating" @click="runOp('study', '召回已学满学艺')">
+            学艺召回 ({{ data.study?.recallableDispatchIds?.length || 0 }})
+          </BaseButton>
+          <BaseButton size="sm" variant="secondary" :loading="operating" @click="runOp('evict', '驱逐保护期外偷师者')">
+            驱逐偷师 ({{ data.study?.evictableLearners?.length || 0 }})
+          </BaseButton>
+          <BaseButton size="sm" variant="secondary" :loading="operating" @click="runOp('visit', '好友餐厅互动')">
+            好友互动
+          </BaseButton>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+          <div class="mb-3 flex items-center justify-between">
+            <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+              菜品槽位库存
+            </h3>
+            <span class="text-xs text-gray-500 dark:text-gray-400">
+              已掌握 {{ data.cuisine?.masteredCount || 0 }} · 研发中 {{ data.cuisine?.researchingCount || 0 }}
+            </span>
+          </div>
+          <div v-if="!allSlots.length" class="text-xs text-gray-500 dark:text-gray-400">
+            暂无菜品槽位信息
+          </div>
+          <div v-else class="space-y-2">
+            <div
+              v-for="slot in allSlots"
+              :key="`${slot.slotType}-${slot.slotId}`"
+              class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+            >
+              <div class="flex items-center gap-2">
+                <span class="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                  {{ slot.slotTypeLabel }} #{{ slot.slotId }}
+                </span>
+                <span class="text-gray-800 dark:text-gray-200">
+                  {{ !slot.unlocked ? '未解锁' : (slot.dishId > 0 ? `菜品 #${slot.dishId}` : '未上架') }}
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span v-if="slot.soldOut" class="text-red-500 font-medium">已售罄</span>
+                <span v-else-if="slot.lowStock" class="text-amber-500 font-medium">低库存</span>
+                <span class="text-gray-600 dark:text-gray-300">{{ slot.remaining }} / {{ slot.capacity }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+          <div class="mb-3 flex items-center justify-between">
+            <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+              在岗员工与来访学艺
+            </h3>
+            <span class="text-xs text-gray-500 dark:text-gray-400">
+              员工 {{ data.staffs?.length || 0 }}/{{ data.maxStaffs || 0 }} · 访客 {{ data.learners?.length || 0 }}
+            </span>
+          </div>
+          <div v-if="!(data.staffs && data.staffs.length)" class="text-xs text-gray-500 dark:text-gray-400">
+            当前暂无在岗员工
+          </div>
+          <div v-else class="space-y-2">
+            <div
+              v-for="member in data.staffs"
+              :key="`${member.staffId}-${member.employmentId}`"
+              class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+            >
+              <span class="text-gray-800 font-medium dark:text-gray-200">{{ member.name }}</span>
+              <span class="rounded bg-sky-100 px-1.5 py-0.5 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">
+                {{ member.jobLabel }}
+              </span>
+            </div>
+          </div>
+          <div v-if="data.learners && data.learners.length" class="mt-3 border-t border-gray-100 pt-3 dark:border-gray-700">
+            <div class="mb-1.5 text-xs text-gray-500 font-medium dark:text-gray-400">
+              正在本店学艺的好友
+            </div>
+            <div class="space-y-1.5">
+              <div
+                v-for="learner in data.learners"
+                :key="learner.dispatchId"
+                class="flex items-center justify-between text-xs text-gray-700 dark:text-gray-300"
+              >
+                <span>{{ learner.name }}（菜品 #{{ learner.dishId }}）</span>
+                <span>{{ Math.floor(learner.learnedSec / 60) }} / {{ Math.floor(learner.planStudySec / 60) }} 分钟</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- 2. 三大活动页：开业大吉 / 爆单计划 / 餐厅相聚 -->
+    <template v-else-if="data && data.created && activeTab === 'activities'">
+      <div class="space-y-4">
+        <!-- 开业大吉（client_id = 301） -->
+        <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+                {{ activities?.openingSignin?.name || '开业大吉 · 餐厅七日签到' }}
+              </h3>
+              <p class="text-xs text-gray-500 dark:text-gray-400">
+                {{ activities?.openingSignin?.found ? (activities.openingSignin.open ? `可领 ${activities.openingSignin.claimableCount} 项` : '活动未开启或已结束') : '当前未检测到该活动' }}
+              </p>
+            </div>
+            <BaseButton
+              size="sm"
+              variant="primary"
+              :loading="operating"
+              :disabled="!activities?.openingSignin?.claimableCount"
+              @click="runAction('activities', '/api/restaurant/activities/claim', { action: 'claim_signin' }, '开业大吉签到领奖')"
+            >
+              立即签到领奖
+            </BaseButton>
+          </div>
+          <div v-if="activities?.openingSignin?.days?.length" class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div
+              v-for="d in activities.openingSignin.days"
+              :key="d.day"
+              class="rounded-lg border border-gray-100 p-2.5 text-xs dark:border-gray-700"
+            >
+              <div class="flex items-center justify-between">
+                <span class="font-medium text-gray-800 dark:text-gray-200">第 {{ d.day }} 天</span>
+                <span :class="d.claimed ? 'text-green-600' : (d.claimable ? 'text-amber-600 font-semibold' : 'text-gray-400')">
+                  {{ d.claimed ? '已领' : (d.claimable ? '可领' : '未解锁') }}
+                </span>
+              </div>
+              <div class="mt-1 text-gray-500 dark:text-gray-400">
+                {{ formatRewards(d.rewards) }}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 爆单计划（client_id = 222） -->
+        <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+                {{ activities?.boomPlan?.name || '爆单计划 · 餐厅成长基金' }}
+              </h3>
+              <p class="text-xs text-gray-500 dark:text-gray-400">
+                <template v-if="activities?.boomPlan?.found">
+                  等级 Lv.{{ activities.boomPlan.level || 0 }} · 积分 {{ activities.boomPlan.score || 0 }} · {{ activities.boomPlan.unlocked ? '已解锁进阶' : '免费档模式（不消耗钻石）' }}
+                </template>
+                <template v-else>
+                  当前未检测到该活动
+                </template>
+              </p>
+            </div>
+            <BaseButton
+              size="sm"
+              variant="primary"
+              :loading="operating"
+              :disabled="!activities?.boomPlan?.claimableCount"
+              @click="runAction('activities', '/api/restaurant/activities/claim', { action: 'claim_boom_plan' }, '爆单计划一键领奖')"
+            >
+              一键领免费/已解锁奖励 ({{ activities?.boomPlan?.claimableCount || 0 }})
+            </BaseButton>
+          </div>
+          <div v-if="activities?.boomPlan?.tiers?.length" class="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
+            <div
+              v-for="tier in activities.boomPlan.tiers"
+              :key="`${tier.groupId || 0}-${tier.tierId}`"
+              class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+            >
+              <div>
+                <span class="font-medium text-gray-800 dark:text-gray-200">档位 #{{ tier.tierId }}</span>
+                <span class="ml-2 text-gray-500 dark:text-gray-400">免费：{{ formatRewards(tier.freeRewards) }}</span>
+                <span v-if="tier.paidRewards?.length" class="ml-2 text-amber-600 dark:text-amber-300">进阶：{{ formatRewards(tier.paidRewards) }}</span>
+              </div>
+              <BaseButton
+                v-if="tier.claimable"
+                size="sm"
+                variant="secondary"
+                :loading="operating"
+                @click="runAction('activities', '/api/restaurant/activities/claim', { action: 'claim_boom_plan', tierId: tier.tierId }, `领取爆单档位 #${tier.tierId}`)"
+              >
+                领取
+              </BaseButton>
+              <span v-else class="text-gray-400">
+                {{ tier.freeClaimed ? '已领免费' : (tier.reached ? '已达标' : '未达标') }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 餐厅相聚（client_id = 311 / 312） -->
+        <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+                {{ activities?.reunion?.name || '餐厅相聚' }}
+              </h3>
+              <p class="text-xs text-gray-500 dark:text-gray-400">
+                {{ activities?.reunion?.found ? `有效邀请 ${activities.reunion.validInvites || 0} 人 · 可领 ${activities.reunion.claimableCount} 项` : '当前未检测到该活动' }}
+              </p>
+            </div>
+            <div class="flex gap-2">
+              <BaseButton
+                v-if="activities?.reunion?.canClaimSelf"
+                size="sm"
+                variant="secondary"
+                :loading="operating"
+                @click="runAction('activities', '/api/restaurant/activities/claim', { action: 'claim_reunion_self' }, '领取餐厅相聚新手/回归福利')"
+              >
+                领自身福利
+              </BaseButton>
+              <BaseButton
+                size="sm"
+                variant="primary"
+                :loading="operating"
+                :disabled="!activities?.reunion?.claimableTierIds?.length"
+                @click="runAction('activities', '/api/restaurant/activities/claim', { action: 'claim_reunion_all' }, '领取餐厅相聚档位奖励')"
+              >
+                领取档位奖励 ({{ activities?.reunion?.claimableTierIds?.length || 0 }})
+              </BaseButton>
+            </div>
+          </div>
+          <div v-if="activities?.reunion?.tiers?.length" class="mt-3 space-y-2">
+            <div
+              v-for="tier in activities.reunion.tiers"
+              :key="tier.tierId"
+              class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+            >
+              <div>
+                <span class="font-medium text-gray-800 dark:text-gray-200">档位 #{{ tier.tierId }}</span>
+                <span class="ml-2 text-gray-500 dark:text-gray-400">进度 {{ tier.progress }}/{{ tier.requiredInvites }}</span>
+                <span class="ml-2 text-gray-600 dark:text-gray-300">{{ formatRewards(tier.rewards) }}</span>
+              </div>
+              <span :class="tier.claimed ? 'text-green-600' : (tier.claimable ? 'text-amber-600 font-semibold' : 'text-gray-400')">
+                {{ tier.claimed ? '已领取' : (tier.claimable ? '可领取' : '进行中') }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- 3. 任务系统页（成长 / 每日 / 活跃度宝箱） -->
+    <template v-else-if="data && data.created && activeTab === 'tasks'">
+      <div class="space-y-4">
+        <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+                餐厅任务与活跃宝箱
+              </h3>
+              <p class="text-xs text-gray-500 dark:text-gray-400">
+                共 {{ tasksDetail?.total || 0 }} 项任务 · 可领任务 {{ tasksDetail?.taskClaimableCount || 0 }} · 可领宝箱 {{ tasksDetail?.activeClaimableCount || 0 }}
+              </p>
+            </div>
+            <BaseButton
+              size="sm"
+              variant="primary"
+              :loading="operating"
+              :disabled="!(tasksDetail?.claimableCount)"
+              @click="runAction('tasks', '/api/restaurant/tasks/claim', { action: 'claim_all' }, '一键领取餐厅任务与活跃宝箱')"
+            >
+              一键全领
+            </BaseButton>
+          </div>
+
+          <div v-if="tasksDetail?.actives?.length" class="mt-3 space-y-2 border-t border-gray-100 pt-3 dark:border-gray-700">
+            <div v-for="act in tasksDetail.actives" :key="act.type" class="space-y-1.5">
+              <div class="text-xs text-gray-600 font-medium dark:text-gray-300">
+                {{ act.typeLabel }}：当前 {{ act.progress }}
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <div
+                  v-for="rew in act.rewards"
+                  :key="rew.pointId"
+                  class="flex items-center gap-2 rounded-lg border border-gray-100 px-2.5 py-1.5 text-xs dark:border-gray-700"
+                >
+                  <span>{{ rew.needProgress }}点：{{ formatRewards(rew.items) }}</span>
+                  <BaseButton
+                    v-if="rew.claimable"
+                    size="sm"
+                    variant="secondary"
+                    :loading="operating"
+                    @click="runAction('tasks', '/api/restaurant/tasks/claim', { action: 'claim_active', type: act.type, pointId: rew.pointId }, '领取活跃宝箱')"
+                  >
+                    领取
+                  </BaseButton>
+                  <span v-else class="text-gray-400">{{ rew.claimed ? '已领' : '未达' }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+            <h4 class="mb-2 text-sm text-gray-900 font-semibold dark:text-gray-100">
+              每日任务 ({{ tasksDetail?.dailyTasks?.length || 0 }})
+            </h4>
+            <div class="space-y-2">
+              <div
+                v-for="task in (tasksDetail?.dailyTasks || [])"
+                :key="task.id"
+                class="flex items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+              >
+                <div>
+                  <div class="text-gray-800 dark:text-gray-200">{{ task.desc }}</div>
+                  <div class="text-gray-500 dark:text-gray-400">
+                    进度 {{ task.progress }}/{{ task.total }} · {{ formatRewards(task.rewards) }}
+                  </div>
+                </div>
+                <BaseButton
+                  v-if="task.canClaim"
+                  size="sm"
+                  variant="primary"
+                  :loading="operating"
+                  @click="runAction('tasks', '/api/restaurant/tasks/claim', { action: 'claim_task', taskId: task.id }, '领取每日任务')"
+                >
+                  领取
+                </BaseButton>
+                <span v-else class="text-gray-400">{{ task.claimed ? '已领' : '进行中' }}</span>
+              </div>
+              <div v-if="!(tasksDetail?.dailyTasks?.length)" class="text-xs text-gray-400">
+                暂无每日任务
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+            <h4 class="mb-2 text-sm text-gray-900 font-semibold dark:text-gray-100">
+              成长任务 ({{ tasksDetail?.growthTasks?.length || 0 }})
+            </h4>
+            <div class="space-y-2">
+              <div
+                v-for="task in (tasksDetail?.growthTasks || [])"
+                :key="task.id"
+                class="flex items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+              >
+                <div>
+                  <div class="text-gray-800 dark:text-gray-200">{{ task.desc }}</div>
+                  <div class="text-gray-500 dark:text-gray-400">
+                    进度 {{ task.progress }}/{{ task.total }} · {{ formatRewards(task.rewards) }}
+                  </div>
+                </div>
+                <BaseButton
+                  v-if="task.canClaim"
+                  size="sm"
+                  variant="primary"
+                  :loading="operating"
+                  @click="runAction('tasks', '/api/restaurant/tasks/claim', { action: 'claim_task', taskId: task.id }, '领取成长任务')"
+                >
+                  领取
+                </BaseButton>
+                <span v-else class="text-gray-400">{{ task.claimed ? '已领' : '进行中' }}</span>
+              </div>
+              <div v-if="!(tasksDetail?.growthTasks?.length)" class="text-xs text-gray-400">
+                暂无成长任务
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- 4. 菜谱系统页 -->
+    <template v-else-if="data && data.created && activeTab === 'recipes'">
+      <div class="space-y-4">
+        <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+                当前菜系：{{ recipes?.cuisineName || '未选' }}
+              </h3>
+              <p class="text-xs text-gray-500 dark:text-gray-400">
+                已掌握 {{ recipes?.summary?.mastered || 0 }} / 可研发 {{ recipes?.summary?.researchable || 0 }} / 研发中 {{ recipes?.summary?.researching || 0 }} / 锁定 {{ recipes?.summary?.locked || 0 }}
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <BaseButton
+                size="sm"
+                variant="secondary"
+                :loading="operating"
+                @click="runAction('recipes', '/api/restaurant/recipes/action', { action: 'restock' }, '一键补菜')"
+              >
+                一键补菜
+              </BaseButton>
+              <select
+                class="rounded-lg border border-gray-200 bg-white px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-700"
+                :value="recipes?.cuisineId || 0"
+                @change="runAction('recipes', '/api/restaurant/recipes/action', { action: 'select_cuisine', cuisineId: Number(($event.target as HTMLSelectElement).value) }, '切换菜系')"
+              >
+                <option disabled value="0">切换菜系</option>
+                <option v-for="c in (recipes?.availableCuisines || [])" :key="c.id" :value="c.id">
+                  {{ c.name }}
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 菜槽换菜 / 回收 -->
+          <div v-if="recipeAllSlots.length" class="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3 text-xs dark:border-gray-700">
+            <span class="text-gray-500">换菜上架：</span>
+            <select v-model.number="selectedReplaceSlotId" class="rounded border border-gray-200 px-2 py-1 dark:border-gray-600 dark:bg-gray-700">
+              <option :value="0">选择菜槽</option>
+              <option v-for="s in recipeAllSlots.filter(x => x.unlocked)" :key="s.slotId" :value="s.slotId">
+                {{ s.slotTypeLabel }} #{{ s.slotId }} (当前 #{{ s.dishId || 0 }})
+              </option>
+            </select>
+            <select v-model.number="selectedReplaceDishId" class="rounded border border-gray-200 px-2 py-1 dark:border-gray-600 dark:bg-gray-700">
+              <option :value="0">选择已掌握菜品</option>
+              <option v-for="d in masteredDishes" :key="d.dishId" :value="d.dishId">
+                菜品 #{{ d.dishId }} (熟练度 {{ d.proficiency }})
+              </option>
+            </select>
+            <BaseButton
+              size="sm"
+              variant="secondary"
+              :loading="operating"
+              :disabled="!selectedReplaceSlotId || !selectedReplaceDishId"
+              @click="runAction('recipes', '/api/restaurant/recipes/action', { action: 'replace', slotId: selectedReplaceSlotId, dishId: selectedReplaceDishId }, '菜槽换菜')"
+            >
+              确认换菜
+            </BaseButton>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+          <h4 class="mb-3 text-sm text-gray-900 font-semibold dark:text-gray-100">
+            菜谱列表 ({{ recipes?.recipes?.length || 0 }})
+          </h4>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div
+              v-for="r in (recipes?.recipes || [])"
+              :key="r.dishId"
+              class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+            >
+              <div>
+                <div class="font-medium text-gray-800 dark:text-gray-200">
+                  菜品 #{{ r.dishId }} · <span class="text-amber-600 dark:text-amber-300">{{ r.stateLabel }}</span>
+                </div>
+                <div class="text-gray-500 dark:text-gray-400">
+                  熟练度 {{ r.proficiency }}
+                  <span v-if="r.research"> · 剩余 {{ Math.ceil(r.research.remainingMs / 60000) }} 分钟</span>
+                </div>
+              </div>
+              <div class="flex gap-1.5">
+                <BaseButton
+                  v-if="r.state === 1"
+                  size="sm"
+                  variant="secondary"
+                  :loading="operating"
+                  @click="runAction('recipes', '/api/restaurant/recipes/action', { action: 'research', dishId: r.dishId }, `研发菜谱 #${r.dishId}`)"
+                >
+                  研发
+                </BaseButton>
+                <BaseButton
+                  v-if="r.state === 4"
+                  size="sm"
+                  variant="secondary"
+                  :loading="operating"
+                  @click="runAction('recipes', '/api/restaurant/recipes/action', { action: 'speed_up', dishId: r.dishId, count: 1 }, `加速研发 #${r.dishId}`)"
+                >
+                  加速×1
+                </BaseButton>
+                <BaseButton
+                  v-if="r.trial?.canReveal"
+                  size="sm"
+                  variant="secondary"
+                  :loading="operating"
+                  @click="runAction('recipes', '/api/restaurant/recipes/action', { action: 'reveal', dishId: r.dishId }, `揭示配方 #${r.dishId}`)"
+                >
+                  揭示配方
+                </BaseButton>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- 5. 工作与雇佣页 -->
+    <template v-else-if="data && data.created && activeTab === 'staff'">
+      <div class="space-y-4">
+        <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+                在岗员工 ({{ staff?.staffs?.length || 0 }}/{{ staff?.maxStaffs || 0 }})
+              </h3>
+              <p class="text-xs text-gray-500 dark:text-gray-400">
+                <span v-for="q in (staff?.quotas || [])" :key="q.job" class="mr-3">
+                  {{ q.jobLabel }} {{ q.count }}/{{ q.max }}
+                </span>
+              </p>
+            </div>
+            <div class="flex gap-2">
+              <BaseButton
+                size="sm"
+                variant="secondary"
+                :loading="operating"
+                @click="runAction('staff', '/api/restaurant/staff/action', { action: 'claim_wage' }, '领取打工薪水')"
+              >
+                领薪 ({{ staff?.unclaimedWageIds?.length || 0 }})
+              </BaseButton>
+              <BaseButton
+                size="sm"
+                variant="secondary"
+                :loading="operating"
+                @click="runAction('staff', '/api/restaurant/staff/action', { action: 'claim_reward' }, '领取雇佣奖励')"
+              >
+                领雇佣奖 ({{ staff?.unclaimedRewardIds?.length || 0 }})
+              </BaseButton>
+            </div>
+          </div>
+
+          <div v-if="staff?.staffs?.length" class="mt-3 space-y-2">
+            <div
+              v-for="s in staff.staffs"
+              :key="s.employmentId"
+              class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+            >
+              <div>
+                <span class="font-medium text-gray-800 dark:text-gray-200">{{ s.name }}</span>
+                <span class="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">{{ s.jobLabel }}</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <select
+                  v-if="s.canChangeJob"
+                  class="rounded border border-gray-200 px-1.5 py-1 text-xs dark:border-gray-600 dark:bg-gray-700"
+                  :value="s.job"
+                  @change="runAction('staff', '/api/restaurant/staff/action', { action: 'change_job', employmentId: s.employmentId, job: Number(($event.target as HTMLSelectElement).value) }, `调整 ${s.name} 岗位`)"
+                >
+                  <option :value="1">厨师</option>
+                  <option :value="2">服务员</option>
+                  <option :value="3">保安</option>
+                </select>
+                <BaseButton
+                  size="sm"
+                  variant="secondary"
+                  :loading="operating"
+                  @click="runAction('staff', '/api/restaurant/staff/action', { action: 'dismiss', employmentId: s.employmentId }, `解雇 ${s.name}`)"
+                >
+                  解雇
+                </BaseButton>
+              </div>
+            </div>
+          </div>
+          <div v-else class="mt-3 text-xs text-gray-400">
+            当前无在岗员工
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <!-- 我的打工 -->
+          <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+            <h4 class="mb-2 text-sm text-gray-900 font-semibold dark:text-gray-100">
+              我的打工中 ({{ staff?.activeEmployments?.length || 0 }})
+            </h4>
+            <div v-if="staff?.activeEmployments?.length" class="space-y-2">
+              <div
+                v-for="emp in staff.activeEmployments"
+                :key="emp.employmentId"
+                class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+              >
+                <div>
+                  <div class="font-medium text-gray-800 dark:text-gray-200">{{ emp.shopName || emp.employerName }} · {{ emp.jobLabel }}</div>
+                  <div class="text-gray-500 dark:text-gray-400">预计薪水 {{ emp.expectWage }}</div>
+                </div>
+                <BaseButton
+                  size="sm"
+                  variant="secondary"
+                  :loading="operating"
+                  @click="runAction('staff', '/api/restaurant/staff/action', { action: 'resign', employmentId: emp.employmentId }, '辞去打工')"
+                >
+                  辞职
+                </BaseButton>
+              </div>
+            </div>
+            <div v-else class="text-xs text-gray-400">
+              当前未在好友餐厅打工
+            </div>
+          </div>
+
+          <!-- 候选员工招募 -->
+          <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+            <div class="mb-2 flex items-center justify-between">
+              <h4 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+                可雇佣候选人 ({{ staff?.candidates?.length || 0 }})
+              </h4>
+              <select v-model.number="selectedHireJob" class="rounded border border-gray-200 px-2 py-0.5 text-xs dark:border-gray-600 dark:bg-gray-700">
+                <option :value="1">雇为厨师</option>
+                <option :value="2">雇为服务员</option>
+                <option :value="3">雇为保安</option>
+              </select>
+            </div>
+            <div class="max-h-60 space-y-2 overflow-y-auto pr-1">
+              <div
+                v-for="c in (staff?.candidates || [])"
+                :key="`${c.source}-${c.gid}-${c.cfgId}`"
+                class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+              >
+                <div>
+                  <div class="font-medium text-gray-800 dark:text-gray-200">{{ c.name }}</div>
+                  <div class="text-gray-500 dark:text-gray-400">
+                    {{ c.state === 1 ? '空闲可雇' : (c.state === 2 ? '工作中' : '冷却中') }}
+                    <span v-if="c.hireCosts?.[0]"> · 起薪 {{ c.hireCosts[0].wage }}</span>
+                  </div>
+                </div>
+                <BaseButton
+                  size="sm"
+                  variant="secondary"
+                  :loading="operating"
+                  :disabled="c.state !== 1"
+                  @click="runAction('staff', '/api/restaurant/staff/action', {
+                    action: 'hire',
+                    source: c.source,
+                    targetId: c.gid,
+                    tierId: c.hireCosts?.[0]?.tierId || 1,
+                    job: selectedHireJob,
+                    cfgId: c.cfgId,
+                  }, `雇佣 ${c.name}`)"
+                >
+                  雇佣
+                </BaseButton>
+              </div>
+              <div v-if="!(staff?.candidates?.length)" class="text-xs text-gray-400">
+                暂无候选员工
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- 6. 装修与布局页 -->
+    <template v-else-if="data && data.created && activeTab === 'build'">
+      <div class="space-y-4">
+        <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">
+              <div class="text-xs text-gray-500 dark:text-gray-400">装扮等级 / 总分</div>
+              <div class="mt-1 text-base font-semibold text-gray-900 dark:text-gray-100">
+                Lv.{{ build?.score?.decorLevel || 0 }} · {{ build?.score?.totalScore || 0 }}
+              </div>
+            </div>
+            <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">
+              <div class="text-xs text-gray-500 dark:text-gray-400">家具分 / 扩建分 / 皮肤分</div>
+              <div class="mt-1 text-sm font-semibold text-gray-900 dark:text-gray-100">
+                {{ build?.score?.furnitureScore || 0 }} / {{ build?.score?.expansionScore || 0 }} / {{ build?.score?.skinScore || 0 }}
+              </div>
+            </div>
+            <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">
+              <div class="text-xs text-gray-500 dark:text-gray-400">当前餐厅面积</div>
+              <div class="mt-1 text-base font-semibold text-gray-900 dark:text-gray-100">
+                {{ build?.expansion?.x || 0 }} × {{ build?.expansion?.y || 0 }}（扩建 {{ build?.expansion?.count || 0 }} 次）
+              </div>
+            </div>
+            <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">
+              <div class="text-xs text-gray-500 dark:text-gray-400">已摆放 / 库存家具</div>
+              <div class="mt-1 text-base font-semibold text-gray-900 dark:text-gray-100">
+                {{ build?.placedFurnitures?.length || 0 }} / {{ build?.inventoryFurnitures?.length || 0 }}
+              </div>
+            </div>
+          </div>
+
+          <!-- 布局方案切换 -->
+          <div v-if="build?.layouts?.length" class="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3 dark:border-gray-700">
+            <span class="text-xs text-gray-500">布局方案：</span>
+            <BaseButton
+              v-for="ly in build.layouts"
+              :key="ly.layoutId"
+              size="sm"
+              :variant="ly.active ? 'primary' : 'secondary'"
+              :loading="operating"
+              :disabled="ly.active"
+              @click="runAction('build', '/api/restaurant/build/action', { action: 'switch_layout', layoutId: ly.layoutId }, `切换至 ${ly.name}`)"
+            >
+              {{ ly.name }}{{ ly.active ? ' (当前)' : '' }}
+            </BaseButton>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <!-- 已摆放家具升级 -->
+          <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+            <h4 class="mb-2 text-sm text-gray-900 font-semibold dark:text-gray-100">
+              已摆放家具 ({{ build?.placedFurnitures?.length || 0 }})
+            </h4>
+            <div class="max-h-64 space-y-2 overflow-y-auto pr-1">
+              <div
+                v-for="f in (build?.placedFurnitures || [])"
+                :key="f.instanceId"
+                class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+              >
+                <div>
+                  <span class="font-medium text-gray-800 dark:text-gray-200">{{ f.name }}</span>
+                  <span class="ml-2 text-gray-500 dark:text-gray-400">Lv.{{ f.level }}</span>
+                </div>
+                <BaseButton
+                  size="sm"
+                  variant="secondary"
+                  :loading="operating"
+                  @click="runAction('build', '/api/restaurant/build/action', { action: 'upgrade_furniture', instanceId: f.instanceId }, `升级 ${f.name}`)"
+                >
+                  升级
+                </BaseButton>
+              </div>
+              <div v-if="!(build?.placedFurnitures?.length)" class="text-xs text-gray-400">
+                暂无已摆放家具
+              </div>
+            </div>
+          </div>
+
+          <!-- 装扮等级加成 -->
+          <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+            <h4 class="mb-2 text-sm text-gray-900 font-semibold dark:text-gray-100">
+              装扮等级加成 ({{ build?.levelRewards?.length || 0 }})
+            </h4>
+            <div class="max-h-64 space-y-2 overflow-y-auto pr-1">
+              <div
+                v-for="lv in (build?.levelRewards || [])"
+                :key="lv.level"
+                class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+              >
+                <div>
+                  <span class="font-medium text-gray-800 dark:text-gray-200">Lv.{{ lv.level }}（{{ lv.requiredScore }}分）</span>
+                  <span class="ml-2 text-gray-500 dark:text-gray-400">
+                    {{ lv.buffs.map(b => `${b.typeLabel}+${b.effectValue}`).join('，') || '无' }}
+                  </span>
+                </div>
+                <span :class="lv.reached ? 'text-green-600' : 'text-gray-400'">
+                  {{ lv.reached ? '已生效' : '未达到' }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- 7. 餐厅独立仓库与外卖页 -->
+    <template v-else-if="data && data.created && activeTab === 'bag'">
+      <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+              餐厅仓库（格位 {{ bag?.currGridNum || 0 }} / {{ bag?.maxGridNum || 0 }}）
+            </h3>
+            <div v-if="bag?.virtualItems?.length" class="mt-1 flex flex-wrap gap-3 text-xs text-gray-500 dark:text-gray-400">
+              <span v-for="v in bag.virtualItems" :key="v.id">{{ v.name }}：{{ v.count }}</span>
+            </div>
+          </div>
+          <div v-if="bag?.tabs?.length" class="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              class="rounded px-2.5 py-1 text-xs"
+              :class="selectedBagTabId === 0 ? 'bg-amber-500 text-white' : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200'"
+              @click="selectBagTab(0)"
+            >
+              全部
+            </button>
+            <button
+              v-for="t in bag.tabs"
+              :key="t.tabId"
+              type="button"
+              class="rounded px-2.5 py-1 text-xs"
+              :class="selectedBagTabId === t.tabId ? 'bg-amber-500 text-white' : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200'"
+              @click="selectBagTab(t.tabId)"
+            >
+              {{ t.tabName }} ({{ t.itemCount }})
+            </button>
+          </div>
+        </div>
+
+        <div v-if="bag?.physicalItems?.length" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div
+            v-for="item in bag.physicalItems"
+            :key="`${item.id}-${item.uid}`"
+            class="flex items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+          >
+            <div>
+              <div class="font-medium text-gray-800 dark:text-gray-200">
+                {{ item.name }} × {{ item.count }}
+                <span v-if="item.isTakeout" class="ml-1 rounded bg-emerald-100 px-1 py-0.5 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">外卖</span>
+              </div>
+              <div v-if="item.desc" class="text-gray-500 dark:text-gray-400">{{ item.desc }}</div>
+            </div>
+            <div class="flex gap-1.5">
+              <BaseButton
+                v-if="item.canUse"
+                size="sm"
+                variant="secondary"
+                :loading="operating"
+                @click="runAction('bag', '/api/restaurant/bag/use', { itemId: item.id, count: 1 }, `使用 ${item.name}`)"
+              >
+                {{ item.isTakeout ? '发外卖' : '使用' }}
+              </BaseButton>
+              <BaseButton
+                v-if="item.canSell"
+                size="sm"
+                variant="secondary"
+                :loading="operating"
+                @click="runAction('bag', '/api/restaurant/bag/sell', { itemId: item.id, count: 1, uid: item.uid }, `出售 ${item.name}`)"
+              >
+                售×1
+              </BaseButton>
+            </div>
+          </div>
+        </div>
+        <div v-else class="mt-4 text-xs text-gray-400">
+          餐厅仓库暂无实体道具
+        </div>
+      </div>
+    </template>
+  </div>
+</template>

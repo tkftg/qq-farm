@@ -44,6 +44,24 @@ interface AutomationSettings {
     pasture_daily_benefit?: boolean
     pasture_friend_mosquito?: boolean
     pasture_friend_clean?: boolean
+    restaurant?: boolean
+    restaurant_orders?: boolean
+    restaurant_clean?: boolean
+    restaurant_wage?: boolean
+    restaurant_daily_benefit?: boolean
+    restaurant_share?: boolean
+    restaurant_task?: boolean
+    restaurant_trust_check?: boolean
+    restaurant_study_recall?: boolean
+    restaurant_restock?: boolean
+    restaurant_research?: boolean
+    restaurant_evict_learner?: boolean
+    restaurant_friend_clean?: boolean
+    restaurant_friend_mooch?: boolean
+    restaurant_study_dispatch?: boolean
+    restaurant_activity_signin?: boolean
+    restaurant_activity_boom_plan?: boolean
+    restaurant_activity_reunion?: boolean
     pet_travel: boolean
     pet_travel_auto_settle: boolean
     pet_travel_auto_letter: boolean
@@ -243,6 +261,39 @@ const mysteryShopSettingsVisible = ref(false)
           「自动收获」对应农场自动收菜：统一收取货架副产品与产完到期（stage=5）的成熟动物，不会提前收走在产动物。
           「育种室自动免费培育」只使用周期免费次数，绝不自动消耗金券或钻石；付费培育请前往「个人 → 我的牧场 → 育种室」手动确认。
           「自动买动物」、集市兑换、设施升级与普通/有机罐头喂养均涉及消耗货币或道具，默认关闭。
+        </p>
+      </div>
+
+      <div class="border-t border-gray-100 pt-4 dark:border-gray-700">
+        <div class="mb-2 flex items-center gap-2">
+          <span class="i-carbon-restaurant text-base text-amber-500" />
+          <h4 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+            餐厅自动化
+          </h4>
+          <span class="text-xs text-gray-400">支持日常、经营补菜研发与好友互动，未开通自动退避</span>
+        </div>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <BaseSwitch v-model="settings.automation.restaurant" label="餐厅巡查" />
+          <BaseSwitch v-model="settings.automation.restaurant_orders" label="自动订单结算" />
+          <BaseSwitch v-model="settings.automation.restaurant_clean" label="自动清理垃圾与社交道具" />
+          <BaseSwitch v-model="settings.automation.restaurant_wage" label="自动领打工薪水与雇佣奖励" />
+          <BaseSwitch v-model="settings.automation.restaurant_daily_benefit" label="餐厅商城每日免费礼包" />
+          <BaseSwitch v-model="settings.automation.restaurant_share" label="餐厅每日首次分享礼包" />
+          <BaseSwitch v-model="settings.automation.restaurant_task" label="自动领餐厅任务" />
+          <BaseSwitch v-model="settings.automation.restaurant_activity_signin" label="自动开业大吉七日签到" />
+          <BaseSwitch v-model="settings.automation.restaurant_activity_boom_plan" label="自动领爆单计划免费奖励" />
+          <BaseSwitch v-model="settings.automation.restaurant_activity_reunion" label="自动领餐厅相聚福利" />
+          <BaseSwitch v-model="settings.automation.restaurant_trust_check" label="自动处理信任抽检" />
+          <BaseSwitch v-model="settings.automation.restaurant_study_recall" label="学艺学满自动召回" />
+          <BaseSwitch v-model="settings.automation.restaurant_restock" label="自动一键补菜（花餐厅币）" />
+          <BaseSwitch v-model="settings.automation.restaurant_research" label="自动菜谱研发（花餐厅币）" />
+          <BaseSwitch v-model="settings.automation.restaurant_evict_learner" label="保护期后驱逐偷师收学费" />
+          <BaseSwitch v-model="settings.automation.restaurant_friend_clean" label="帮好友清理餐厅垃圾" />
+          <BaseSwitch v-model="settings.automation.restaurant_friend_mooch" label="去好友餐厅蹭饭" />
+          <BaseSwitch v-model="settings.automation.restaurant_study_dispatch" label="自动派驻好友餐厅学艺" />
+        </div>
+        <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          订单结算、清理、领薪、每日免费礼包/分享、任务、信任抽检与学满召回均为零成本操作；自动补菜、菜谱研发、驱逐偷师及好友互动默认关闭，请按需开启。
         </p>
       </div>
 

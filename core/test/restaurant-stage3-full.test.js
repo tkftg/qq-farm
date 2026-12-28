@@ -1,0 +1,458 @@
+/**
+ * 餐厅第三阶段全量功能回归测试
+ *
+ * 覆盖八大核心能力：
+ *   1. 开业大吉活动（client_id = 301，兼容 NewbieOpen cmd=77 与 DailySignin cmd=4）
+ *   2. 爆单计划活动（client_id = 222，多分组 GrowthFund cmd=76，严禁触发付费解锁/买经验）
+ *   3. 餐厅相聚活动（client_id = 311/312，InviteGift cmd=110 档位奖励 + cmd=112 自身福利）
+ *   4. 任务系统（task_type=7 成长 / 8 每日分组 + 活跃度宝箱 ClaimDailyReward）
+ *   5. 餐厅独立仓库（GetBag / GetBagTab scene=3 + Use 外卖 UseTakeoutReply + Sell）
+ *   6. 菜谱完整操作（SelectCuisine / SpeedUp / Trial / Reveal / Replace / Recycle）
+ *   7. 工作与雇佣操作（Candidates / Hire / ChangeJob / Dismiss / Resign）
+ *   8. 装修与布局操作（LayoutSet / SwitchLayout / BuyLayout / Expand / UpgradeFurniture）+ 管理端路由校验
+ */
+
+const test = require('node:test');
+const assert = require('node:assert');
+const path = require('node:path');
+
+const SRC = path.join(__dirname, '..', 'src');
+const { loadProto, types } = require(path.join(SRC, 'utils', 'proto'));
+const {
+    parseRestaurantActivitiesFromGroups,
+    RESTAURANT_ACTIVITY_CLIENT_IDS,
+    ACTIVITY_CMD,
+} = require(path.join(SRC, 'services', 'restaurant-activity'));
+const {
+    summarizeTasks,
+    buildBagView,
+    buildRecipesView,
+    buildStaffView,
+    buildDecorView,
+} = require(path.join(SRC, 'services', 'restaurant-analyzer'));
+const {
+    registerAdminRestaurantRoutes,
+    RESTAURANT_OPS,
+    SUB_ACTION_WHITELIST,
+} = require(path.join(SRC, 'controllers', 'admin-restaurant-routes'));
+
+function mockModule(relPath, exportsObj) {
+    const resolved = require.resolve(path.join(SRC, relPath));
+    require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports: exportsObj };
+}
+
+function loadFreshActivityService(apiMock, auto = {}) {
+    const fullAuto = {
+        restaurant_activity_signin: true,
+        restaurant_activity_boom_plan: true,
+        restaurant_activity_reunion: true,
+        ...auto,
+    };
+    delete require.cache[require.resolve(path.join(SRC, 'services', 'restaurant-activity'))];
+    mockModule('models/store', {
+        getAutomation: () => fullAuto,
+        isAutomationOn: k => !!fullAuto[k],
+    });
+    mockModule('utils/network', {
+        isConnected: () => true,
+        getUserState: () => ({ gid: 10001, accountId: 'acc-rst-3' }),
+    });
+    mockModule('services/daily-events', { recordEvent: () => {} });
+    mockModule('services/restaurant-api', apiMock);
+    const svc = require(path.join(SRC, 'services', 'restaurant-activity'));
+    svc.resetRestaurantActivityStateForTests();
+    return svc;
+}
+
+function loadFreshOrchestrator({ apiMock, activityMock = null, auto = {} }) {
+    const fullAuto = {
+        restaurant: true,
+        restaurant_orders: true,
+        restaurant_clean: true,
+        restaurant_wage: true,
+        restaurant_daily_benefit: true,
+        restaurant_share: true,
+        restaurant_task: true,
+        restaurant_trust_check: true,
+        restaurant_study_recall: true,
+        restaurant_activity_signin: true,
+        restaurant_activity_boom_plan: true,
+        restaurant_activity_reunion: true,
+        ...auto,
+    };
+    for (const rel of ['services/restaurant-orchestrator', 'services/restaurant-visit']) {
+        delete require.cache[require.resolve(path.join(SRC, rel))];
+    }
+    mockModule('models/store', {
+        getAutomation: () => fullAuto,
+        isAutomationOn: k => !!fullAuto[k],
+    });
+    mockModule('utils/network', {
+        isConnected: () => true,
+        getUserState: () => ({ gid: 10001, accountId: 'acc-rst-3' }),
+    });
+    mockModule('services/daily-events', { recordEvent: () => {} });
+    mockModule('services/pasture-routines', { isClaimableFreeCanMallGood: () => false });
+    mockModule('services/restaurant-api', {
+        RESTAURANT_STATUS: { UNKNOWN: 0, NOT_CREATED: 1, CREATED: 2 },
+        RECIPE_STATE: { UNKNOWN: 0, RESEARCHABLE: 1, MASTERED: 2, LEVEL_LOCKED: 3, RESEARCHING: 4 },
+        STUDY_STATE: { UNKNOWN: 0, LEARNING: 1, DONE: 2, SETTLED: 3 },
+        TRUST_CHECK_ACTION: { UNKNOWN: 0, START: 1, DECIDE: 2, VIEW_RESULT: 3 },
+        TRUST_CHECK_RECEIVER_OPTION: { UNKNOWN: 0, TRUST: 1, CHECK: 2 },
+        EMPLOYMENT_STATE: { UNKNOWN: 0, WORKING: 1, UNCLAIMED: 2, CLAIMED: 3 },
+        RESTAURANT_ERROR_CODES: { NOT_CREATED: 1054003, SCENE_LOCKED: 1045002, INSUFFICIENT_BALANCE: 1000019 },
+        RESTAURANT_MALL_SLOT_GIFT: 8,
+        RESTAURANT_MALL_SLOT_LIMITED: 9,
+        RESTAURANT_DAY_SHARE_ID: 204,
+        selfGid: () => 10001,
+        ...apiMock,
+    });
+    if (activityMock) {
+        mockModule('services/restaurant-activity', activityMock);
+    }
+    const orch = require(path.join(SRC, 'services', 'restaurant-orchestrator'));
+    orch.resetRestaurantStateForTests();
+    return orch;
+}
+
+test('Proto：三大餐厅活动、独立仓库/外卖及菜谱/员工/装修消息编解码闭环', async () => {
+    await loadProto();
+
+    // 1. 餐厅活动 List / Operate 编解码
+    const listReqBytes = types.RestaurantActivityListRequest.encode(
+        types.RestaurantActivityListRequest.create({ game_scene_id: 3 }),
+    ).finish();
+    assert.equal(types.RestaurantActivityListRequest.decode(listReqBytes).game_scene_id, 3);
+
+    const opReqBytes = types.RestaurantActivityOperateRequest.encode(
+        types.RestaurantActivityOperateRequest.create({
+            id: 2026122801,
+            cmd: 76,
+            growth_fund_claim: { tier_id: 3 },
+        }),
+    ).finish();
+    const opReq = types.RestaurantActivityOperateRequest.decode(opReqBytes);
+    assert.equal(Number(opReq.cmd), 76);
+    assert.equal(Number(opReq.growth_fund_claim.tier_id), 3);
+
+    // 2. 餐厅仓库 GetBag / UseTakeoutReply 编解码
+    const bagReqBytes = types.GetBagRequest.encode(
+        types.GetBagRequest.create({ global_scene_id: 3, tab_id: 2 }),
+    ).finish();
+    const bagReq = types.GetBagRequest.decode(bagReqBytes);
+    assert.equal(bagReq.global_scene_id, 3);
+    assert.equal(Number(bagReq.tab_id), 2);
+
+    const useReplyBytes = types.UseReply.encode(
+        types.UseReply.create({
+            takeout: { used_count: 1, sold_count: 5, coin: 880, exp: 120 },
+        }),
+    ).finish();
+    const useReply = types.UseReply.decode(useReplyBytes);
+    assert.equal(Number(useReply.takeout.sold_count), 5);
+    assert.equal(Number(useReply.takeout.coin), 880);
+
+    // 3. 菜谱/员工/装修新增消息编码无异常
+    assert.ok(types.RestaurantSelectCuisineRequest.encode({ cuisine_id: 2 }).finish().length > 0);
+    assert.ok(types.RestaurantHireStaffRequest.encode({ targets: [{ source: 2, target_id: 20001, tier_id: 1, job: 1 }] }).finish().length > 0);
+    assert.ok(types.RestaurantUpgradeFurnitureRequest.encode({ instance_id: 9001 }).finish().length > 0);
+});
+
+test('三大活动：开业大吉(301)、爆单计划(222)、餐厅相聚(311) 解析与零付费自动领奖', async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const groups = [
+        {
+            head: { id: 90001, name: '餐厅开业活动组', start_time: nowSec - 3600, end_time: nowSec + 86400 },
+            children: [
+                {
+                    head: { id: 90011, group_id: 90001, client_id: RESTAURANT_ACTIVITY_CLIENT_IDS.OPENING_SIGNIN, name: '开业大吉', start_time: nowSec - 3600, end_time: nowSec + 86400 },
+                    newbie_open: {
+                        signin_days: [
+                            { day: 1, state: 3, rewards: [{ id: 1034, count: 100 }] },
+                            { day: 2, state: 2, rewards: [{ id: 1034, count: 200 }] },
+                            { day: 3, state: 1, rewards: [{ id: 1034, count: 300 }] },
+                        ],
+                    },
+                },
+                {
+                    head: { id: 90022, group_id: 90001, client_id: RESTAURANT_ACTIVITY_CLIENT_IDS.BOOM_PLAN, name: '爆单计划', start_time: nowSec - 3600, end_time: nowSec + 86400 },
+                    growth_fund: {
+                        unlocked: false,
+                        level: 5,
+                        score: 500,
+                        groups: [
+                            {
+                                group_id: 1,
+                                unlocked: false,
+                                level: 5,
+                                has_claimable_reward: true,
+                                tiers: [
+                                    {
+                                        tier_id: 1,
+                                        group_id: 1,
+                                        reached: true,
+                                        free_reward: [{ id: 1034, count: 500 }],
+                                        reward: [{ id: 1004, count: 50 }],
+                                        free_claimed: false,
+                                        paid_claimed: false,
+                                    },
+                                    {
+                                        tier_id: 2,
+                                        group_id: 1,
+                                        reached: true,
+                                        free_reward: [{ id: 1034, count: 600 }],
+                                        reward: [{ id: 1004, count: 60 }],
+                                        free_claimed: true,
+                                        paid_claimed: false,
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                },
+                {
+                    head: { id: 90033, group_id: 90001, client_id: RESTAURANT_ACTIVITY_CLIENT_IDS.REUNION, name: '餐厅相聚', start_time: nowSec - 3600, end_time: nowSec + 86400 },
+                    invite_gift: {
+                        valid_invites: 2,
+                        my_invitee_type: 1,
+                        tiers: [
+                            { tier_id: 1, required_invites: 1, progress: 2, status: 1, reward: [{ id: 1034, count: 300 }] },
+                            { tier_id: 2, required_invites: 3, progress: 2, status: 0, reward: [{ id: 1034, count: 600 }] },
+                        ],
+                        conds: [
+                            { invitee_type: 1, reward: [{ id: 1034, count: 888 }], reward_claimed: false },
+                        ],
+                    },
+                },
+            ],
+        },
+    ];
+
+    const parsed = parseRestaurantActivitiesFromGroups(groups, nowSec);
+    assert.equal(parsed.openingSignin.claimableCount, 1);
+    assert.equal(parsed.openingSignin.mode, 'newbie_open');
+    // tier 2 仅剩未解锁付费奖励，不应被计入可领
+    assert.deepEqual(parsed.boomPlan.claimableTierIds, [1]);
+    assert.equal(parsed.reunion.claimableCount, 2); // 1个档位 + 1个自身福利
+
+    const ops = [];
+    const svc = loadFreshActivityService({
+        listRestaurantActivities: async () => ({ groups }),
+        getRestaurantActivityGroup: async () => ({ group: groups[0] }),
+        operateRestaurantActivity: async (id, cmd, body) => {
+            ops.push({ id, cmd, body });
+            if (cmd === ACTIVITY_CMD.NEWBIE_OPEN_SIGNIN_CLAIM) {
+                return { newbie_open_signin_claim: { claimed_days: [2], awards: [{ id: 1034, count: 200 }] } };
+            }
+            if (cmd === ACTIVITY_CMD.GROWTH_FUND_CLAIM) {
+                return { growth_fund_claim: { claimed_tier_ids: [1], awards: [{ id: 1034, count: 500 }] } };
+            }
+            if (cmd === ACTIVITY_CMD.INVITE_GIFT_CLAIM_ALL) {
+                return { invite_gift_claim_all: { claimed_tier_ids: [1], awards: [{ id: 1034, count: 300 }] } };
+            }
+            if (cmd === ACTIVITY_CMD.INVITE_GIFT_CLAIM_SELF) {
+                return { invite_gift_claim_self: { awards: [{ id: 1034, count: 888 }] } };
+            }
+            return {};
+        },
+    });
+
+    const autoRes = await svc.runRestaurantActivitiesAutomation({ force: true });
+    assert.equal(autoRes.signin, 1);
+    assert.equal(autoRes.boomPlan, 1);
+    assert.equal(autoRes.reunion, 2);
+    // 严格校验绝未发出付费解锁(75)或买经验(100)指令
+    assert.deepEqual(ops.map(o => o.cmd), [77, 76, 110, 112]);
+});
+
+test('任务系统：成长/每日分组识别并自动领取日活宝箱(ClaimDailyReward)', async () => {
+    const taskReply = {
+        task_info: {
+            growth_tasks: [
+                { id: 7001, task_type: 7, desc: '升级餐厅到3级', progress: 3, total_progress: 3, is_unlocked: true, is_claimed: false, rewards: [{ id: 1034, count: 200 }] },
+            ],
+            daily_tasks: [
+                { id: 8001, task_type: 8, desc: '结算10单', progress: 5, total_progress: 10, is_unlocked: true, is_claimed: false, rewards: [{ id: 1034, count: 100 }] },
+            ],
+            actives: [
+                {
+                    type: 1,
+                    progress: 60,
+                    rewards: [
+                        { point_id: 1, need_progress: 30, status: 3, rewards: [{ id: 1034, count: 50 }] },
+                        { point_id: 2, need_progress: 60, status: 2, rewards: [{ id: 1034, count: 150 }] },
+                    ],
+                },
+            ],
+        },
+    };
+    const summary = summarizeTasks(taskReply);
+    assert.equal(summary.growthTasks.length, 1);
+    assert.equal(summary.dailyTasks.length, 1);
+    assert.deepEqual(summary.claimableIds, [7001]);
+    assert.deepEqual(summary.claimableActives, [{ type: 1, pointIds: [2] }]);
+
+    const calls = [];
+    const orch = loadFreshOrchestrator({
+        apiMock: {
+            getRestaurantTasks: async () => taskReply,
+            claimRestaurantTask: async (id) => { calls.push(['task', id]); return {}; },
+            claimRestaurantDailyActiveReward: async (type, pointIds) => { calls.push(['active', type, pointIds]); return {}; },
+        },
+    });
+    const claimed = await orch.performClaimTasks({ force: true });
+    assert.equal(claimed, 2);
+    assert.deepEqual(calls, [['task', 7001], ['active', 1, [2]]]);
+});
+
+test('仓库、菜谱、工作、装修子面板数据组装与动作分发', async () => {
+    // 视图构建纯函数测试
+    const bagView = buildBagView(
+        { physical_items: [{ id: 1035, count: 4, uid: 11 }], virtual_items: [{ id: 1034, count: 9999 }], curr_grid_num: 1, max_grid_num: 100 },
+        { tabs: [{ tab_id: 1, tab_name: '食材', item_count: 1 }] },
+    );
+    assert.equal(bagView.physicalItems.length, 1);
+    assert.equal(bagView.tabs.length, 1);
+
+    const recipeView = buildRecipesView({
+        cuisine_id: 2,
+        recipes: {
+            101: { dish_id: 101, recipe_state: 2, proficiency: 100 },
+            102: { dish_id: 102, recipe_state: 4, research_progress: { end_at_ms: Date.now() + 60_000 } },
+        },
+    });
+    assert.equal(recipeView.cuisineName, '川菜');
+    assert.equal(recipeView.summary.mastered, 1);
+    assert.equal(recipeView.summary.researching, 1);
+
+    const staffView = buildStaffView(
+        { employer_state: { max_staffs: 3, staffs: [{ staff_id: 1, employment_id: 55, job: 1, can_change_job: true, profile: { name: '张三', gid: 2001 } }] }, employee_state: { active: [], history: [] } },
+        { records: [] },
+        { candidates: [{ target: { gid: 3001, name: '李四', source: 2 }, state: 1, hire_costs: [{ tier_id: 1, wage: 300, hire_sec: 3600 }] }] },
+    );
+    assert.equal(staffView.staffs.length, 1);
+    assert.equal(staffView.candidates.length, 1);
+
+    const decorView = buildDecorView(
+        { score: { total_score: 500, decor_level: 3 }, layout: { layout_id: 1, furnitures: [{ instance_id: 88, item_id: 901, level: 2 }] } },
+        { layout_set: { active_layout_id: 1, briefs: [{ layout_id: 1, name: '默认方案', active: true }] }, expansion: { x: 8, y: 8, count: 1 } },
+        { furnitures: [], skin_ids: [1, 2] },
+        { levels: [{ level: 3, required_score: 400, buffs: [{ type: 1, effect_value: 500 }] }] },
+    );
+    assert.equal(decorView.placedFurnitures.length, 1);
+    assert.equal(decorView.levelRewards[0].reached, true);
+
+    // 动作分发闭环验证
+    const dispatched = [];
+    const orch = loadFreshOrchestrator({
+        apiMock: {
+            useRestaurantItem: async (id, count) => { dispatched.push(['bag_use', id, count]); return { takeout: { used_count: 1, sold_count: 3, coin: 300, exp: 30 } }; },
+            sellRestaurantItems: async (items) => { dispatched.push(['bag_sell', items.length]); return { sell_items: items, get_items: [{ id: 1034, count: 50 }] }; },
+            selectCuisine: async (cid) => { dispatched.push(['select_cuisine', cid]); return { cuisine_id: cid }; },
+            speedUpRecipeResearch: async (did, cnt) => { dispatched.push(['speed_up', did, cnt]); return {}; },
+            trialRecipe: async (did, ings) => { dispatched.push(['trial', did, ings.length]); return { matched: true }; },
+            revealRecipe: async (did) => { dispatched.push(['reveal', did]); return { ingredient_ids: [1, 2] }; },
+            replaceDish: async (sid, did) => { dispatched.push(['replace', sid, did]); return {}; },
+            recycleDish: async (sid, did, cnt) => { dispatched.push(['recycle', sid, did, cnt]); return {}; },
+            hireStaff: async (targets) => { dispatched.push(['hire', targets[0].targetId, targets[0].job]); return {}; },
+            changeStaffJob: async (eid, job) => { dispatched.push(['change_job', eid, job]); return {}; },
+            dismissStaff: async (eid) => { dispatched.push(['dismiss', eid]); return {}; },
+            resignEmployment: async (eid) => { dispatched.push(['resign', eid]); return {}; },
+            switchLayout: async (lid) => { dispatched.push(['switch_layout', lid]); return {}; },
+            buyLayout: async (lid) => { dispatched.push(['buy_layout', lid]); return {}; },
+            expandLayout: async (x, y) => { dispatched.push(['expand', x, y]); return {}; },
+            upgradeFurniture: async (iid) => { dispatched.push(['upgrade_furniture', iid]); return {}; },
+        },
+    });
+
+    const useRes = await orch.doRestaurantSubAction('bag', 'use', { itemId: 1035, count: 1 });
+    assert.equal(useRes.takeout.coin, 300);
+    await orch.doRestaurantSubAction('bag', 'sell', { itemId: 1035, count: 2 });
+    await orch.doRestaurantSubAction('recipes', 'select_cuisine', { cuisineId: 3 });
+    await orch.doRestaurantSubAction('recipes', 'speed_up', { dishId: 102, count: 2 });
+    await orch.doRestaurantSubAction('recipes', 'trial', { dishId: 103, ingredientIds: [11, 12] });
+    await orch.doRestaurantSubAction('recipes', 'reveal', { dishId: 103 });
+    await orch.doRestaurantSubAction('recipes', 'replace', { slotId: 1, dishId: 101 });
+    await orch.doRestaurantSubAction('recipes', 'recycle', { slotId: 1, dishId: 101, count: 5 });
+    await orch.doRestaurantSubAction('staff', 'hire', { targetId: 3001, job: 2 });
+    await orch.doRestaurantSubAction('staff', 'change_job', { employmentId: 55, job: 3 });
+    await orch.doRestaurantSubAction('staff', 'dismiss', { employmentId: 55 });
+    await orch.doRestaurantSubAction('staff', 'resign', { employmentId: 66 });
+    await orch.doRestaurantSubAction('build', 'switch_layout', { layoutId: 2 });
+    await orch.doRestaurantSubAction('build', 'buy_layout', { layoutId: 3 });
+    await orch.doRestaurantSubAction('build', 'expand', { xCells: 2, yCells: 0 });
+    await orch.doRestaurantSubAction('build', 'upgrade_furniture', { instanceId: 88 });
+
+    assert.equal(dispatched.length, 16);
+});
+
+test('管理端路由：全部 14 个餐厅子端点鉴权、白名单拦截与正常分发', async () => {
+    const routes = new Map();
+    const app = {
+        get: (p, fn) => routes.set(`GET ${p}`, fn),
+        post: (p, fn) => routes.set(`POST ${p}`, fn),
+    };
+    const called = [];
+    const provider = {
+        getRestaurant: async (id) => ({ id }),
+        doRestaurantOp: async (id, op) => ({ id, op }),
+        getRestaurantSubPanel: async (id, section, params) => { called.push(['GET', section, params]); return { section }; },
+        doRestaurantSubAction: async (id, section, action, body) => { called.push(['POST', section, action, body]); return { ok: true }; },
+    };
+
+    registerAdminRestaurantRoutes({
+        app,
+        provider,
+        getAccountIdFromRequest: req => req.headers && req.headers['x-account-id'],
+        canAccessAccount: (_req, id) => id === 'acc-ok',
+        sendProviderError: (res, err) => res.status(500).json({ ok: false, error: err.message }),
+    });
+
+    assert.ok(RESTAURANT_OPS.has('activities'));
+    assert.ok(SUB_ACTION_WHITELIST.recipes.has('select_cuisine'));
+
+    const runRoute = async (key, req) => {
+        const res = {
+            statusCode: 200,
+            payload: null,
+            status(c) { this.statusCode = c; return this; },
+            json(p) { this.payload = p; return this; },
+        };
+        const fn = routes.get(key);
+        assert.ok(fn, `缺少路由 ${key}`);
+        await fn(req, res);
+        return res;
+    };
+
+    // 越权拒绝
+    const forbidden = await runRoute('GET /api/restaurant/activities', { headers: { 'x-account-id': 'acc-bad' } });
+    assert.equal(forbidden.statusCode, 403);
+
+    // 非法动作白名单拦截
+    const invalid = await runRoute('POST /api/restaurant/recipes/action', {
+        headers: { 'x-account-id': 'acc-ok' },
+        body: { action: 'drop_table' },
+    });
+    assert.equal(invalid.statusCode, 400);
+
+    // 正常六大子系统读写路由验证
+    for (const sec of ['activities', 'tasks', 'bag', 'recipes', 'staff', 'build']) {
+        const r = await runRoute(`GET /api/restaurant/${sec}`, { headers: { 'x-account-id': 'acc-ok' }, query: { tabId: '1' } });
+        assert.equal(r.statusCode, 200);
+        assert.equal(r.payload.data.section, sec);
+    }
+    const postChecks = [
+        ['POST /api/restaurant/activities/claim', { action: 'claim_signin' }],
+        ['POST /api/restaurant/tasks/claim', { action: 'claim_all' }],
+        ['POST /api/restaurant/bag/use', { itemId: 1035, count: 1 }],
+        ['POST /api/restaurant/bag/sell', { itemId: 1035, count: 1 }],
+        ['POST /api/restaurant/recipes/action', { action: 'select_cuisine', cuisineId: 2 }],
+        ['POST /api/restaurant/staff/action', { action: 'hire', targetId: 1002 }],
+        ['POST /api/restaurant/build/action', { action: 'upgrade_furniture', instanceId: 88 }],
+    ];
+    for (const [key, body] of postChecks) {
+        const r = await runRoute(key, { headers: { 'x-account-id': 'acc-ok' }, body });
+        assert.equal(r.statusCode, 200, `${key} 应返回 200`);
+    }
+    assert.equal(called.length, 13);
+});

@@ -25,7 +25,8 @@ INPUTS = ("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "core/Dockerf
 SOURCES = (*INPUTS, "core/src", "core/test", "core/scripts", "core/client.js", "core/capture-server.js")
 TESTS = ("recommended-features", "extra-features", "close-friend", "farm-land-display",
          "snow-village-activity", "pet-travel-analyzer", "pet-travel-orchestrator",
-         "panel-actions", "pasture-lab-and-goldbean", "dog-skill-gifts", "pcqq-fixes-20261225")
+         "panel-actions", "pasture-lab-and-goldbean", "dog-skill-gifts", "pcqq-fixes-20261225",
+         "restaurant-stage1", "restaurant-stage2", "restaurant-stage3-full")
 
 
 def log(*args):
@@ -171,9 +172,12 @@ def deploy(hosts, archive, base):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--check", action="store_true", help="只读检查两个线上环境")
+    mode.add_argument("--check", action="store_true", help="只读检查线上环境")
     mode.add_argument("--local", action="store_true", help="只运行本地测试和打包")
+    parser.add_argument("--target", nargs="+", choices=TARGETS, default=list(TARGETS),
+                        help="指定要检查或发布的主机（默认两台全发，可传 --target 47 单机灰度）")
     opts = parser.parse_args()
+    selected_targets = tuple(dict.fromkeys(opts.target))
     rev = git("rev-parse", "HEAD") if opts.check else revision()
     if not (opts.local or opts.check) and git("status", "--porcelain", "--", "scripts/deploy.py",
                                               "scripts/deploy-remote.sh", "deploy.bat"):
@@ -187,14 +191,14 @@ def main():
                 log("本地检查通过，没有连接服务器")
                 return
         run_id = f"deploy-{rev[:7]}-{time.strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(3)}"
-        hosts = [Host(stack, name, records[name], rev, run_id) for name in TARGETS]
+        hosts = [Host(stack, name, records[name], rev, run_id) for name in selected_targets]
         if opts.check:
-            log("两台服务器只读检查通过，没有发布")
+            log(f"服务器 {', '.join(selected_targets)} 只读检查通过，没有发布")
             return
         # Reuse the verified Node 22 runtime only with the same dependency inputs.
         unchanged = subprocess.run(["git", "diff", "--quiet", BASE, rev, "--", *INPUTS], cwd=ROOT)
         deploy(hosts, archive, BASE if unchanged.returncode == 0 else "full")
-        log(f"两台服务器均已验证 {rev[:7]}")
+        log(f"服务器 {', '.join(selected_targets)} 均已验证 {rev[:7]}")
 
 
 if __name__ == "__main__":

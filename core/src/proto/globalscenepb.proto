@@ -27,4 +27,5 @@ message PlayerSceneLoginReply {
     // These initial snapshots are refreshed through existing farm services.
     bytes farm_scene_ext_data = 10;
     bytes big_farm_scene_ext_data = 11;
+    bytes restaurant_scene_ext_data = 12;
 }

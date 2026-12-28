@@ -5,11 +5,12 @@ import ExtraFeaturesPanel from '@/components/ExtraFeaturesPanel.vue'
 import FarmPanel from '@/components/FarmPanel.vue'
 import PasturePanel from '@/components/PasturePanel.vue'
 import PetTravelPanel from '@/components/PetTravelPanel.vue'
+import RestaurantPanel from '@/components/RestaurantPanel.vue'
 import TaskPanel from '@/components/TaskPanel.vue'
 import { useAccountStore } from '@/stores/account'
 
 const accounts = useAccountStore()
-const currentTab = ref<'farm' | 'pasture' | 'petTravel' | 'bag' | 'task' | 'extra'>('farm')
+const currentTab = ref<'farm' | 'pasture' | 'restaurant' | 'petTravel' | 'bag' | 'task' | 'extra'>('farm')
 
 // 用三元而不是查表：模板里对对象下标取动态 key 拿不稳组件引用，
 // 实测切 tab 后高亮变了但面板还是旧的。三元表达式和原来 3 个 tab 时一致。
@@ -18,15 +19,17 @@ const currentTab = ref<'farm' | 'pasture' | 'petTravel' | 'bag' | 'task' | 'extr
 const currentPanel = computed(() =>
   currentTab.value === 'pasture'
     ? PasturePanel
-    : currentTab.value === 'petTravel'
-      ? PetTravelPanel
-      : currentTab.value === 'bag'
-        ? BagPanel
-        : currentTab.value === 'task'
-          ? TaskPanel
-          : currentTab.value === 'extra'
-            ? ExtraFeaturesPanel
-            : FarmPanel,
+    : currentTab.value === 'restaurant'
+      ? RestaurantPanel
+      : currentTab.value === 'petTravel'
+        ? PetTravelPanel
+        : currentTab.value === 'bag'
+          ? BagPanel
+          : currentTab.value === 'task'
+            ? TaskPanel
+            : currentTab.value === 'extra'
+              ? ExtraFeaturesPanel
+              : FarmPanel,
 )
 </script>
 
@@ -50,6 +53,15 @@ const currentPanel = computed(() =>
         <div class="flex items-center space-x-2">
           <div class="i-carbon-home text-lg" />
           <span>我的牧场</span>
+        </div>
+      </button>
+      <button
+        :aria-pressed="currentTab === 'restaurant'"
+        @click="currentTab = 'restaurant'"
+      >
+        <div class="flex items-center space-x-2">
+          <div class="i-carbon-restaurant text-lg" />
+          <span>我的餐厅</span>
         </div>
       </button>
       <button

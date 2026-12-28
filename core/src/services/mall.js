@@ -24,8 +24,10 @@ const MALL_SLOT_TYPES = {
   RECHARGE: 3,           // 充值商店
   QQ_VIP_SHOP: 4,        // QQ会员商城
   LIMITED_SHOP: 5,       // 农场限时商店（含发疯大葱等）
-  RANCH_GIFT_SHOP: 6,    // 牧场礼包商店
-  RANCH_LIMITED_SHOP: 7, // 牧场限时商店
+  RANCH_GIFT_SHOP: 6,        // 牧场礼包商店
+  RANCH_LIMITED_SHOP: 7,     // 牧场限时商店
+  RESTAURANT_GIFT_SHOP: 8,   // 餐厅礼包商店
+  RESTAURANT_LIMITED_SHOP: 9,// 餐厅限时商店
 };
 
 // 两次购买最小间隔：10分钟

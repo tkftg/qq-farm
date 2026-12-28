@@ -83,6 +83,8 @@ async function performLoad() {
         getResourcePath('proto', 'skinpb.proto'),
         getResourcePath('proto', 'qqgrouppb.proto'),
         getResourcePath('proto', 'miscpb.proto'),
+        getResourcePath('proto', 'restaurantpb.proto'),
+        getResourcePath('proto', 'restaurant-activity.proto'),
     ], { keepCase: true });
 
     // 网关
@@ -147,6 +149,13 @@ async function performLoad() {
     // 背包/仓库
     resolved.BagRequest = newRoot.lookupType('gamepb.itempb.BagRequest');
     resolved.BagReply = newRoot.lookupType('gamepb.itempb.BagReply');
+    resolved.GetBagRequest = newRoot.lookupType('gamepb.itempb.GetBagRequest');
+    resolved.GetBagReply = newRoot.lookupType('gamepb.itempb.GetBagReply');
+    resolved.GetBagTabRequest = newRoot.lookupType('gamepb.itempb.GetBagTabRequest');
+    resolved.GetBagTabReply = newRoot.lookupType('gamepb.itempb.GetBagTabReply');
+    resolved.BagTabInfo = newRoot.lookupType('gamepb.itempb.BagTabInfo');
+    resolved.TakeoutDishReceipt = newRoot.lookupType('gamepb.itempb.TakeoutDishReceipt');
+    resolved.UseTakeoutReply = newRoot.lookupType('gamepb.itempb.UseTakeoutReply');
     resolved.GetRechargeInfoRequest = newRoot.lookupType('gamepb.paypb.GetRechargeInfoRequest');
     resolved.GetRechargeInfoReply = newRoot.lookupType('gamepb.paypb.GetRechargeInfoReply');
     resolved.RechargeInfoNotify = newRoot.lookupType('gamepb.paypb.RechargeInfoNotify');
@@ -275,6 +284,12 @@ async function performLoad() {
     resolved.InviteGiftGetGroupReply = newRoot.lookupType('gamepb.invitegiftpb.InviteGiftGetGroupReply');
     resolved.InviteGiftOperateRequest = newRoot.lookupType('gamepb.invitegiftpb.InviteGiftOperateRequest');
     resolved.InviteGiftOperateReply = newRoot.lookupType('gamepb.invitegiftpb.InviteGiftOperateReply');
+    resolved.RestaurantActivityListRequest = newRoot.lookupType('gamepb.restaurantactivitypb.RestaurantActivityListRequest');
+    resolved.RestaurantActivityListReply = newRoot.lookupType('gamepb.restaurantactivitypb.RestaurantActivityListReply');
+    resolved.RestaurantActivityGetGroupRequest = newRoot.lookupType('gamepb.restaurantactivitypb.RestaurantActivityGetGroupRequest');
+    resolved.RestaurantActivityGetGroupReply = newRoot.lookupType('gamepb.restaurantactivitypb.RestaurantActivityGetGroupReply');
+    resolved.RestaurantActivityOperateRequest = newRoot.lookupType('gamepb.restaurantactivitypb.RestaurantActivityOperateRequest');
+    resolved.RestaurantActivityOperateReply = newRoot.lookupType('gamepb.restaurantactivitypb.RestaurantActivityOperateReply');
     // 奶茶热销中（S4，2026110100 族）已于 2026-11-16 退役归档（core/archive/milk-tea/）：
     // milktea.proto 与 MilkTeaGetGroupReply/MilkTeaOperateRequest/MilkTeaOperateReply
     // 三个解析类型一并移出，旧链路不可达。
@@ -493,6 +508,14 @@ async function performLoad() {
             for (const def of guidePkg.nestedArray) {
                 if (!def.name || !(def instanceof protobuf.Type)) continue;
                 resolved[`Guide${def.name}`] = def;
+            }
+        }
+        // 餐厅系统（gamepb.restaurantpb）使用 `Restaurant<Name>` 前缀
+        const restaurantPkg = newRoot.lookup('gamepb.restaurantpb');
+        if (restaurantPkg) {
+            for (const def of restaurantPkg.nestedArray) {
+                if (!def.name || !(def instanceof protobuf.Type)) continue;
+                resolved[`Restaurant${def.name}`] = def;
             }
         }
     }

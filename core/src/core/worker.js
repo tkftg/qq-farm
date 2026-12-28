@@ -65,6 +65,10 @@ const {
     getNextPastureReadyInMs,
 } = require('../services/pasture');
 const {
+    checkRestaurant,
+    getNextRestaurantReadyInMs,
+} = require('../services/restaurant');
+const {
     checkPetTravel,
     getNextPetTravelReadyInMs,
     updateCachedSummary: updatePetTravelCachedSummary,
@@ -314,6 +318,13 @@ const PET_TRAVEL_TICK_TIMEOUT_MS = 25_000;
 const PET_TRAVEL_TICK_BUDGET_HEADROOM = 4;
 const PET_TRAVEL_IDLE_RECHECK_MS = 5 * 60_000;
 let nextPetTravelRunAt = 0;
+let restaurantTaskRunning = false;
+let restaurantTaskStartedAt = 0;
+const RESTAURANT_TICK_STALL_MS = 120_000;
+const RESTAURANT_TICK_TIMEOUT_MS = 30_000;
+const RESTAURANT_TICK_BUDGET_HEADROOM = 4;
+const RESTAURANT_IDLE_RECHECK_MS = 2 * 60_000;
+let nextRestaurantRunAt = 0;
 let lastPetTravelPushAt = 0;
 const PET_TRAVEL_PUSH_DEBOUNCE_MS = 1500;
 const PET_TRAVEL_PUSH_LEAD_MS = 1200;
@@ -589,6 +600,8 @@ function resetUnifiedSchedule() {
     nextPastureRunAt = now + farmDelay + pastureDelay;
     // 宠物旅行首轮同样错开启动瞬间并发
     nextPetTravelRunAt = now + farmDelay + pastureDelay + 2000;
+    // 餐厅首轮错开牧场与宠物旅行，避免启动并发
+    nextRestaurantRunAt = now + farmDelay + pastureDelay + 4000;
     nextStealRunAt = now + stealDelay;
     markStealDueAt(nextStealRunAt);
 }
@@ -757,6 +770,39 @@ async function runPetTravelTick(autoConfig) {
             : PET_TRAVEL_IDLE_RECHECK_MS;
         nextPetTravelRunAt = Date.now() + delay;
         petTravelTaskRunning = false;
+    }
+}
+
+async function runRestaurantTick(autoConfig) {
+    if (restaurantTaskRunning && restaurantTaskStartedAt
+        && Date.now() - restaurantTaskStartedAt > RESTAURANT_TICK_STALL_MS) {
+        restaurantTaskRunning = false;
+    }
+    if (restaurantTaskRunning || friendSyncPaused) return;
+    if (!autoConfig.restaurant) return;
+    if (ownHarvestIsDue() || ownHarvestIsImminent(1500)) return;
+    if (!require('../services/request-governor').hasBudget(
+        Date.now(), RESTAURANT_TICK_BUDGET_HEADROOM, 'gamepb.restaurantpb.RestaurantService', 'GetRestaurant')) {
+        return;
+    }
+    restaurantTaskRunning = true;
+    restaurantTaskStartedAt = Date.now();
+
+    try {
+        await withTimeout(checkRestaurant(), RESTAURANT_TICK_TIMEOUT_MS, '餐厅巡查');
+    } catch (err) {
+        if (err && /超时/.test(String(err.message))) {
+            logWarn('餐厅', String(err.message), {
+                module: 'restaurant', event: 'restaurant_tick_timeout', result: 'warn',
+            });
+        }
+    } finally {
+        const readyMs = getNextRestaurantReadyInMs();
+        const delay = readyMs > 0
+            ? Math.max(15_000, Math.min(readyMs, 5 * 60_000))
+            : RESTAURANT_IDLE_RECHECK_MS;
+        nextRestaurantRunAt = Date.now() + delay;
+        restaurantTaskRunning = false;
     }
 }
 
@@ -1416,6 +1462,7 @@ async function runUnifiedTick() {
         nextHelpRunAt = now + pauseRemain;
         nextPastureRunAt = now + pauseRemain;
         if (typeof nextPetTravelRunAt === 'number') nextPetTravelRunAt = now + pauseRemain;
+        if (typeof nextRestaurantRunAt === 'number') nextRestaurantRunAt = now + pauseRemain;
         nextStealRunAt = now + pauseRemain;
         markStealDueAt(now + pauseRemain);
         return;
@@ -1435,6 +1482,7 @@ async function runUnifiedTick() {
             if (nextHelpRunAt <= retryWakeAt) nextHelpRunAt = retryWakeAt + 300;
             if (nextPastureRunAt <= retryWakeAt) nextPastureRunAt = retryWakeAt + 400;
             if (typeof nextPetTravelRunAt === 'number' && nextPetTravelRunAt <= retryWakeAt) nextPetTravelRunAt = retryWakeAt + 450;
+            if (typeof nextRestaurantRunAt === 'number' && nextRestaurantRunAt <= retryWakeAt) nextRestaurantRunAt = retryWakeAt + 480;
             if (nextStealRunAt <= retryWakeAt) nextStealRunAt = retryWakeAt + 500;
             return;
         }
@@ -1445,6 +1493,7 @@ async function runUnifiedTick() {
             if (nextHelpRunAt <= resumeAt) nextHelpRunAt = resumeAt + 300;
             if (nextPastureRunAt <= resumeAt) nextPastureRunAt = resumeAt + 400;
             if (typeof nextPetTravelRunAt === 'number' && nextPetTravelRunAt <= resumeAt) nextPetTravelRunAt = resumeAt + 450;
+            if (typeof nextRestaurantRunAt === 'number' && nextRestaurantRunAt <= resumeAt) nextRestaurantRunAt = resumeAt + 480;
             if (nextStealRunAt <= resumeAt) nextStealRunAt = resumeAt + 500;
             return;
         }
@@ -1454,9 +1503,10 @@ async function runUnifiedTick() {
     const shouldHelp = now >= nextHelpRunAt;
     const shouldPasture = now >= nextPastureRunAt;
     const shouldPetTravel = typeof nextPetTravelRunAt === 'number' && typeof runPetTravelTick === 'function' && now >= nextPetTravelRunAt;
+    const shouldRestaurant = typeof nextRestaurantRunAt === 'number' && typeof runRestaurantTick === 'function' && now >= nextRestaurantRunAt;
     const shouldSteal = stealAt > 0 && now >= stealAt;
 
-    if (!shouldFarm && !shouldHelp && !shouldPasture && !shouldPetTravel && !shouldSteal && !stealIsImminent(1500)) return;
+    if (!shouldFarm && !shouldHelp && !shouldPasture && !shouldPetTravel && !shouldRestaurant && !shouldSteal && !stealIsImminent(1500)) return;
 
     if (!autoConfig.friend_steal) {
         nextStealRunAt = now + STEAL_IDLE_MS;
@@ -1473,12 +1523,14 @@ async function runUnifiedTick() {
         if (nextHelpRunAt <= now) nextHelpRunAt = afterSteal + 300;
         if (nextPastureRunAt <= now) nextPastureRunAt = afterSteal + 400;
         if (typeof nextPetTravelRunAt === 'number' && nextPetTravelRunAt <= now) nextPetTravelRunAt = afterSteal + 450;
+        if (typeof nextRestaurantRunAt === 'number' && nextRestaurantRunAt <= now) nextRestaurantRunAt = afterSteal + 480;
         return;
     }
     if (shouldFarm) await runFarmTick(autoConfig);
     if (shouldHelp) await runHelpTick(autoConfig);
     if (shouldPasture) await runPastureTick(autoConfig);
     if (shouldPetTravel) await runPetTravelTick(autoConfig);
+    if (shouldRestaurant) await runRestaurantTick(autoConfig);
 }
 
 function scheduleUnifiedNextTick() {
@@ -1524,6 +1576,7 @@ function scheduleUnifiedNextTick() {
         Number(nextHelpRunAt) || now + 30000,
         Number(nextPastureRunAt) || now + 20000,
         Number(nextPetTravelRunAt) || now + PET_TRAVEL_IDLE_RECHECK_MS,
+        Number(nextRestaurantRunAt) || now + RESTAURANT_IDLE_RECHECK_MS,
         Number(stealAt) || now + STEAL_IDLE_MS
     );
     const waitMs = Math.max(100, nearest - now);
@@ -2494,6 +2547,18 @@ async function handleApiCall(msg) {
                 break;
             case 'researchPastureAnimal':
                 result = await require('../services/pasture-routines').manualResearchAnimal(args[0]);
+                break;
+            case 'getRestaurant':
+                result = await require('../services/restaurant').getRestaurantPanelData();
+                break;
+            case 'doRestaurantOp':
+                result = await require('../services/restaurant').runRestaurantOperation(args[0] || 'all', { force: true });
+                break;
+            case 'getRestaurantSubPanel':
+                result = await require('../services/restaurant').getRestaurantSubPanel(args[0], args[1] || {});
+                break;
+            case 'doRestaurantSubAction':
+                result = await require('../services/restaurant').doRestaurantSubAction(args[0], args[1], args[2] || {});
                 break;
             case 'getPetTravel':
                 result = await require('../services/pet-travel').getPetTravelPanelView(args[0] === true);

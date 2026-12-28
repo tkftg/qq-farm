@@ -68,6 +68,25 @@ export interface AutomationConfig {
   pasture_daily_benefit?: boolean
   pasture_friend_mosquito?: boolean
   pasture_friend_clean?: boolean
+  // 餐厅（RST）
+  restaurant?: boolean
+  restaurant_orders?: boolean
+  restaurant_clean?: boolean
+  restaurant_wage?: boolean
+  restaurant_daily_benefit?: boolean
+  restaurant_share?: boolean
+  restaurant_task?: boolean
+  restaurant_trust_check?: boolean
+  restaurant_study_recall?: boolean
+  restaurant_restock?: boolean
+  restaurant_research?: boolean
+  restaurant_evict_learner?: boolean
+  restaurant_friend_clean?: boolean
+  restaurant_friend_mooch?: boolean
+  restaurant_study_dispatch?: boolean
+  restaurant_activity_signin?: boolean
+  restaurant_activity_boom_plan?: boolean
+  restaurant_activity_reunion?: boolean
   // 限时活动：以薯换福
   maple_market_auto_claim_seed?: boolean
   maple_market_auto_share_boost?: boolean
