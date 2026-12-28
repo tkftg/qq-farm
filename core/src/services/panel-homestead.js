@@ -29,7 +29,11 @@ async function write(target, label, items, send) {
     operations.acknowledge(account, record.id);
     return result;
   } catch (err) {
-    if (!sent || (err.name === 'GatewayError' && sent.method === err.methodName && sent.service === err.serviceName)) {
+    const isRejected = !sent
+      || ((err && (err.isServerBusinessError === true || err.name === 'GatewayError'))
+        && ((err.methodName === sent.method && err.serviceName === sent.service)
+          || (!err.methodName && String(err.message || '').startsWith(`${sent.service}.${sent.method}`))));
+    if (isRejected) {
       operations.acknowledge(account, record.id);
       throw err;
     }

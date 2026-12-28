@@ -544,8 +544,14 @@ async function buyFreeGifts(force = false) {
       }
     }
 
+    const nowSec = Math.floor(now / 1000);
     const freeGoods = goodsList.filter(
-      (g) => !!g && g.is_free === true && !(toNum(g.share?.share_id) > 0) && Number(g.goods_id || 0) > 0
+      (g) => !!g
+        && g.is_free === true
+        && !(g.ad_only === true || toNum(g.ad_id) > 0)
+        && !(toNum(g.share?.share_id) > 0)
+        && !(toNum(g.end_time) > 0 && toNum(g.end_time) <= nowSec)
+        && Number(g.goods_id || 0) > 0
     );
 
     if (!freeGoods.length) {

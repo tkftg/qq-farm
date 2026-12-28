@@ -115,7 +115,7 @@ const daily = {
 const ALREADY_DONE_CODES = new Set([1009001, 1009002, 1031003]);
 
 function isAlreadyDoneError(err) {
-    const code = Number(err && (err.code || err.serverErrorCode));
+    const code = extractServerErrorCode(err);
     return ALREADY_DONE_CODES.has(code);
 }
 
@@ -421,6 +421,7 @@ async function runDailyShare(sharedRaw = null) {
         if (isUnknownOutcome(err)) {
             state.share.done = true;
             state.share.result = 'error';
+            logPasture(`每日分享结果待核对：${err.message}`, { event: '牧场每日分享' });
             return 0;
         }
         state.share.nextAt = Date.now() + RETRY_MS;
@@ -453,29 +454,101 @@ function decodeMallLimit(rawLimit) {
     return { limitType: 0, boughtCount: 0, limitCount: 0 };
 }
 
+/** 解析 MallGoods.price 数量，避免误买任何存在标价回退的商品 */
+function decodeMallPriceCount(rawPrice) {
+    if (!rawPrice) return 0;
+    if (typeof rawPrice === 'number') return Math.max(0, Math.floor(rawPrice));
+    const buf = Buffer.isBuffer(rawPrice)
+        ? rawPrice
+        : (rawPrice instanceof Uint8Array ? Buffer.from(rawPrice) : null);
+    if (!buf || !buf.length) return 0;
+    let pos = 0;
+    let count = 0;
+    while (pos < buf.length) {
+        const key = buf[pos++];
+        const field = key >> 3;
+        const wire = key & 0x7;
+        if (wire !== 0) break;
+        let value = 0;
+        let shift = 0;
+        while (pos < buf.length) {
+            const b = buf[pos++];
+            value += (b & 0x7F) * (2 ** shift);
+            if ((b & 0x80) === 0) break;
+            shift += 7;
+        }
+        if (field === 2) count = Math.max(0, Math.floor(value));
+    }
+    return count;
+}
+
 /**
- * 罐头商城的每日免费商品（优先 slotType=6 常驻，无免费项时再查 slotType=7 限时；
- * 兼容默认 goods_id 2001 以及其他任意 is_free=true 的免费罐头福利）。
+ * 判定牧场商城商品是否为可直接调用 Purchase 免费领取的商品（对齐官方 RechargeProductModel.isTrueFree）。
+ * - 排除看广告商品（ad_id > 0 / ad_only = true）
+ * - 排除未完成分享的分享商品（share_id > 0 且 share_status !== 2）
+ * - 排除已过期的限时商品
+ * - 确保无货币扣费回退（price === 0 或 share_only === true 且 share_status === 2）
+ */
+function isClaimableFreeCanMallGood(good, nowSec = Math.floor(Date.now() / 1000)) {
+    if (!good || toNum(good.goods_id) <= 0) return false;
+    const endTime = toNum(good.end_time);
+    if (endTime > 0 && endTime <= nowSec) return false;
+    if (good.ad_only === true || toNum(good.ad_id) > 0) return false;
+
+    const priceCount = decodeMallPriceCount(good.price);
+    const shareId = toNum(good.share && good.share.share_id);
+    if (shareId > 0) {
+        const shareStatus = toNum(good.share && good.share.share_status);
+        const safeShareFree = good.share.share_only === true || (good.is_free === true && priceCount === 0);
+        return shareStatus === 2 && safeShareFree;
+    }
+
+    return good.is_free === true && priceCount === 0;
+}
+
+/**
+ * 罐头商城的每日免费商品（扫描 slotType=6 常驻与 slotType=7 限时；
+ * 仅领取真正免广告、免未完成分享的 0 元商品，并对每个候选隔离容错）。
  */
 async function runDailyBenefit(sharedRaw = null) {
     if (!isAutomationOn('pasture_daily_benefit')) return 0;
     const state = today();
     if (state.benefit.done || Date.now() < state.benefit.nextAt) return 0;
     try {
+        const nowSec = Math.floor(Date.now() / 1000);
         const candidates = [];
+        const seenGoodsIds = new Set();
+        const mallLists = new Map();
+        let fetchedSlots = 0;
+        let lastFetchErr = null;
+
         for (const slotType of [6, 7]) {
             let list;
             try {
                 list = await api.getCanMallList(slotType);
-            } catch {
+                fetchedSlots += 1;
+                mallLists.set(slotType, list);
+            } catch (err) {
+                lastFetchErr = err;
                 continue;
             }
             const freeGoods = (list && Array.isArray(list.goods) ? list.goods : [])
-                .filter(g => g && g.is_free === true && toNum(g.goods_id) > 0);
+                .filter(g => isClaimableFreeCanMallGood(g, nowSec));
             for (const good of freeGoods) {
+                const gid = toNum(good.goods_id);
+                if (seenGoodsIds.has(gid)) continue;
+                seenGoodsIds.add(gid);
                 candidates.push({ slotType, good });
             }
-            if (candidates.length > 0) break;
+        }
+
+        if (fetchedSlots === 0) {
+            state.benefit.nextAt = Date.now() + RETRY_MS;
+            state.benefit.result = 'error';
+            logPasture(`每日福利查询商城失败（稍后重试）：${(lastFetchErr && lastFetchErr.message) || '接口异常'}`, {
+                event: '牧场每日福利', result: 'error',
+            });
+            return 0;
         }
 
         if (!candidates.length) {
@@ -487,7 +560,14 @@ async function runDailyBenefit(sharedRaw = null) {
 
         let claimed = 0;
         let alreadyClaimedCount = 0;
+        let unknownCount = 0;
+        let retryableError = null;
+        let unknownError = null;
         const raw = await resolveRaw(sharedRaw);
+        const rawWithMallCache = raw && typeof raw === 'object'
+            ? { ...raw, _canMallLists: mallLists }
+            : { _canMallLists: mallLists };
+
         for (const { slotType, good } of candidates) {
             const goodsId = toNum(good.goods_id);
             const limit = decodeMallLimit(good.limit);
@@ -496,22 +576,40 @@ async function runDailyBenefit(sharedRaw = null) {
                 continue;
             }
             try {
-                const quote = await actions.planAction('buyCan', { goodsId, count: 1, slotType }, raw);
+                const quote = await actions.planAction('buyCan', { goodsId, count: 1, slotType }, rawWithMallCache);
                 if (quote.skipped) continue;
-                await actions.operate('buyCan', { goodsId, count: 1, slotType, expected: quote.expected, raw });
+                await actions.operate('buyCan', {
+                    goodsId, count: 1, slotType, expected: quote.expected, raw: rawWithMallCache,
+                });
                 claimed += 1;
             } catch (err) {
                 if (isAlreadyDoneError(err) || err.code === 'PURCHASE_LIMIT_EXCEEDED') {
                     alreadyClaimedCount += 1;
                     continue;
                 }
-                throw err;
+                if (isUnknownOutcome(err)) {
+                    unknownCount += 1;
+                    unknownError = err;
+                    logPasture(`每日福利（goodsId=${goodsId}）结果待核对：${err.message}`, {
+                        event: '牧场每日福利', goodsId, slotType,
+                    });
+                    continue;
+                }
+                retryableError = err;
+                logPasture(`每日福利（goodsId=${goodsId}）领取失败：${err.message}`, {
+                    event: '牧场每日福利', goodsId, slotType,
+                });
             }
         }
 
         if (claimed > 0) {
-            state.benefit.done = true;
-            state.benefit.result = 'ok';
+            if (!retryableError) {
+                state.benefit.done = true;
+                state.benefit.result = 'ok';
+            } else {
+                state.benefit.nextAt = Date.now() + RETRY_MS;
+                state.benefit.result = 'partial';
+            }
             logPasture(`罐头商城每日福利已领取（${claimed} 项）`, { event: '牧场每日福利', count: claimed });
             noteEvent('info', `牧场罐头商城每日福利已领取（${claimed} 项）`);
             return claimed;
@@ -521,7 +619,16 @@ async function runDailyBenefit(sharedRaw = null) {
             state.benefit.result = 'already_claimed';
             return 0;
         }
+        if (!retryableError && unknownCount > 0 && alreadyClaimedCount + unknownCount >= candidates.length) {
+            state.benefit.done = true;
+            state.benefit.result = 'error';
+            if (unknownError) {
+                logPasture(`每日福利结果待核对：${unknownError.message}`, { event: '牧场每日福利' });
+            }
+            return 0;
+        }
         state.benefit.nextAt = Date.now() + RETRY_MS;
+        state.benefit.result = 'error';
         return 0;
     } catch (err) {
         if (isAlreadyDoneError(err) || err.code === 'PURCHASE_LIMIT_EXCEEDED') {
@@ -933,6 +1040,7 @@ module.exports = {
     runClaimIllustrated,
     runDailyShare,
     runDailyBenefit,
+    isClaimableFreeCanMallGood,
     runFriendInteraction,
     runLabFreeResearch,
     pickLabTargetAnimalIds,

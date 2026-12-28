@@ -406,3 +406,135 @@ test('罐头商城每日福利：PurchaseResponse.success=true 正常确认且 P
         (err) => err.code === 'PURCHASE_LIMIT_EXCEEDED',
     );
 });
+
+test('罐头商城每日福利：network.js 真实业务错误（isServerBusinessError）应撤销账本且不误标结果未知', async () => {
+    const buildGoodsBytes = () => types.MallGoods.encode(types.MallGoods.create({
+        goods_id: 2001,
+        name: '每日免费罐头礼包',
+        is_free: true,
+        limit: types.PurchaseLimit.encode(types.PurchaseLimit.create({
+            limit_type: 1,
+            bought_count: 0,
+            limit_count: 1,
+        })).finish(),
+    })).finish();
+
+    handler = (service, method) => {
+        if (method === 'GetRanchDetail') {
+            return { body: types.RanchGetRanchDetailReply.encode(types.RanchGetRanchDetailReply.create(ranchReply())).finish() };
+        }
+        if (method === 'GetBag') {
+            return { body: types.RanchGetBagReply.encode(types.RanchGetBagReply.create(bagReply())).finish() };
+        }
+        if (method === 'GetMallListBySlotType') {
+            return {
+                body: types.GetMallListBySlotTypeResponse.encode(types.GetMallListBySlotTypeResponse.create({
+                    goods_list: [buildGoodsBytes()],
+                })).finish(),
+            };
+        }
+        if (method === 'Purchase') {
+            const err = new Error('gamepb.mallpb.MallService.Purchase 错误: code=1031003 限购次数已用完');
+            err.isServerBusinessError = true;
+            err.serverErrorCode = 1031003;
+            err.code = 1031003;
+            err.serviceName = 'gamepb.mallpb.MallService';
+            err.methodName = 'Purchase';
+            throw err;
+        }
+        return { body: Buffer.alloc(0) };
+    };
+
+    const quote = await actions.planAction('buyCan', { goodsId: 2001, count: 1, slotType: 6 });
+    await assert.rejects(
+        () => actions.operate('buyCan', { goodsId: 2001, count: 1, slotType: 6, expected: quote.expected }),
+        (err) => err.code === 1031003 && !err.outcomeUnknown,
+    );
+    assert.equal(operations.pending(ACCOUNT).length, 0, '服务端明确业务拒绝后必须撤销账本，不能永久锁死次日领取');
+});
+
+test('每日首次分享：第 2 步 ClaimShareReward 返回 1009001 业务拒绝时应撤销账本', async () => {
+    handler = (service, method) => {
+        if (method === 'GetRanchDetail') {
+            return { body: types.RanchGetRanchDetailReply.encode(types.RanchGetRanchDetailReply.create(ranchReply())).finish() };
+        }
+        if (method === 'GetBag') {
+            return { body: types.RanchGetBagReply.encode(types.RanchGetBagReply.create(bagReply())).finish() };
+        }
+        if (method === 'CheckCanShare') {
+            return { body: types.CheckCanShareReply.encode(types.CheckCanShareReply.create({ can_share: true })).finish() };
+        }
+        if (method === 'ReportShare') {
+            return { body: types.RanchReportShareReply.encode(types.RanchReportShareReply.create({})).finish() };
+        }
+        if (method === 'ClaimShareReward') {
+            const err = new Error('gamepb.sharepb.ShareService.ClaimShareReward 错误: code=1009001 今日已领取');
+            err.isServerBusinessError = true;
+            err.serverErrorCode = 1009001;
+            err.code = 1009001;
+            err.serviceName = 'gamepb.sharepb.ShareService';
+            err.methodName = 'ClaimShareReward';
+            throw err;
+        }
+        return { body: Buffer.alloc(0) };
+    };
+
+    const quote = await actions.planAction('claimDailyShare', {});
+    await assert.rejects(
+        () => actions.operate('claimDailyShare', { expected: quote.expected }),
+        (err) => err.code === 1009001 && !err.outcomeUnknown,
+    );
+    assert.equal(operations.pending(ACCOUNT).length, 0, '分享领奖收到服务端明确拒绝后不应污染待核对账本');
+});
+
+test('罐头商城每日福利：自动自愈旧版本遗留的零成本脏账本记录，但保留付费待核对保护', async () => {
+    const buildGoodsBytes = () => types.MallGoods.encode(types.MallGoods.create({
+        goods_id: 2001,
+        name: '每日免费罐头礼包',
+        is_free: true,
+        limit: types.PurchaseLimit.encode(types.PurchaseLimit.create({
+            limit_type: 1,
+            bought_count: 0,
+            limit_count: 1,
+        })).finish(),
+    })).finish();
+
+    // 模拟旧版本遗留：服务端报错 1031003 被误留在了磁盘账本中（零成本）
+    operations.addPending(ACCOUNT, {
+        target: 'pasture:buyCan:2001',
+        label: '购买牧场罐头',
+        costs: [],
+        message: 'gamepb.mallpb.MallService.Purchase 错误: code=1031003 限购次数已用完',
+    });
+
+    handler = (service, method) => {
+        if (method === 'GetRanchDetail') {
+            return { body: types.RanchGetRanchDetailReply.encode(types.RanchGetRanchDetailReply.create(ranchReply())).finish() };
+        }
+        if (method === 'GetBag') {
+            return { body: types.RanchGetBagReply.encode(types.RanchGetBagReply.create(bagReply())).finish() };
+        }
+        if (method === 'GetMallListBySlotType') {
+            return {
+                body: types.GetMallListBySlotTypeResponse.encode(types.GetMallListBySlotTypeResponse.create({
+                    goods_list: [buildGoodsBytes()],
+                })).finish(),
+            };
+        }
+        if (method === 'Purchase') {
+            return {
+                body: types.PurchaseResponse.encode(types.PurchaseResponse.create({
+                    goods_id: 2001,
+                    success: true,
+                    reward_items: [{ id: 80021, count: 2 }],
+                })).finish(),
+            };
+        }
+        return { body: Buffer.alloc(0) };
+    };
+
+    const quote = await actions.planAction('buyCan', { goodsId: 2001, count: 1, slotType: 6 });
+    const res = await actions.operate('buyCan', { goodsId: 2001, count: 1, slotType: 6, expected: quote.expected });
+    assert.equal(res.status, 'confirmed');
+    assert.equal(operations.pending(ACCOUNT).length, 0, '旧零成本脏账本应自动自愈并成功领取');
+});

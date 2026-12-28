@@ -597,13 +597,25 @@ function decodeMallLimit(rawLimit) {
     return { limitType: 0, boughtCount: 0, limitCount: 0 };
 }
 
-async function buildBuyCan(plan, input) {
+async function buildBuyCan(plan, input, state) {
     const slotType = Number(input.slotType) === 7 ? 7 : 6;
     const goodsId = idOf(input.goodsId);
     const want = Math.max(1, Number(input.count) || 1);
-    const list = await api.getCanMallList(slotType);
+    const cachedLists = state && state._canMallLists instanceof Map ? state._canMallLists : null;
+    const list = (cachedLists && cachedLists.has(slotType))
+        ? cachedLists.get(slotType)
+        : await api.getCanMallList(slotType);
     const good = (list.goods || []).find(g => idOf(g.goods_id) === goodsId);
     if (!good) throw errOf('GOODS_UNAVAILABLE', '罐头商品不可购买或超过限购数量');
+    if (good.ad_only === true || idOf(good.ad_id) > 0) {
+        throw errOf('GOODS_UNAVAILABLE', '广告商品无法通过商城直接领取');
+    }
+    const shareId = idOf(good.share && good.share.share_id);
+    const shareStatus = idOf(good.share && good.share.share_status);
+    const shareClaimable = shareId > 0 && shareStatus === 2;
+    if (shareId > 0 && !shareClaimable && good.share && good.share.share_only === true) {
+        throw errOf('GOODS_UNAVAILABLE', '分享商品尚未完成分享，暂不可领取');
+    }
     const limit = decodeMallLimit(good.limit);
     if (limit.limitCount > 0 && limit.boughtCount + want > limit.limitCount) {
         throw errOf('PURCHASE_LIMIT_EXCEEDED', '该罐头商品今日限购已用完');
@@ -611,7 +623,8 @@ async function buildBuyCan(plan, input) {
     plan.payload = { goods_id: String(goodsId), count: String(want) };
     // MallGoods.price 是序列化的 Item（1=货币 id，2=数量），免费商品为空
     const price = parseMallPrice(good.price);
-    if (!good.is_free && price.id && price.count > 0n) {
+    const isFreeClaim = good.is_free === true || shareClaimable;
+    if (!isFreeClaim && price.id && price.count > 0n) {
         plan.costItems = [{ id: price.id, count: (price.count * countOf(want)).toString() }];
     }
     plan.expectedRewards = (good.item_ids || []).map(raw => {
@@ -622,7 +635,7 @@ async function buildBuyCan(plan, input) {
             return null;
         }
     }).filter(Boolean);
-    plan.marker = { slotType, free: !!good.is_free };
+    plan.marker = { slotType, free: isFreeClaim };
     plan.count = 1;
 }
 
@@ -929,6 +942,50 @@ module.exports = {
 
 // ─── 执行 ───
 
+function beijingDateKey(ts = Date.now()) {
+    const d = new Date(Number(ts || 0) + 8 * 3600_000);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+
+/**
+ * 判断错误是否为服务端针对指定 RPC 的明确业务拒绝。
+ * 兼容 network.js（isServerBusinessError + serviceName/methodName）与历史 GatewayError 形状。
+ */
+function isServerRejectionForCall(cause, targetCall) {
+    if (!cause || !targetCall) return false;
+    const isBusinessErr = cause.isServerBusinessError === true || cause.name === 'GatewayError';
+    if (!isBusinessErr) return false;
+    if (cause.serviceName && cause.methodName) {
+        return cause.serviceName === targetCall.service && cause.methodName === targetCall.method;
+    }
+    const msg = String(cause.message || '');
+    return msg.startsWith(`${targetCall.service}.${targetCall.method}`);
+}
+
+/**
+ * 清理零成本每日免费领取动作（免费罐头礼包/每日分享）遗留的脏待核对记录：
+ * 旧版本因 network.js 错误未匹配 GatewayError，会把服务端明确拒绝（如 1031003/1009001）
+ * 永久留在磁盘账本中，导致次日起一直 PENDING_CONFIRMATION。
+ * 付费动作（costs.length > 0）绝不自动清理，保持人工核对保护。
+ */
+function releaseStaleZeroCostDailyPending(accountId, action, target, plan) {
+    if (action !== 'buyCan' && action !== 'claimDailyShare') return;
+    if ((plan.costs || []).length > 0) return;
+    const todayKey = beijingDateKey(Date.now());
+    const rows = operations.pending(accountId).filter(row => row.target === target);
+    for (const row of rows) {
+        if ((row.costs || []).length > 0) continue;
+        const createdKey = Number(row.createdAt) > 0 ? beijingDateKey(row.createdAt) : '';
+        const isFromPreviousDay = createdKey !== '' && createdKey !== todayKey;
+        const isServerRejectMsg = /错误:\s*code=\d+/.test(String(row.message || ''));
+        if (isFromPreviousDay || isServerRejectMsg) {
+            try {
+                operations.acknowledge(accountId, row.id);
+            } catch { /* ignore concurrent release */ }
+        }
+    }
+}
+
 /**
  * 执行一个动作。
  * input.expected.signature 必须与重新报价的签名一致，否则拒绝（RANCH_OFFER_CHANGED）。
@@ -957,6 +1014,10 @@ async function operate(action, input = {}, options = {}) {
     const target = `pasture:${action}:${input.goodsId || input.facilityId || input.uid || input.taskId || input.ranchId || input.hostGid || 'all'}`;
 
     if (operations.hasPendingTarget(accountId, target)) {
+        releaseStaleZeroCostDailyPending(accountId, action, target, plan);
+    }
+
+    if (operations.hasPendingTarget(accountId, target)) {
         throw errOf('PENDING_CONFIRMATION', '该操作的上次结果未知，请在牧场页面核对后解除保护');
     }
 
@@ -968,6 +1029,7 @@ async function operate(action, input = {}, options = {}) {
 
     let sent = 0;
     let first = null;
+    let last = null;
     try {
         // 写操作一律在牧场场景内执行：场景是全局状态，未进入时的栏舍/设施
         // 视图可能是农场场景的旧数据；离开时再切回原场景。
@@ -975,7 +1037,9 @@ async function operate(action, input = {}, options = {}) {
         const result = await inRanchScene(() => runWithPastureContext({
             onSent(service, method) {
                 sent += 1;
-                if (!first) first = { service, method };
+                const call = { service, method };
+                if (!first) first = call;
+                last = call;
             },
         }, () => dispatch(action, plan, input, options)));
 
@@ -983,8 +1047,8 @@ async function operate(action, input = {}, options = {}) {
         return result;
     } catch (cause) {
         const rejected = sent === 0
-            || (sent === 1 && cause && cause.name === 'GatewayError'
-                && first && cause.methodName === first.method && cause.serviceName === first.service);
+            || (sent === 1 && isServerRejectionForCall(cause, first))
+            || (action === 'claimDailyShare' && (plan.costs || []).length === 0 && isServerRejectionForCall(cause, last));
         if (rejected) {
             operations.acknowledge(accountId, record.id);
         } else {
