@@ -58,7 +58,7 @@ function feed(food: any) {
               </button>
             </form>
             <div v-for="skin in dog.available_skins" :key="skin.id" class="tool-actions">
-              <span>皮肤 #{{ skin.id }}</span>
+              <span>{{ skin.name || `皮肤 #${skin.id}` }}</span>
               <button class="tool-btn" @click="change('确认更换看家犬皮肤？', 'dogSkin', { dog: dog.id, skin: skin.is_equipped ? '0' : skin.id }, refresh)">
                 {{ skin.is_equipped ? '卸下' : '穿戴' }}
               </button>

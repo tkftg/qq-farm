@@ -42,7 +42,8 @@ function position(f: any, moving: boolean) {
 }
 function accelerate(target: { id?: string, region?: number }) {
   const item = speed.value.item_id
-  change(`使用加速道具 #${item} × ${amount.value}，最多加速 ${amount.value * speed.value.secs_per_item} 秒？`, 'speedUp', { ...target, item, count: amount.value }, refresh)
+  const itemLabel = speed.value.item_name || `加速道具 #${item}`
+  change(`使用 ${itemLabel} × ${amount.value}，最多加速 ${amount.value * speed.value.secs_per_item} 秒？`, 'speedUp', { ...target, item, count: amount.value }, refresh)
 }
 function inspect(id: string) {
   run(async () => {
@@ -61,7 +62,7 @@ onMounted(refresh)
       <BaseSelect v-if="tab === 'rank' && animals.length" :model-value="animal" :options="animals" class="w-44" @update:model-value="animal = String($event); refresh()" />
     </div>
     <div v-if="speed && Number(speed.item_id)" class="tool-row">
-      <span>加速道具 #{{ speed.item_id }} · 剩余 {{ speed.own_count }} 个 · 每个 {{ speed.secs_per_item }} 秒</span>
+      <span>{{ speed.item_name || `加速道具 #${speed.item_id}` }} · 剩余 {{ speed.own_count }} 个 · 每个 {{ speed.secs_per_item }} 秒</span>
       <label>用量 <input v-model.number="amount" type="number" min="1" :max="speed.own_count"></label>
     </div>
     <template v-if="data && !Array.isArray(data)">

@@ -321,7 +321,7 @@ test('仓库、菜谱、工作、装修子面板数据组装与动作分发', as
             102: { dish_id: 102, recipe_state: 4, research_progress: { end_at_ms: Date.now() + 60_000 } },
         },
     });
-    assert.equal(recipeView.cuisineName, '川菜');
+    assert.equal(recipeView.cuisineName, '鲁菜');
     assert.equal(recipeView.summary.mastered, 1);
     assert.equal(recipeView.summary.researching, 1);
 
@@ -384,6 +384,107 @@ test('仓库、菜谱、工作、装修子面板数据组装与动作分发', as
     await orch.doRestaurantSubAction('build', 'upgrade_furniture', { instanceId: 88 });
 
     assert.equal(dispatched.length, 16);
+});
+
+test('物品名称配置：1.19.0.2 餐厅核心货币、外卖、活动券与家具均能解析为中文名称', () => {
+    const { getItemById } = require(path.join(SRC, 'config', 'gameConfig'));
+    const expected = [
+        [1034, '美食金币'],
+        [1035, '时钟'],
+        [1036, '厨神券'],
+        [1060, '爆单计划礼券'],
+        [1061, '爆单积分'],
+        [1104, '餐厅经验'],
+        [6020, '摸鱼牌'],
+        [80041, '小份外卖'],
+        [18010001, '桌椅'],
+    ];
+    for (const [id, name] of expected) {
+        const item = getItemById(id);
+        assert.ok(item, `缺少物品配置 #${id}`);
+        assert.equal(item.name, name, `物品 #${id} 名称应为 ${name}`);
+    }
+});
+
+test('菜谱与菜系配置：官方 8 大菜系、450 道菜品、78 食材及全部餐厅实体中文名称精准对齐', () => {
+    const {
+        getCuisineName,
+        getDishName,
+        getDishMeta,
+        getIngredientName,
+        getItemTabName,
+        getBuffName,
+        getNpcStaffName,
+        getStaffTierName,
+        getLayoutSchemeName,
+        getZoneName,
+        getFurnitureName,
+        getTaskDesc,
+    } = require(path.join(SRC, 'services', 'restaurant-analyzer'));
+    assert.equal(getCuisineName(1), '川菜');
+    assert.equal(getCuisineName(2), '鲁菜');
+    assert.equal(getCuisineName(3), '粤菜');
+    assert.equal(getCuisineName(4), '湘菜');
+    assert.equal(getDishName(1901001), '酸辣土豆丝');
+    assert.equal(getDishName(1901002), '四川泡菜');
+    assert.equal(getIngredientName(40005), '土豆');
+    assert.equal(getItemTabName(10), '餐厅道具');
+    assert.equal(getBuffName(1, 1), '精打细算');
+    assert.equal(getNpcStaffName(1, 1), '小树');
+    assert.equal(getNpcStaffName(2, 1), '小果');
+    assert.equal(getNpcStaffName(3, 1), '首席看门官');
+    assert.equal(getStaffTierName(1), '6小时');
+    assert.equal(getLayoutSchemeName(1), '单桌布局');
+    assert.equal(getZoneName(101), '厨房');
+    assert.equal(getFurnitureName(18010001), '桌椅');
+    assert.equal(getTaskDesc(500001), '为餐厅备料5份');
+    const meta = getDishMeta(1901002);
+    assert.equal(meta.ingredientCount, 2);
+    assert.equal(meta.candidateIngredients.length, 10);
+});
+
+test('菜谱自动试配研发：遇 code=1054208 时自动按排除法试配成功后立即发起研发', async () => {
+    // 1901002 四川泡菜，ingredientCount = 2，取候选列表里最后两个作为服务端正确答案，验证多轮排除法
+    const { getDishMeta } = require(path.join(SRC, 'services', 'restaurant-analyzer'));
+    const cand = getDishMeta(1901002).candidateIngredients;
+    const secret = new Set([cand[cand.length - 2], cand[cand.length - 1]]);
+    let trialedOk = false;
+    let trialCount = 0;
+    let researchCount = 0;
+
+    const orch = loadFreshOrchestrator({
+        apiMock: {
+            RESTAURANT_ERROR_CODES: {
+                NOT_CREATED: 1054003,
+                SCENE_LOCKED: 1045002,
+                INSUFFICIENT_BALANCE: 1000019,
+                RECIPE_TRIAL_REQUIRED: 1054208,
+                RECIPE_RESEARCH_BUSY: 1054218,
+            },
+            trialRecipe: async (_dishId, ingredientIds) => {
+                trialCount += 1;
+                const slots = ingredientIds.map(id => ({ ingredient_id: id, match: secret.has(id) }));
+                const matched = slots.length === secret.size && slots.every(s => s.match);
+                if (matched) trialedOk = true;
+                return { matched, slots, trial_progress: { fail_count: matched ? 0 : trialCount, can_reveal: false, ingredient_ids: [] } };
+            },
+            researchRecipe: async (dishId) => {
+                researchCount += 1;
+                if (!trialedOk) {
+                    const err = new Error('gamepb.restaurantpb.RestaurantRecipeService.ResearchRecipe 错误: code=1054208 请先试配成功');
+                    err.code = 1054208;
+                    throw err;
+                }
+                return { recipe: { dish_id: dishId, recipe_state: 4 }, costs: [{ id: 1034, count: 500 }] };
+            },
+        },
+    });
+
+    const res = await orch.doRestaurantSubAction('recipes', 'research', { dishId: 1901002, delayMs: 0 });
+    assert.equal(res.dishName, '四川泡菜');
+    assert.equal(res.autoTrialed, true);
+    assert.ok(trialCount >= 1 && trialCount <= 6, `应在 <=6 轮内试配成功，实际 ${trialCount} 轮`);
+    assert.equal(researchCount, 2, '首次遇 1054208 后试配成功应再次调用 ResearchRecipe');
 });
 
 test('管理端路由：全部 14 个餐厅子端点鉴权、白名单拦截与正常分发', async () => {

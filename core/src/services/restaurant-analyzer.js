@@ -7,6 +7,7 @@
 
 const { toNum } = require('../utils/utils');
 const { getItemById, getItemImageById } = require('../config/gameConfig');
+const RESTAURANT_CATALOG = require('../gameConfig/RestaurantCatalog.json');
 const {
     RESTAURANT_STATUS,
     RECIPE_STATE,
@@ -15,6 +16,108 @@ const {
     STAFF_JOB,
     EMPLOYMENT_STATE,
 } = require('./restaurant-api');
+
+const CUISINE_NAMES = {};
+for (const c of Array.isArray(RESTAURANT_CATALOG.cuisines) ? RESTAURANT_CATALOG.cuisines : []) {
+    if (c && c.id > 0 && c.name) CUISINE_NAMES[c.id] = c.name;
+}
+
+const DISH_CATALOG = RESTAURANT_CATALOG.dishes || {};
+const INGREDIENT_CATALOG = RESTAURANT_CATALOG.ingredients || {};
+const ITEM_TAB_CATALOG = RESTAURANT_CATALOG.itemTabs || {};
+const BUFF_CATALOG = RESTAURANT_CATALOG.buffs || {};
+const NPC_STAFF_CATALOG = RESTAURANT_CATALOG.npcStaff || {};
+const STAFF_TIER_CATALOG = RESTAURANT_CATALOG.staffTiers || {};
+const LAYOUT_SCHEME_CATALOG = RESTAURANT_CATALOG.layoutSchemes || {};
+const ZONE_CATALOG = RESTAURANT_CATALOG.zones || {};
+const FURNITURE_TYPE_CATALOG = RESTAURANT_CATALOG.furnitureTypes || {};
+const TASK_CATALOG = RESTAURANT_CATALOG.tasks || {};
+
+function getCuisineName(cuisineId) {
+    const id = toNum(cuisineId);
+    return CUISINE_NAMES[id] || (id > 0 ? `菜系 #${id}` : '未选菜系');
+}
+
+function getDishMeta(dishId) {
+    const id = toNum(dishId);
+    if (id <= 0) return null;
+    return DISH_CATALOG[String(id)] || null;
+}
+
+function getDishName(dishId) {
+    const id = toNum(dishId);
+    if (id <= 0) return '';
+    const meta = getDishMeta(id);
+    return (meta && meta.name) || `菜品 #${id}`;
+}
+
+function getIngredientName(ingredientId) {
+    const id = toNum(ingredientId);
+    if (id <= 0) return '';
+    if (INGREDIENT_CATALOG[String(id)]) return INGREDIENT_CATALOG[String(id)];
+    const item = getItemById(id);
+    return (item && item.name) || `食材 #${id}`;
+}
+
+function getItemTabName(tabId) {
+    const id = toNum(tabId);
+    return ITEM_TAB_CATALOG[String(id)] || `分页 #${id}`;
+}
+
+function getBuffName(cfgId, type) {
+    const cid = toNum(cfgId);
+    if (cid > 0 && BUFF_CATALOG[String(cid)] && BUFF_CATALOG[String(cid)].name) {
+        return BUFF_CATALOG[String(cid)].name;
+    }
+    const t = toNum(type);
+    return BUFF_TYPE_LABELS[t] || `增益 #${t || cid}`;
+}
+
+function getNpcStaffName(job, cfgId, fallbackName = '') {
+    if (fallbackName) return fallbackName;
+    const cid = toNum(cfgId);
+    if (cid > 0) {
+        const j = toNum(job);
+        const byJob = j === STAFF_JOB.COOK
+            ? NPC_STAFF_CATALOG.cook
+            : (j === STAFF_JOB.WAITER ? NPC_STAFF_CATALOG.waiter : (j === STAFF_JOB.GUARD ? NPC_STAFF_CATALOG.guard : null));
+        if (byJob && byJob[String(cid)]) return byJob[String(cid)];
+        for (const dict of [NPC_STAFF_CATALOG.cook, NPC_STAFF_CATALOG.waiter, NPC_STAFF_CATALOG.guard]) {
+            if (dict && dict[String(cid)]) return dict[String(cid)];
+        }
+    }
+    return '';
+}
+
+function getStaffTierName(tierId) {
+    const id = toNum(tierId);
+    return STAFF_TIER_CATALOG[String(id)] || (id > 0 ? `档位${id}` : '');
+}
+
+function getLayoutSchemeName(layoutId) {
+    const id = toNum(layoutId);
+    return LAYOUT_SCHEME_CATALOG[String(id)] || `方案 #${id}`;
+}
+
+function getZoneName(zoneId) {
+    const id = toNum(zoneId);
+    return ZONE_CATALOG[String(id)] || '';
+}
+
+function getFurnitureName(itemId) {
+    const id = toNum(itemId);
+    if (id <= 0) return '';
+    const item = getItemById(id);
+    if (item && item.name) return item.name;
+    if (FURNITURE_TYPE_CATALOG[String(id)]) return FURNITURE_TYPE_CATALOG[String(id)];
+    return `家具 #${id}`;
+}
+
+function getTaskDesc(taskId, fallbackDesc = '') {
+    if (fallbackDesc) return fallbackDesc;
+    const id = toNum(taskId);
+    return TASK_CATALOG[String(id)] || `餐厅任务 #${id}`;
+}
 
 const RECIPE_STATE_LABELS = {
     [RECIPE_STATE.RESEARCHABLE]: '可研发',
@@ -38,17 +141,6 @@ const STAFF_JOB_LABELS = {
     [STAFF_JOB.GUARD]: '保安',
 };
 
-const CUISINE_NAMES = {
-    1: '鲁菜',
-    2: '川菜',
-    3: '粤菜',
-    4: '苏菜',
-    5: '闽菜',
-    6: '浙菜',
-    7: '湘菜',
-    8: '徽菜',
-};
-
 function normalizeMs(raw) {
     const n = toNum(raw);
     if (n <= 0) return 0;
@@ -66,9 +158,10 @@ function normalizeDishSlot(slot, fallbackType) {
     return {
         slotId,
         slotType,
-        slotTypeLabel: slotType === 2 ? '副菜' : '主菜',
+        slotTypeLabel: slotType === 2 ? '配餐' : '主餐',
         unlocked,
         dishId,
+        dishName: dishId > 0 ? getDishName(dishId) : '',
         remaining,
         capacity,
         ratio,
@@ -106,7 +199,7 @@ function summarizeTasks(taskReply) {
             : (taskType === 8 || fallbackGroup === 'daily' ? 'daily' : 'other');
         return {
             id,
-            desc: String(t.desc || `餐厅任务 #${id}`),
+            desc: getTaskDesc(id, String(t.desc || '')),
             progress,
             total,
             unlocked,
@@ -185,7 +278,7 @@ function summarizeTasks(taskReply) {
 function buildBagView(bagReply, tabsReply) {
     const tabs = (Array.isArray(tabsReply && tabsReply.tabs) ? tabsReply.tabs : []).map(t => ({
         tabId: toNum(t.tab_id),
-        tabName: String(t.tab_name || `分页 #${toNum(t.tab_id)}`),
+        tabName: String(t.tab_name || getItemTabName(t.tab_id)),
         itemCount: toNum(t.item_count),
         hasRedDot: !!t.has_red_dot,
     }));
@@ -241,8 +334,19 @@ function buildRecipesView(recipeOverview, dishSlots, nowMs = Date.now()) {
         const rp = r && r.research_progress;
         const tp = r && r.trial_progress;
         const endAtMs = normalizeMs(rp && rp.end_at_ms);
+        const meta = getDishMeta(dishId);
+        const candIds = (meta && Array.isArray(meta.candidateIngredients)) ? meta.candidateIngredients : [];
+        const knownIds = tp && Array.isArray(tp.ingredient_ids) ? tp.ingredient_ids.map(toNum).filter(id => id > 0) : [];
         return {
             dishId,
+            dishName: getDishName(dishId),
+            dishType: (meta && meta.dishType) || '',
+            cuisineId: (meta && meta.cuisineId) || 0,
+            cond: (meta && meta.cond) || '',
+            researchCost: (meta && meta.researchCost) || '',
+            hintCost: (meta && meta.hintCost) || '',
+            ingredientCount: (meta && meta.ingredientCount) || 0,
+            candidateIngredients: candIds.map(id => ({ id, name: getIngredientName(id) })),
             state,
             stateLabel: RECIPE_STATE_LABELS[state] || '未知',
             learnSource: toNum(r && r.learn_source),
@@ -261,7 +365,8 @@ function buildRecipesView(recipeOverview, dishSlots, nowMs = Date.now()) {
                 ? {
                     failCount: toNum(tp.fail_count),
                     canReveal: !!tp.can_reveal,
-                    ingredientIds: (Array.isArray(tp.ingredient_ids) ? tp.ingredient_ids : []).map(toNum),
+                    ingredientIds: knownIds,
+                    ingredients: knownIds.map(id => ({ id, name: getIngredientName(id) })),
                 }
                 : null,
         };
@@ -269,9 +374,10 @@ function buildRecipesView(recipeOverview, dishSlots, nowMs = Date.now()) {
 
     return {
         cuisineId,
-        cuisineName: CUISINE_NAMES[cuisineId] || (cuisineId > 0 ? `菜系 #${cuisineId}` : '未选菜系'),
+        cuisineName: getCuisineName(cuisineId),
         cuisineChangesUsed,
-        availableCuisines: Object.entries(CUISINE_NAMES).map(([id, name]) => ({ id: Number(id), name })),
+        availableCuisines: (Array.isArray(RESTAURANT_CATALOG.cuisines) ? RESTAURANT_CATALOG.cuisines : [])
+            .map(c => ({ id: c.id, name: c.name })),
         recipes,
         summary: {
             total: recipes.length,
@@ -292,11 +398,12 @@ function buildStaffView(employOverview, employmentRecords, candidatesReply) {
 
     const staffs = (Array.isArray(employer.staffs) ? employer.staffs : []).map(s => {
         const job = toNum(s.job);
+        const cfgId = toNum(s.cfg_id);
         return {
             staffId: toNum(s.staff_id),
             employmentId: toNum(s.employment_id),
             gid: toNum(s.profile && s.profile.gid),
-            name: (s.profile && s.profile.name) || `员工 #${toNum(s.staff_id)}`,
+            name: getNpcStaffName(job, cfgId, (s.profile && s.profile.name) || '') || `员工 #${toNum(s.staff_id)}`,
             source: toNum(s.profile && s.profile.source),
             job,
             jobLabel: STAFF_JOB_LABELS[job] || '未分配',
@@ -305,7 +412,7 @@ function buildStaffView(employOverview, employmentRecords, candidatesReply) {
             buffs: (Array.isArray(s.buffs) ? s.buffs : []).map(b => ({
                 type: toNum(b.type),
                 typeLabel: BUFF_TYPE_LABELS[toNum(b.type)] || `增益 #${toNum(b.type)}`,
-                name: String(b.name || ''),
+                name: String(b.name || getBuffName(b.cfg_id, b.type)),
                 effectValue: toNum(b.effect_value),
             })),
             trustChecks: (Array.isArray(s.trust_checks) ? s.trust_checks : []).map(tc => ({
@@ -353,7 +460,7 @@ function buildStaffView(employOverview, employmentRecords, candidatesReply) {
 
     const candidates = (Array.isArray(candidatesReply && candidatesReply.candidates) ? candidatesReply.candidates : []).map(c => ({
         gid: toNum(c.target && c.target.gid),
-        name: (c.target && c.target.name) || `候选 #${toNum(c.target && c.target.gid)}`,
+        name: getNpcStaffName(c.working_job, c.cfg_id, (c.target && c.target.name) || '') || `候选 #${toNum(c.target && c.target.gid)}`,
         source: toNum(c.target && c.target.source) || 2,
         cfgId: toNum(c.cfg_id),
         state: toNum(c.state), // 1=可雇佣, 2=工作中, 3=冷却中
@@ -362,6 +469,7 @@ function buildStaffView(employOverview, employmentRecords, candidatesReply) {
         shopLevel: toNum(c.shop && c.shop.level),
         hireCosts: (Array.isArray(c.hire_costs) ? c.hire_costs : []).map(h => ({
             tierId: toNum(h.tier_id),
+            tierName: getStaffTierName(h.tier_id),
             wage: toNum(h.wage),
             hireSec: toNum(h.hire_sec),
         })),
@@ -391,7 +499,7 @@ function buildDecorView(restaurant, layoutSetReply, inventoryReply, rewardsReply
     const layoutSet = (layoutSetReply && layoutSetReply.layout_set) || {};
     const briefs = (Array.isArray(layoutSet.briefs) ? layoutSet.briefs : []).map(b => ({
         layoutId: toNum(b.layout_id),
-        name: String(b.name || `方案 #${toNum(b.layout_id)}`),
+        name: String(b.name || getLayoutSchemeName(b.layout_id)),
         active: !!b.active,
         hasSavedLayout: !!b.has_saved_layout,
         lastSaveAtMs: normalizeMs(b.last_save_at),
@@ -405,18 +513,19 @@ function buildDecorView(restaurant, layoutSetReply, inventoryReply, rewardsReply
 
     const normalizeFurniture = (f, placed) => {
         const itemId = toNum(f && f.item_id);
-        const meta = itemId > 0 ? getItemById(itemId) : null;
+        const zoneId = toNum(f && f.placement && f.placement.zone_id);
         return {
             instanceId: toNum(f && f.instance_id),
             itemId,
-            name: (meta && meta.name) || `家具 #${itemId}`,
+            name: getFurnitureName(itemId),
             image: itemId > 0 ? (getItemImageById(itemId) || '') : '',
             level: toNum(f && f.level),
             placed,
-            zoneId: toNum(f && f.placement && f.placement.zone_id),
+            zoneId,
+            zoneName: getZoneName(zoneId),
             buffs: (Array.isArray(f && f.buffs) ? f.buffs : []).map(b => ({
                 type: toNum(b.type),
-                typeLabel: BUFF_TYPE_LABELS[toNum(b.type)] || `增益 #${toNum(b.type)}`,
+                typeLabel: getBuffName(b.cfg_id, b.type),
                 effectValue: toNum(b.effect_value),
             })),
         };
@@ -527,10 +636,11 @@ function analyzeRestaurant(restaurant, extras = {}, nowMs = Date.now()) {
 
     const staffs = ((restaurant && Array.isArray(restaurant.staffs)) ? restaurant.staffs : []).map(s => {
         const job = toNum(s.job);
+        const cfgId = toNum(s.cfg_id);
         return {
             staffId: toNum(s.staff_id),
             employmentId: toNum(s.employment_id),
-            name: (s.profile && s.profile.name) || `员工 #${toNum(s.staff_id)}`,
+            name: getNpcStaffName(job, cfgId, (s.profile && s.profile.name) || '') || `员工 #${toNum(s.staff_id)}`,
             gid: toNum(s.profile && s.profile.gid),
             job,
             jobLabel: STAFF_JOB_LABELS[job] || '未分配',
@@ -550,6 +660,7 @@ function analyzeRestaurant(restaurant, extras = {}, nowMs = Date.now()) {
         gid: toNum(l.profile && l.profile.gid),
         name: (l.profile && l.profile.name) || `访客 #${toNum(l.profile && l.profile.gid)}`,
         dishId: toNum(l.dish_id),
+        dishName: getDishName(toNum(l.dish_id)),
         learnedSec: toNum(l.learned_sec),
         planStudySec: toNum(l.plan_study_sec),
         protectionEndAtMs: normalizeMs(l.protection_end_at),
@@ -581,7 +692,7 @@ function analyzeRestaurant(restaurant, extras = {}, nowMs = Date.now()) {
         .map(r => ({
             employmentId: toNum(r.employment_id),
             staffName: (r.profile && r.profile.name) || '',
-            rewards: r.claimable_rewards.map(item => ({ id: toNum(item.id), count: toNum(item.count) })),
+            rewards: r.claimable_rewards.map(formatItemBrief).filter(item => item.id > 0),
         }));
 
     // 菜谱进度（严格对齐官方 RecipeState：1=可研发，2=已掌握，3=等级锁定，4=研发中）
@@ -677,6 +788,7 @@ function analyzeRestaurant(restaurant, extras = {}, nowMs = Date.now()) {
                 learnerGid,
                 name: (lr && lr.profile && lr.profile.name) || `访客 #${learnerGid}`,
                 dishId: toNum(lr && lr.dish_id),
+                dishName: getDishName(toNum(lr && lr.dish_id)),
                 protectionEndAtMs,
                 payableTuition: toNum(h && h.payable_tuition && h.payable_tuition.count),
                 canEvictNow: dispatchId > 0 && learnerGid > 0 && (protectionEndAtMs === 0 || protectionEndAtMs <= nowMs),
@@ -877,6 +989,18 @@ module.exports = {
     CUISINE_NAMES,
     RECIPE_STATE_LABELS,
     BUFF_TYPE_LABELS,
+    getCuisineName,
+    getDishMeta,
+    getDishName,
+    getIngredientName,
+    getItemTabName,
+    getBuffName,
+    getNpcStaffName,
+    getStaffTierName,
+    getLayoutSchemeName,
+    getZoneName,
+    getFurnitureName,
+    getTaskDesc,
     summarizeTasks,
     analyzeRestaurant,
     buildPanelView,

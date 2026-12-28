@@ -19,9 +19,11 @@ const { isConnected, getUserState } = require('../utils/network');
 const { getAutomation, isAutomationOn } = require('../models/store');
 const { types } = require('../utils/proto');
 const { recordEvent } = require('./daily-events');
+const { getItemById } = require('../config/gameConfig');
 const { isClaimableFreeCanMallGood } = require('./pasture-routines');
 const api = require('./restaurant-api');
 const {
+    STAFF_JOB_LABELS,
     analyzeRestaurant,
     buildPanelView,
     summarizeTasks,
@@ -29,6 +31,11 @@ const {
     buildRecipesView,
     buildStaffView,
     buildDecorView,
+    getCuisineName,
+    getDishMeta,
+    getDishName,
+    getIngredientName,
+    getLayoutSchemeName,
 } = require('./restaurant-analyzer');
 const { checkFriendRestaurants, resetRestaurantVisitForTests } = require('./restaurant-visit');
 const {
@@ -495,6 +502,143 @@ async function performRestock(analysis, options = {}) {
     }
 }
 
+function sleepMs(ms) {
+    if (ms <= 0) return Promise.resolve();
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+/**
+ * 菜谱自动免费试配算法：
+ *   - 读取官方 RSTRestaurantDish 中的 ingredientCount (k=2..4) 与 candidateIngredients (10选k)。
+ *   - 每次调用 TrialRecipe(dishId, batch) 免费提交 k 个食材，根据回包 slots[i].match
+ *     锁定已命中食材并永久排除未命中食材，最多 3~5 轮必然 100% 试配成功。
+ */
+async function autoTrialRecipe(dishId, options = {}) {
+    const id = toNum(dishId);
+    const meta = getDishMeta(id);
+    if (!meta || !meta.ingredientCount || !Array.isArray(meta.candidateIngredients) || meta.candidateIngredients.length < meta.ingredientCount) {
+        throw new Error(`菜谱 ${getDishName(id)} 缺少试配候选食材配置，请手工试配或点击揭示配方`);
+    }
+
+    const needCount = meta.ingredientCount;
+    const pool = [...meta.candidateIngredients];
+    const matchedSet = new Set(
+        (Array.isArray(options.knownIngredientIds) ? options.knownIngredientIds : [])
+            .map(toNum)
+            .filter(x => x > 0 && pool.includes(x)),
+    );
+    const eliminatedSet = new Set();
+    const delayMs = options.delayMs === undefined ? 120 : Number(options.delayMs) || 0;
+    const maxAttempts = Math.min(10, Math.ceil(pool.length / Math.max(1, needCount)) + 3);
+
+    let attempts = 0;
+    for (let round = 0; round < maxAttempts; round++) {
+        const batch = [...matchedSet].slice(0, needCount);
+        for (const cand of pool) {
+            if (batch.length >= needCount) break;
+            if (!matchedSet.has(cand) && !eliminatedSet.has(cand)) {
+                batch.push(cand);
+            }
+        }
+        if (batch.length < needCount) {
+            throw new Error(`菜谱 ${getDishName(id)} 候选食材已耗尽仍未匹配成功`);
+        }
+
+        if (attempts > 0 && delayMs > 0) {
+            await sleepMs(delayMs);
+        }
+        attempts += 1;
+        const reply = await api.trialRecipe(id, batch);
+
+        if (reply && reply.matched) {
+            const matchedIds = [...batch];
+            logRestaurant(`菜谱 ${getDishName(id)} 试配成功（第 ${attempts} 次，配方：${matchedIds.map(getIngredientName).join(' + ')}）`, {
+                event: '餐厅试配成功', dishId: id, attempts,
+            });
+            return { matched: true, attempts, ingredientIds: matchedIds, reply };
+        }
+
+        // 记录命中与排除项；若服务端在 trial_progress 里也给了已知食材则一并吸收
+        const slots = Array.isArray(reply && reply.slots) ? reply.slots : [];
+        let learnedSomething = false;
+        for (const slot of slots) {
+            const ingId = toNum(slot && slot.ingredient_id);
+            if (ingId <= 0) continue;
+            if (slot.match) {
+                if (!matchedSet.has(ingId)) {
+                    matchedSet.add(ingId);
+                    learnedSomething = true;
+                }
+            } else if (!eliminatedSet.has(ingId)) {
+                eliminatedSet.add(ingId);
+                learnedSomething = true;
+            }
+        }
+        const tpIds = Array.isArray(reply && reply.trial_progress && reply.trial_progress.ingredient_ids)
+            ? reply.trial_progress.ingredient_ids.map(toNum)
+            : [];
+        for (const knownId of tpIds) {
+            if (knownId > 0 && pool.includes(knownId) && !matchedSet.has(knownId)) {
+                matchedSet.add(knownId);
+                learnedSomething = true;
+            }
+        }
+
+        // 若服务端未返回逐槽 match 标记则把本轮非已知项排除，避免死循环
+        if (!learnedSomething) {
+            for (const ingId of batch) {
+                if (!matchedSet.has(ingId)) eliminatedSet.add(ingId);
+            }
+        }
+    }
+
+    throw new Error(`菜谱 ${getDishName(id)} 自动试配超过上限（${attempts} 次）仍未匹配`);
+}
+
+/**
+ * 发起菜谱研发：若服务端返回 code=1054208（请先试配成功），自动完成免费试配后再发起研发。
+ */
+async function researchRecipeWithAutoTrial(dishId, options = {}) {
+    const id = toNum(dishId);
+    const dishName = getDishName(id);
+    try {
+        const reply = await api.researchRecipe(id);
+        return {
+            dishId: id,
+            dishName,
+            autoTrialed: false,
+            trialAttempts: 0,
+            recipe: reply && reply.recipe,
+            costs: (reply && reply.costs) || [],
+        };
+    } catch (err) {
+        if (extractServerErrorCode(err) !== api.RESTAURANT_ERROR_CODES.RECIPE_TRIAL_REQUIRED) {
+            throw err;
+        }
+        // 需要先试配：执行免费自动试配，成功后立即再次发起研发
+        let trialRes;
+        try {
+            trialRes = await autoTrialRecipe(id, {
+                knownIngredientIds: options.knownIngredientIds,
+                delayMs: options.delayMs,
+            });
+        } catch (trialErr) {
+            if (!trialErr.code) trialErr.code = api.RESTAURANT_ERROR_CODES.RECIPE_TRIAL_REQUIRED;
+            throw trialErr;
+        }
+        const reply = await api.researchRecipe(id);
+        return {
+            dishId: id,
+            dishName,
+            autoTrialed: true,
+            trialAttempts: trialRes.attempts,
+            matchedIngredients: trialRes.ingredientIds.map(x => ({ id: x, name: getIngredientName(x) })),
+            recipe: reply && reply.recipe,
+            costs: (reply && reply.costs) || [],
+        };
+    }
+}
+
 async function performRecipeResearch(options = {}) {
     const now = Date.now();
     if (!options.force && now - lastResearchCheckAtMs < RESEARCH_CHECK_COOLDOWN_MS) return 0;
@@ -528,22 +672,30 @@ async function performRecipeResearch(options = {}) {
     const isBusy = recipes.some(r => toNum(r && r.recipe_state) === api.RECIPE_STATE.RESEARCHING);
     if (isBusy) return 0;
 
-    // 3. 挑出可研发的菜谱（state === 1）尝试发起研发
+    // 3. 挑出可研发的菜谱（state === 1），自动处理需试配（1054208）并研发
     const researchable = recipes
         .filter(r => toNum(r && r.recipe_state) === api.RECIPE_STATE.RESEARCHABLE && toNum(r && r.dish_id) > 0)
-        .map(r => toNum(r.dish_id))
-        .sort((a, b) => a - b);
+        .sort((a, b) => toNum(a.dish_id) - toNum(b.dish_id));
 
-    for (const dishId of researchable) {
+    for (const rec of researchable) {
+        const dishId = toNum(rec.dish_id);
+        const knownIds = Array.isArray(rec.trial_progress && rec.trial_progress.ingredient_ids)
+            ? rec.trial_progress.ingredient_ids.map(toNum)
+            : [];
         try {
-            await api.researchRecipe(dishId);
-            logRestaurant(`开始研发菜谱 #${dishId}`, { event: '餐厅研发', dishId });
-            noteEvent('info', `餐厅开始研发菜谱 #${dishId}`);
+            const res = await researchRecipeWithAutoTrial(dishId, {
+                knownIngredientIds: knownIds,
+                delayMs: options.delayMs,
+            });
+            logRestaurant(
+                `开始研发菜谱 ${res.dishName}(#${dishId})${res.autoTrialed ? `（已自动试配 ${res.trialAttempts} 次）` : ''}`,
+                { event: '餐厅研发', dishId },
+            );
+            noteEvent('info', `餐厅开始研发菜谱 ${res.dishName}`);
             return 1;
         } catch (err) {
             const code = extractServerErrorCode(err);
             if (code === api.RESTAURANT_ERROR_CODES.RECIPE_TRIAL_REQUIRED) {
-                // 该菜谱需先手工试做，跳到下一道候选菜谱
                 continue;
             }
             if (code === api.RESTAURANT_ERROR_CODES.RECIPE_RESEARCH_BUSY
@@ -551,7 +703,7 @@ async function performRecipeResearch(options = {}) {
                 return 0;
             }
             if (!isTransientNetworkError(err)) {
-                logWarn('餐厅', `菜谱 #${dishId} 研发失败: ${err.message}`);
+                logWarn('餐厅', `菜谱 ${getDishName(dishId)}(#${dishId}) 研发失败: ${err.message}`);
             }
             return 0;
         }
@@ -627,7 +779,7 @@ async function performStudyAndLearners(options = {}) {
                         await api.recallStudy(dispatchId);
                         recalled += 1;
                         activeStudyCount = Math.max(0, activeStudyCount - 1);
-                        logRestaurant(`学艺已满，自动召回（派驻 #${dispatchId}，菜品 #${toNum(rec.dish_id)}）`, {
+                        logRestaurant(`学艺已满，自动召回（派驻 #${dispatchId}，${getDishName(rec.dish_id)}）`, {
                             event: '餐厅学艺召回', dispatchId,
                         });
                     } catch (err) {
@@ -1018,7 +1170,9 @@ async function doRestaurantSubAction(section, action, payload = {}) {
                         exp: toNum(reply.takeout.exp),
                     }
                     : null;
-                logRestaurant(`使用餐厅道具 #${itemId} x${count}${takeout ? `（外卖售出 ${takeout.soldCount}，+${takeout.coin} 币）` : ''}`);
+                const itemMeta = getItemById(itemId);
+                const itemName = (itemMeta && itemMeta.name) || `道具 #${itemId}`;
+                logRestaurant(`使用餐厅道具 ${itemName} x${count}${takeout ? `（外卖售出 ${takeout.soldCount}，+${takeout.coin} 美食金币）` : ''}`);
                 return { itemId, count, takeout, items: (reply && reply.items) || [] };
             }
             if (action === 'sell') {
@@ -1043,22 +1197,27 @@ async function doRestaurantSubAction(section, action, payload = {}) {
                 const cuisineId = toNum(payload.cuisineId);
                 if (cuisineId <= 0) throw new Error('缺少有效的 cuisineId');
                 const reply = await api.selectCuisine(cuisineId);
-                logRestaurant(`切换菜系至 #${cuisineId}`);
+                logRestaurant(`切换菜系至 ${getCuisineName(cuisineId)}`);
                 return { cuisineId: toNum(reply && reply.cuisine_id) || cuisineId, costs: (reply && reply.costs) || [] };
             }
             if (action === 'research') {
                 const dishId = toNum(payload.dishId);
                 if (dishId <= 0) throw new Error('缺少有效的 dishId');
-                const reply = await api.researchRecipe(dishId);
-                logRestaurant(`手动研发菜谱 #${dishId}`);
-                return { dishId, recipe: reply && reply.recipe, costs: (reply && reply.costs) || [] };
+                const res = await researchRecipeWithAutoTrial(dishId, {
+                    knownIngredientIds: payload.knownIngredientIds,
+                    delayMs: payload.delayMs,
+                });
+                logRestaurant(
+                    `手动研发菜谱 ${res.dishName}(#${dishId})${res.autoTrialed ? `（已自动试配 ${res.trialAttempts} 次）` : ''}`,
+                );
+                return res;
             }
             if (action === 'speed_up') {
                 const dishId = toNum(payload.dishId);
                 const count = Math.max(1, toNum(payload.count) || 1);
                 if (dishId <= 0) throw new Error('缺少有效的 dishId');
                 const reply = await api.speedUpRecipeResearch(dishId, count);
-                logRestaurant(`加速菜谱 #${dishId} 研发（x${count}）`);
+                logRestaurant(`加速菜谱 ${getDishName(dishId)} 研发（x${count}）`);
                 return { dishId, count, recipe: reply && reply.recipe, costs: (reply && reply.costs) || [] };
             }
             if (action === 'trial') {
@@ -1098,7 +1257,7 @@ async function doRestaurantSubAction(section, action, payload = {}) {
                 const dishId = toNum(payload.dishId);
                 if (slotId <= 0 || dishId <= 0) throw new Error('换菜需要提供 slotId 与 dishId');
                 const reply = await api.replaceDish(slotId, dishId);
-                logRestaurant(`菜槽 #${slotId} 换菜为 #${dishId}`);
+                logRestaurant(`菜槽 #${slotId} 换菜为 ${getDishName(dishId)}`);
                 return { slot: reply && reply.slot };
             }
             if (action === 'recycle') {
@@ -1107,7 +1266,7 @@ async function doRestaurantSubAction(section, action, payload = {}) {
                 const count = Math.max(1, toNum(payload.count) || 1);
                 if (slotId <= 0 || dishId <= 0) throw new Error('回收菜品需要提供 slotId 与 dishId');
                 const reply = await api.recycleDish(slotId, dishId, count);
-                logRestaurant(`菜槽 #${slotId} 回收菜品 #${dishId} x${count}`);
+                logRestaurant(`菜槽 #${slotId} 回收菜品 ${getDishName(dishId)} x${count}`);
                 return { slot: reply && reply.slot, refund: (reply && reply.refund) || [] };
             }
             throw new Error(`不支持的菜谱操作: ${action}`);
@@ -1123,7 +1282,8 @@ async function doRestaurantSubAction(section, action, payload = {}) {
                     job: toNum(payload.job) || 1,
                     cfgId: toNum(payload.cfgId) || 0,
                 }]);
-                logRestaurant(`雇佣员工 #${targetId}（岗位 ${toNum(payload.job) || 1}）`);
+                const jobId = toNum(payload.job) || 1;
+                logRestaurant(`雇佣员工 #${targetId}（${STAFF_JOB_LABELS[jobId] || `岗位${jobId}`}）`);
                 return { results: (reply && reply.results) || [], totalCost: reply && reply.total_cost };
             }
             if (action === 'change_job') {
@@ -1131,7 +1291,7 @@ async function doRestaurantSubAction(section, action, payload = {}) {
                 const job = toNum(payload.job);
                 if (employmentId <= 0 || job <= 0) throw new Error('调岗需要提供 employmentId 与 job');
                 const reply = await api.changeStaffJob(employmentId, job);
-                logRestaurant(`调整员工 #${employmentId} 岗位至 ${job}`);
+                logRestaurant(`调整员工 #${employmentId} 岗位至 ${STAFF_JOB_LABELS[job] || `岗位${job}`}`);
                 return { staff: reply && reply.staff };
             }
             if (action === 'preview_dismiss') {
@@ -1194,14 +1354,14 @@ async function doRestaurantSubAction(section, action, payload = {}) {
                 const layoutId = toNum(payload.layoutId);
                 if (layoutId <= 0) throw new Error('缺少有效的 layoutId');
                 const reply = await api.switchLayout(layoutId);
-                logRestaurant(`切换餐厅布局方案 #${layoutId}`);
+                logRestaurant(`切换餐厅布局方案至 ${getLayoutSchemeName(layoutId)}`);
                 return { layout: reply && reply.layout };
             }
             if (action === 'buy_layout') {
                 const layoutId = toNum(payload.layoutId);
                 if (layoutId <= 0) throw new Error('缺少有效的 layoutId');
                 const reply = await api.buyLayout(layoutId, payload.expectedCosts || []);
-                logRestaurant(`购买餐厅布局方案 #${layoutId}`);
+                logRestaurant(`购买餐厅布局方案 ${getLayoutSchemeName(layoutId)}`);
                 return { costs: (reply && reply.costs) || [] };
             }
             if (action === 'expand') {
@@ -1277,6 +1437,8 @@ module.exports = {
     performCheckoutOrders,
     performClean,
     performRestock,
+    autoTrialRecipe,
+    researchRecipeWithAutoTrial,
     performRecipeResearch,
     performTrustChecks,
     performStudyAndLearners,

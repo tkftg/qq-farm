@@ -16,6 +16,7 @@ export interface RestaurantDishSlotView {
   slotTypeLabel: string
   unlocked: boolean
   dishId: number
+  dishName?: string
   remaining: number
   capacity: number
   ratio: number
@@ -112,6 +113,7 @@ export interface RestaurantPanelData {
     gid: number
     name: string
     dishId: number
+    dishName?: string
     learnedSec: number
     planStudySec: number
     canExpose: boolean
@@ -273,11 +275,24 @@ export interface RestaurantRecipesData {
   summary: { total: number, mastered: number, researchable: number, researching: number, locked: number }
   recipes: Array<{
     dishId: number
+    dishName?: string
+    dishType?: string
+    cuisineId?: number
+    cond?: string
+    researchCost?: string
+    hintCost?: string
+    ingredientCount?: number
+    candidateIngredients?: Array<{ id: number, name: string }>
     state: number
     stateLabel: string
     proficiency: number
     research: { remainingMs: number, endAtMs: number, popupUnshown: boolean } | null
-    trial: { failCount: number, canReveal: boolean, ingredientIds: number[] } | null
+    trial: {
+      failCount: number
+      canReveal: boolean
+      ingredientIds: number[]
+      ingredients?: Array<{ id: number, name: string }>
+    } | null
   }>
   dishSlots: { main: RestaurantDishSlotView[], side: RestaurantDishSlotView[] }
 }
@@ -320,7 +335,7 @@ export interface RestaurantStaffData {
     state: number
     shopName: string
     shopLevel: number
-    hireCosts: Array<{ tierId: number, wage: number, hireSec: number }>
+    hireCosts: Array<{ tierId: number, tierName?: string, wage: number, hireSec: number }>
   }>
 }
 
@@ -338,7 +353,7 @@ export interface RestaurantBuildData {
   activeLayoutId: number
   layouts: Array<{ layoutId: number, name: string, active: boolean, hasSavedLayout: boolean }>
   layoutProducts: Array<{ layoutId: number, unlocked: boolean, buyCosts: RestaurantItemBrief[] }>
-  placedFurnitures: Array<{ instanceId: number, itemId: number, name: string, level: number, zoneId: number }>
+  placedFurnitures: Array<{ instanceId: number, itemId: number, name: string, level: number, zoneId: number, zoneName?: string }>
   inventoryFurnitures: Array<{ instanceId: number, itemId: number, name: string, level: number }>
   skinCount: number
   levelRewards: Array<{ level: number, requiredScore: number, reached: boolean, buffs: Array<{ typeLabel: string, effectValue: number }> }>

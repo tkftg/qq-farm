@@ -1,4 +1,4 @@
-const { bindService, integer, id, list, rewards } = require('./panel-rpc');
+const { bindService, integer, id, list, rewards, itemInfo } = require('./panel-rpc');
 const { inRanchScene } = require('./pasture-scene');
 const { invalidatePanelBagCache } = require('./warehouse');
 const { getUserState } = require('../utils/network');
@@ -54,6 +54,11 @@ function confirmQuote(p, costs) {
   if (p.quote !== quote(costs)) throw new Error('消耗已变化，请刷新核对后重试');
 }
 
+function enrichSpeed(speed) {
+  if (!speed || !Number(speed.item_id)) return speed;
+  return { ...speed, item_name: itemInfo(speed.item_id).name };
+}
+
 function facility(entry) {
   return { ...entry, name: entry.name || names.facilities[entry.facility_id] || `建筑 #${entry.facility_id}` };
 }
@@ -82,7 +87,7 @@ async function getEstate(includeInventory = false) {
       rotation: f.rotation, width: f.width, height: f.height, upgrade_end_time: Number(f.upgrade_end_time),
     })),
     inventory: stock.filter(b => !placed.has(b.inst_id)).map(facility),
-    regions: [...regionMap.values()], speed: data.region_speed_up, quota: data.region_quota_count, used: data.region_occupied_count,
+    regions: [...regionMap.values()], speed: enrichSpeed(data.region_speed_up), quota: data.region_quota_count, used: data.region_occupied_count,
   };
 }
 
@@ -93,8 +98,18 @@ async function cityView() {
     .map(b => ({ id: b.inst_id, name: facility(b).name, end: Number(b.upgrade_end_time) }));
   return {
     upgrading,
-    city: data.main_city && { ...data.main_city, upgrade_cost: rewards(data.main_city.upgrade_cost) },
-    goods: data.goods.map(g => ({ ...g, quote: quote(g.cost), cost: rewards(g.cost) })),
+    city: data.main_city && {
+      ...data.main_city,
+      name: data.main_city.name || names.facilities[data.main_city.facility_id] || '主城',
+      speed_up: enrichSpeed(data.main_city.speed_up),
+      upgrade_cost: rewards(data.main_city.upgrade_cost),
+    },
+    goods: data.goods.map(g => ({
+      ...g,
+      name: g.name || names.facilities[g.facility_id] || '',
+      quote: quote(g.cost),
+      cost: rewards(g.cost),
+    })),
   };
 }
 

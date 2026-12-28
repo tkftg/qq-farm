@@ -665,6 +665,46 @@
       "skillId": 107,
       "name": "好想家",
       "desc": "游历时间缩短10%"
+    },
+    {
+      "skillId": 108,
+      "name": "不会累",
+      "desc": "疲劳时间缩短10%"
+    },
+    {
+      "skillId": 109,
+      "name": "多看看",
+      "desc": "游历基础经验增加10%"
+    },
+    {
+      "skillId": 110,
+      "name": "写给你",
+      "desc": "宠物寄信概率增加5%"
+    },
+    {
+      "skillId": 111,
+      "name": "机灵鬼",
+      "desc": "兑换食物时降低金币消耗10%"
+    },
+    {
+      "skillId": 112,
+      "name": "不会累",
+      "desc": "疲劳时间缩短10%"
+    },
+    {
+      "skillId": 113,
+      "name": "写给你",
+      "desc": "宠物寄信概率增加5%"
+    },
+    {
+      "skillId": 114,
+      "name": "多看看",
+      "desc": "游历基础经验增加10%"
+    },
+    {
+      "skillId": 115,
+      "name": "不会累",
+      "desc": "疲劳时间缩短10%"
     }
   ],
   "cardBook": {
@@ -1133,20 +1173,67 @@
     "category": 1,
     "maxStarLevel": 5,
     "starScoresByRarity": {
-      "3": [1000, 1800, 3200, 5600, 8000]
+      "3": [
+        1000,
+        1800,
+        3200,
+        5600,
+        8000
+      ]
     },
     "starNeedsByRarity": {
       "3": [
-        { "starLevel": 1, "needCount": 1, "goldCost": 0 },
-        { "starLevel": 2, "needCount": 2, "goldCost": 5000000 },
-        { "starLevel": 3, "needCount": 4, "goldCost": 10000000 },
-        { "starLevel": 4, "needCount": 5, "goldCost": 25000000 },
-        { "starLevel": 5, "needCount": 6, "goldCost": 37500000 }
+        {
+          "starLevel": 1,
+          "needCount": 1,
+          "goldCost": 0
+        },
+        {
+          "starLevel": 2,
+          "needCount": 2,
+          "goldCost": 5000000
+        },
+        {
+          "starLevel": 3,
+          "needCount": 4,
+          "goldCost": 10000000
+        },
+        {
+          "starLevel": 4,
+          "needCount": 5,
+          "goldCost": 25000000
+        },
+        {
+          "starLevel": 5,
+          "needCount": 6,
+          "goldCost": 37500000
+        }
       ]
     },
     "scoreRewardThresholds": [
-      400, 1000, 2000, 3100, 4300, 5800, 7800, 10500, 14200, 19300, 26100, 35100,
-      46700, 61500, 80100, 103100, 131100, 164900, 205200, 252900, 308800, 373800, 448900
+      400,
+      1000,
+      2000,
+      3100,
+      4300,
+      5800,
+      7800,
+      10500,
+      14200,
+      19300,
+      26100,
+      35100,
+      46700,
+      61500,
+      80100,
+      103100,
+      131100,
+      164900,
+      205200,
+      252900,
+      308800,
+      373800,
+      448900
     ],
     "series": [
       {

@@ -312,7 +312,7 @@ onMounted(() => {
                   {{ slot.slotTypeLabel }} #{{ slot.slotId }}
                 </span>
                 <span class="text-gray-800 dark:text-gray-200">
-                  {{ !slot.unlocked ? '未解锁' : (slot.dishId > 0 ? `菜品 #${slot.dishId}` : '未上架') }}
+                  {{ !slot.unlocked ? '未解锁' : (slot.dishId > 0 ? (slot.dishName || `菜品 #${slot.dishId}`) : '未上架') }}
                 </span>
               </div>
               <div class="flex items-center gap-2">
@@ -358,7 +358,7 @@ onMounted(() => {
                 :key="learner.dispatchId"
                 class="flex items-center justify-between text-xs text-gray-700 dark:text-gray-300"
               >
-                <span>{{ learner.name }}（菜品 #{{ learner.dishId }}）</span>
+                <span>{{ learner.name }}（{{ learner.dishName || `菜品 #${learner.dishId}` }}）</span>
                 <span>{{ Math.floor(learner.learnedSec / 60) }} / {{ Math.floor(learner.planStudySec / 60) }} 分钟</span>
               </div>
             </div>
@@ -678,13 +678,13 @@ onMounted(() => {
             <select v-model.number="selectedReplaceSlotId" class="rounded border border-gray-200 px-2 py-1 dark:border-gray-600 dark:bg-gray-700">
               <option :value="0">选择菜槽</option>
               <option v-for="s in recipeAllSlots.filter(x => x.unlocked)" :key="s.slotId" :value="s.slotId">
-                {{ s.slotTypeLabel }} #{{ s.slotId }} (当前 #{{ s.dishId || 0 }})
+                {{ s.slotTypeLabel }} #{{ s.slotId }} (当前：{{ s.dishId > 0 ? (s.dishName || `#${s.dishId}`) : '空' }})
               </option>
             </select>
             <select v-model.number="selectedReplaceDishId" class="rounded border border-gray-200 px-2 py-1 dark:border-gray-600 dark:bg-gray-700">
               <option :value="0">选择已掌握菜品</option>
               <option v-for="d in masteredDishes" :key="d.dishId" :value="d.dishId">
-                菜品 #{{ d.dishId }} (熟练度 {{ d.proficiency }})
+                {{ d.dishName || `菜品 #${d.dishId}` }} (熟练度 {{ d.proficiency }})
               </option>
             </select>
             <BaseButton
@@ -707,33 +707,40 @@ onMounted(() => {
             <div
               v-for="r in (recipes?.recipes || [])"
               :key="r.dishId"
-              class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
+              class="flex items-center justify-between gap-2 rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
             >
               <div>
                 <div class="font-medium text-gray-800 dark:text-gray-200">
-                  菜品 #{{ r.dishId }} · <span class="text-amber-600 dark:text-amber-300">{{ r.stateLabel }}</span>
+                  {{ r.dishName || `菜品 #${r.dishId}` }}
+                  <span v-if="r.dishType" class="ml-1 rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-600 dark:bg-gray-700 dark:text-gray-300">{{ r.dishType }}</span>
+                  · <span class="text-amber-600 dark:text-amber-300">{{ r.stateLabel }}</span>
                 </div>
                 <div class="text-gray-500 dark:text-gray-400">
                   熟练度 {{ r.proficiency }}
+                  <span v-if="r.cond"> · {{ r.cond }}</span>
+                  <span v-if="r.ingredientCount"> · 需试配{{ r.ingredientCount }}种食材</span>
                   <span v-if="r.research"> · 剩余 {{ Math.ceil(r.research.remainingMs / 60000) }} 分钟</span>
                 </div>
+                <div v-if="r.trial?.ingredients?.length" class="mt-0.5 text-[11px] text-emerald-600 dark:text-emerald-300">
+                  已知配方：{{ r.trial.ingredients.map(i => i.name).join(' + ') }}
+                </div>
               </div>
-              <div class="flex gap-1.5">
+              <div class="flex shrink-0 gap-1.5">
                 <BaseButton
                   v-if="r.state === 1"
                   size="sm"
                   variant="secondary"
                   :loading="operating"
-                  @click="runAction('recipes', '/api/restaurant/recipes/action', { action: 'research', dishId: r.dishId }, `研发菜谱 #${r.dishId}`)"
+                  @click="runAction('recipes', '/api/restaurant/recipes/action', { action: 'research', dishId: r.dishId, knownIngredientIds: r.trial?.ingredientIds || [] }, `试配并研发 ${r.dishName || `#${r.dishId}`}`)"
                 >
-                  研发
+                  {{ r.ingredientCount ? '试配研发' : '研发' }}
                 </BaseButton>
                 <BaseButton
                   v-if="r.state === 4"
                   size="sm"
                   variant="secondary"
                   :loading="operating"
-                  @click="runAction('recipes', '/api/restaurant/recipes/action', { action: 'speed_up', dishId: r.dishId, count: 1 }, `加速研发 #${r.dishId}`)"
+                  @click="runAction('recipes', '/api/restaurant/recipes/action', { action: 'speed_up', dishId: r.dishId, count: 1 }, `加速研发 ${r.dishName || `#${r.dishId}`}`)"
                 >
                   加速×1
                 </BaseButton>
@@ -742,7 +749,7 @@ onMounted(() => {
                   size="sm"
                   variant="secondary"
                   :loading="operating"
-                  @click="runAction('recipes', '/api/restaurant/recipes/action', { action: 'reveal', dishId: r.dishId }, `揭示配方 #${r.dishId}`)"
+                  @click="runAction('recipes', '/api/restaurant/recipes/action', { action: 'reveal', dishId: r.dishId }, `揭示配方 ${r.dishName || `#${r.dishId}`}`)"
                 >
                   揭示配方
                 </BaseButton>
@@ -878,7 +885,7 @@ onMounted(() => {
                   <div class="font-medium text-gray-800 dark:text-gray-200">{{ c.name }}</div>
                   <div class="text-gray-500 dark:text-gray-400">
                     {{ c.state === 1 ? '空闲可雇' : (c.state === 2 ? '工作中' : '冷却中') }}
-                    <span v-if="c.hireCosts?.[0]"> · 起薪 {{ c.hireCosts[0].wage }}</span>
+                    <span v-if="c.hireCosts?.[0]"> · {{ c.hireCosts[0].tierName || `${Math.round(c.hireCosts[0].hireSec / 3600)}小时` }} · 起薪 {{ c.hireCosts[0].wage }}</span>
                   </div>
                 </div>
                 <BaseButton
@@ -970,6 +977,7 @@ onMounted(() => {
                 <div>
                   <span class="font-medium text-gray-800 dark:text-gray-200">{{ f.name }}</span>
                   <span class="ml-2 text-gray-500 dark:text-gray-400">Lv.{{ f.level }}</span>
+                  <span v-if="f.zoneName" class="ml-2 rounded bg-gray-100 px-1 py-0.5 text-[11px] text-gray-600 dark:bg-gray-700 dark:text-gray-300">{{ f.zoneName }}</span>
                 </div>
                 <BaseButton
                   size="sm"

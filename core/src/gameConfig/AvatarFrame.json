@@ -320,5 +320,33 @@
     "desc": "雪乡围炉活动获取",
     "obtain_method": "限时活动获得",
     "priority": 2
+  },
+  {
+    "id": 2171,
+    "type": "头像框",
+    "priority": 30,
+    "platform": 0,
+    "name": "开业大吉头像框",
+    "content": "开业大吉活动限定",
+    "icon_res": "gui/texture/avatarDetail/img_avatar_rst/spriteFrame",
+    "style_res": null,
+    "style_decoration_res": null,
+    "event_open": 1,
+    "obtain_method": "限时活动获得",
+    "active": 1
+  },
+  {
+    "id": 401013,
+    "type": "铭牌",
+    "priority": 14,
+    "platform": 0,
+    "name": "开业大吉铭牌",
+    "content": "开业大吉活动获取。",
+    "icon_res": "gui/texture/nameplate/icon/icon_nameplate_rst_1/spriteFrame",
+    "style_res": "[\"gui/texture/nameplate/detail/img_nameplate_rst_1/spriteFrame\",\"gui/texture/nameplate/detail/img_nameplate_rst_1_1/spriteFrame\"]",
+    "style_decoration_res": "\n  [\n    { \"type\": 1, \"path\": \"gui/texture/nameplate/decoration/img_nameplate_decoration_rst_1/spriteFrame\", \"x\":140, \"y\": -2, \"scale_x\": 100, \"scale_y\": 100 },\n    { \"type\": 2, \"path\": \"gui/texture/nameplate/decoration/img_nameplate_decoration_rst_1/spriteFrame\", \"x\": 60.4, \"y\": -2, \"scale_x\": 100, \"scale_y\": 100 },\n    { \"type\": 3, \"path\": \"gui/texture/nameplate/decoration/img_nameplate_decoration_rst_1/spriteFrame\", \"x\": -38.9, \"y\": -2, \"scale_x\": 87, \"scale_y\": 87 },\n    { \"type\": 4, \"path\": \"gui/texture/nameplate/decoration/img_nameplate_decoration_rst_1/spriteFrame\", \"x\": 51.5, \"y\": -2, \"scale_x\": 87, \"scale_y\": 87 },\n    { \"type\": 5, \"path\": \"gui/texture/nameplate/decoration/img_nameplate_decoration_rst_1/spriteFrame\", \"x\": -57.5, \"y\": -2, \"scale_x\": 87, \"scale_y\": 87 },\n    { \"type\": 6, \"path\": \"gui/texture/nameplate/decoration/img_nameplate_decoration_rst_1/spriteFrame\", \"x\": 134.5, \"y\": -2, \"scale_x\": 87, \"scale_y\": 87 }\n  ]",
+    "event_open": 1,
+    "obtain_method": "限时活动获得",
+    "active": 1
   }
 ]

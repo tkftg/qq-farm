@@ -17,6 +17,7 @@ const { getAutomation } = require('../models/store');
 const { getUserState } = require('../utils/network');
 const { recordEvent } = require('./daily-events');
 const api = require('./restaurant-api');
+const { getDishName } = require('./restaurant-analyzer');
 
 const VISIT_COOLDOWN_MS = 5 * 60_000;
 const MAX_FRIENDS_PER_ROUND = 5;
@@ -153,7 +154,7 @@ async function checkFriendRestaurants(options = {}) {
                 if (!picked) continue;
                 await api.dispatchStudy(gid, toNum(picked.dish_id), hostType);
                 studied += 1;
-                logVisit(`已派驻到好友 ${friend.name || gid} 餐厅学艺（菜品 #${toNum(picked.dish_id)}）`, {
+                logVisit(`已派驻到好友 ${friend.name || gid} 餐厅学艺（${getDishName(picked.dish_id)}）`, {
                     event: '餐厅派驻学艺', hostGid: gid, dishId: toNum(picked.dish_id),
                 });
                 break;

@@ -185,7 +185,8 @@ async function addOwnDogFood(foodId, count = 1) {
   invalidatePanelBagCache();
   const reply = types.DogAddFoodReply.decode(body);
   const foodLastSec = toNum(reply?.food_last_sec);
-  logger.info(`补充看家犬狗粮 #${fid} ×${cnt}，剩余粮时长 ${foodLastSec}s`);
+  const foodMeta = getItemById(fid);
+  logger.info(`补充看家犬狗粮 ${foodMeta?.name || `#${fid}`} ×${cnt}，剩余粮时长 ${foodLastSec}s`);
   return { ok: true, foodId: fid, count: cnt, foodLastSec };
 }
 

@@ -69,7 +69,7 @@ async function activeEnvironment(equipped) {
   if (!effect || !equipped.skins.length) return null;
   const { effect_type_params: params } = await skins('GetSkinEffectTypeParams');
   // protobufjs 的 int64 map 键可能为 8 字节 little-endian 字符串。
-  const mode = Number((params['1'] || params['\x01' + '\0'.repeat(7)])?.param1_int || 1);
+  const mode = Number((params['1'] || params[`\x01${'\0'.repeat(7)}`])?.param1_int || 1);
   return [1, 2, 3].includes(mode) ? { setId: String(effect.set_id), mode } : null;
 }
 
@@ -110,7 +110,14 @@ module.exports = {
   },
   async dogList() {
     const info = await dogs('GetDogInfo');
-    return { ...info, foods: info.foods.map(x => ({ ...x, ...itemInfo(x.id) })) };
+    return {
+      ...info,
+      foods: (info.foods || []).map(x => ({ ...x, ...itemInfo(x.id) })),
+      dogs: (info.dogs || []).map(d => ({
+        ...d,
+        available_skins: (d.available_skins || []).map(s => ({ ...s, ...itemInfo(s.id) })),
+      })),
+    };
   },
   async dogSkin(p) {
     const skin = p.skin === '0' ? '0' : id(p.skin);

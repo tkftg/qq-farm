@@ -196,7 +196,7 @@ function parseOpeningSigninNode(entry, nowSec) {
     };
 }
 
-function normalizeGrowthFundTier(tier, groupUnlocked) {
+function normalizeGrowthFundTier(tier, groupUnlocked, isFreeGroup = false) {
     const tierId = toNum(tier && tier.tier_id);
     const groupId = toNum(tier && tier.group_id);
     const state = toNum(tier && tier.state);
@@ -209,17 +209,21 @@ function normalizeGrowthFundTier(tier, groupUnlocked) {
     const reached = tier && tier.reached === true
         ? true
         : (conditions.length > 0 ? conditions.every(c => c.reached || (c.targetValue > 0 && c.currentValue >= c.targetValue)) : state >= 1);
-    const freeRewards = normalizeItems(tier && tier.free_reward);
-    const paidRewards = normalizeItems(tier && tier.reward);
-    const freeClaimed = !!(tier && tier.free_claimed);
+    const rawFreeRewards = normalizeItems(tier && tier.free_reward);
+    const rawPaidRewards = normalizeItems(tier && tier.reward);
+    // 1.19.0.2 多分组爆单计划中 group_id === 1 为免费基础组，其奖励直接放在 tier.reward 且以 paid_claimed 标记领取状态
+    const freeRewards = isFreeGroup && rawFreeRewards.length === 0 ? rawPaidRewards : rawFreeRewards;
+    const paidRewards = isFreeGroup && rawFreeRewards.length === 0 ? [] : rawPaidRewards;
+    const freeClaimed = isFreeGroup && rawFreeRewards.length === 0
+        ? !!(tier && (tier.free_claimed || tier.paid_claimed))
+        : !!(tier && tier.free_claimed);
     const paidClaimed = !!(tier && tier.paid_claimed);
 
     const canClaimFree = reached && freeRewards.length > 0 && !freeClaimed;
     const canClaimPaid = reached && groupUnlocked && paidRewards.length > 0 && !paidClaimed;
-    // 兼容服务端直接给 claimable 标记但未拆分 free_reward 的档位（当 groupUnlocked 为 true 或无付费成本时）
     const serverClaimable = !!(tier && tier.claimable);
     const claimableFreeOrUnlocked = canClaimFree || canClaimPaid
-        || (serverClaimable && (groupUnlocked || (freeRewards.length > 0 && !freeClaimed)));
+        || (serverClaimable && (groupUnlocked || isFreeGroup || (freeRewards.length > 0 && !freeClaimed)));
 
     return {
         tierId,
@@ -266,13 +270,15 @@ function parseBoomPlanNode(entry, nowSec) {
 
     const rootUnlocked = !!body.unlocked;
     const groups = (Array.isArray(body.groups) ? body.groups : []).map(g => {
+        const gid = toNum(g.group_id);
+        const isFreeGroup = gid === 1;
         const unlocked = !!(g.unlocked || rootUnlocked);
         const tiers = (Array.isArray(g.tiers) ? g.tiers : [])
-            .map(t => normalizeGrowthFundTier(t, unlocked))
+            .map(t => normalizeGrowthFundTier(t, unlocked, isFreeGroup))
             .sort((a, b) => a.tierId - b.tierId);
         return {
-            groupId: toNum(g.group_id),
-            unlocked,
+            groupId: gid,
+            unlocked: unlocked || isFreeGroup,
             level: toNum(g.level),
             hasClaimableReward: !!g.has_claimable_reward || tiers.some(t => t.claimable),
             tiers,
