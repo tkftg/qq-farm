@@ -11,6 +11,7 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useAccountStore } from '@/stores/account'
 import { useBagStore } from '@/stores/bag'
 import { usePastureStore } from '@/stores/pasture'
+import { useRestaurantStore } from '@/stores/restaurant'
 import { useStatusStore } from '@/stores/status'
 import { useToastStore } from '@/stores/toast'
 import { computeExpGap, formatExpRate, formatUpgradeEta } from '@/utils/exp-efficiency'
@@ -20,6 +21,7 @@ const statusStore = useStatusStore()
 const accountStore = useAccountStore()
 const bagStore = useBagStore()
 const pastureStore = usePastureStore()
+const restaurantStore = useRestaurantStore()
 const toastStore = useToastStore()
 
 const {
@@ -147,6 +149,9 @@ const allLogs = computed(() => {
 const modules = [
   { label: '全部模块', value: '' },
   { label: '农场', value: 'farm' },
+  { label: '牧场', value: 'pasture' },
+  { label: '餐厅', value: 'restaurant' },
+  { label: '宠物旅行', value: 'pet_travel' },
   { label: '好友', value: 'friend' },
   { label: '仓库', value: 'warehouse' },
   { label: '任务', value: 'task' },
@@ -290,6 +295,91 @@ async function refreshPasture() {
   await pastureStore.fetchTasks(currentAccountId.value)
 }
 useIntervalFn(refreshPasture, PASTURE_POLL_MS, { immediate: false })
+
+// ── 餐厅概览 ──
+const { data: restaurantData } = storeToRefs(restaurantStore)
+
+const restaurantLevel = computed(() => Number(restaurantData.value?.profile?.level || 0))
+const restaurantPendingCount = computed(() => {
+  const d = restaurantData.value
+  if (!d?.created)
+    return 0
+  return Number(d.orders?.readyCount || 0)
+    + Number(d.social?.trashCount || 0)
+    + Number(d.social?.socialItemCount || 0)
+    + Number(d.employment?.unclaimedWageCount || 0)
+    + Number(d.employment?.unclaimedRewardCount || 0)
+    + Number(d.tasks?.claimableCount || 0)
+    + Number(d.pendingTrustCheckCount || 0)
+})
+
+const restaurantCards = computed(() => {
+  const d = restaurantData.value
+  const remaining = Number(d?.dishSlots?.totalRemaining || 0)
+  const capacity = Number(d?.dishSlots?.totalCapacity || 0)
+  const soldOut = Number(d?.dishSlots?.soldOutCount || 0)
+  const cleanCount = Number(d?.social?.trashCount || 0) + Number(d?.social?.socialItemCount || 0)
+  const wageCount = Number(d?.employment?.unclaimedWageCount || 0) + Number(d?.employment?.unclaimedRewardCount || 0)
+  return [
+    {
+      key: 'stock',
+      label: '备菜库存',
+      value: `${remaining}/${capacity}`,
+      icon: 'i-carbon-restaurant',
+      tone: soldOut > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400',
+    },
+    {
+      key: 'orders',
+      label: '待结订单',
+      value: `${d?.orders?.readyCount || 0}/${d?.orders?.openCount || 0}`,
+      icon: 'i-carbon-receipt',
+      tone: (d?.orders?.readyCount || 0) > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-600 dark:text-gray-300',
+    },
+    {
+      key: 'clean',
+      label: '待清理',
+      value: String(cleanCount),
+      icon: 'i-carbon-clean',
+      tone: cleanCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-gray-600 dark:text-gray-300',
+    },
+    {
+      key: 'wage',
+      label: '待领薪/奖',
+      value: String(wageCount),
+      icon: 'i-carbon-currency',
+      tone: wageCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-gray-600 dark:text-gray-300',
+    },
+    {
+      key: 'tasks',
+      label: '可领任务',
+      value: `${d?.tasks?.claimableCount || 0}/${d?.tasks?.total || 0}`,
+      icon: 'i-carbon-task',
+      tone: (d?.tasks?.claimableCount || 0) > 0 ? 'text-violet-600 dark:text-violet-400' : 'text-gray-600 dark:text-gray-300',
+    },
+    {
+      key: 'forecast',
+      label: '预计收益/时',
+      value: `${d?.forecast?.coinPerHour || 0}币`,
+      icon: 'i-carbon-chart-line',
+      tone: 'text-emerald-600 dark:text-emerald-400',
+    },
+  ]
+})
+
+const restaurantAllSlots = computed(() => {
+  const slots = restaurantData.value?.dishSlots
+  if (!slots)
+    return []
+  return [...(slots.main || []), ...(slots.side || [])]
+})
+
+const RESTAURANT_POLL_MS = 60_000
+async function refreshRestaurant() {
+  if (!currentAccountId.value)
+    return
+  await restaurantStore.fetchRestaurant(currentAccountId.value)
+}
+useIntervalFn(refreshRestaurant, RESTAURANT_POLL_MS, { immediate: false })
 
 const nextFarmCheck = ref('--:--:--')
 const nextPastureCheck = ref('--:--:--')
@@ -482,15 +572,17 @@ const pastureOperations = computed(() => {
 /** 今日统计（保留旧名指向农场，模板仍在用） */
 const filteredOperations = farmOperations
 
-// ── 概览分区：全部 / 只农场 / 只牧场 ──
+// ── 概览分区：全部 / 农场 / 牧场 / 餐厅 ──
 const VIEW_TABS = [
   { key: 'all', label: '全部', icon: 'i-carbon-grid' },
   { key: 'farm', label: '农场', icon: 'i-carbon-sprout' },
   { key: 'pasture', label: '牧场', icon: 'i-carbon-home' },
+  { key: 'restaurant', label: '餐厅', icon: 'i-carbon-restaurant' },
 ] as const
-const viewTab = ref<'all' | 'farm' | 'pasture'>('all')
-const showFarm = computed(() => viewTab.value !== 'pasture')
-const showPasture = computed(() => viewTab.value !== 'farm')
+const viewTab = ref<'all' | 'farm' | 'pasture' | 'restaurant'>('all')
+const showFarm = computed(() => viewTab.value === 'all' || viewTab.value === 'farm')
+const showPasture = computed(() => viewTab.value === 'all' || viewTab.value === 'pasture')
+const showRestaurant = computed(() => viewTab.value === 'all' || viewTab.value === 'restaurant')
 /** 牧场分区主体的动物实现 */
 const pastureAnimals = computed(() => pastureStore.animals)
 
@@ -926,6 +1018,7 @@ onMounted(async () => {
   syncRealtimeAccount()
   await refresh()
   void refreshPasture()
+  void refreshRestaurant()
   scrollToNewest()
 })
 
@@ -933,14 +1026,18 @@ onMounted(async () => {
 useIntervalFn(refresh, 10000)
 // Countdown timer (every 1s)
 useIntervalFn(updateCountdowns, 1000)
-// 牧场状态：切账号后立刻重拉；WS 连上后也补一次（首屏可能早于登录就绪）
+// 牧场与餐厅状态：切账号后立刻重拉；WS 连上后也补一次（首屏可能早于登录就绪）
 watch(currentAccountId, () => {
   pastureStore.clearPastureData()
+  restaurantStore.clearRestaurantData()
   void refreshPasture()
+  void refreshRestaurant()
 })
 watch(realtimeConnected, (v) => {
-  if (v)
+  if (v) {
     void refreshPasture()
+    void refreshRestaurant()
+  }
 })
 </script>
 
@@ -1004,6 +1101,12 @@ watch(realtimeConnected, (v) => {
                 class="rounded-lg bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-700 dark:bg-teal-900/30 dark:text-teal-300"
               >
                 牧场 Lv.{{ ranchLevel }}
+              </div>
+              <div
+                v-if="showRestaurant && restaurantData?.created"
+                class="rounded-lg bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+              >
+                餐厅 Lv.{{ restaurantLevel }}
               </div>
               <div class="flex items-center gap-2">
                 <div class="h-2.5 w-2.5 rounded-full" :class="status?.connection?.connected ? 'bg-green-500' : currentStatusReady ? 'bg-red-500' : 'bg-gray-300'" />
@@ -1349,7 +1452,56 @@ watch(realtimeConnected, (v) => {
           </div>
         </div>
         <div v-if="pastureSummary.capacity === 0" class="mt-2 text-xs text-gray-400">
-          还没有牧场数据。进一次游戏里的牧场，或到「个人 → 我的牧场」点刷新。
+          还没有牧场数据。进一次游戏里的牧场，或到「牧场」板块点刷新。
+        </div>
+      </div>
+
+      <!-- 餐厅概览 -->
+      <div v-if="showRestaurant" class="ui-card restaurant-overview">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="flex items-center gap-2 text-lg font-medium">
+            <div class="i-carbon-restaurant text-amber-500" />
+            <span>餐厅</span>
+            <span
+              v-if="restaurantData?.created"
+              class="rounded-lg bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+            >
+              Lv.{{ restaurantLevel }} · {{ restaurantData.cuisine?.name || '未选菜系' }}
+            </span>
+            <span
+              v-if="restaurantPendingCount > 0"
+              class="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+            >
+              待处理 {{ restaurantPendingCount }} 项
+            </span>
+          </h3>
+          <router-link
+            to="/restaurant"
+            class="flex items-center gap-1 rounded bg-gray-100 px-2.5 py-1 text-xs text-gray-600 transition dark:bg-gray-700 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-600"
+          >
+            <div class="i-carbon-arrow-right" />
+            我的餐厅
+          </router-link>
+        </div>
+        <div v-if="restaurantData?.created" class="grid grid-cols-2 gap-2">
+          <div
+            v-for="card in restaurantCards"
+            :key="card.key"
+            class="ui-subtle-panel flex items-center justify-between rounded-lg px-3 py-2"
+          >
+            <div class="flex items-center gap-2">
+              <div class="text-base" :class="[card.icon, card.tone]" />
+              <div class="text-xs text-gray-500">
+                {{ card.label }}
+              </div>
+            </div>
+            <div class="text-sm font-bold" :class="card.tone">
+              {{ card.value }}
+            </div>
+          </div>
+        </div>
+        <div v-else class="mt-2 text-xs text-gray-400">
+          {{ restaurantData && !restaurantData.created ? '当前账号尚未开通餐厅，可前往「餐厅」板块一键开店。' : '还没有餐厅数据，请等待登录就绪或前往「餐厅」板块点刷新。' }}
         </div>
       </div>
     </div>
@@ -1460,7 +1612,41 @@ watch(realtimeConnected, (v) => {
           <div v-else class="ui-subtle-panel flex flex-col items-center justify-center gap-2 rounded-lg p-10 text-center">
             <div class="i-carbon-catalog text-3xl text-gray-300" />
             <div class="text-sm text-gray-500">
-              {{ pastureSummary.capacity === 0 ? '还没有牧场数据，进一次游戏里的牧场或到「个人 → 我的牧场」刷新' : '栏位里还没有动物' }}
+              {{ pastureSummary.capacity === 0 ? '还没有牧场数据，进一次游戏里的牧场或到「牧场」板块刷新' : '栏位里还没有动物' }}
+            </div>
+          </div>
+        </div>
+
+        <!-- 餐厅分区主体：菜品槽位库存 -->
+        <div v-if="showRestaurant" class="ui-card flex flex-1 flex-col">
+          <h3 class="mb-3 flex items-center gap-2 text-lg font-medium">
+            <div class="i-carbon-restaurant text-amber-500" />
+            <span>餐厅菜品槽位</span>
+            <span v-if="restaurantData?.created" class="ml-auto text-xs text-gray-400 font-normal">
+              总库存 {{ restaurantData.dishSlots?.totalRemaining || 0 }} / {{ restaurantData.dishSlots?.totalCapacity || 0 }}
+            </span>
+          </h3>
+          <div v-if="restaurantData?.created && restaurantAllSlots.length" class="max-h-[420px] overflow-y-auto pr-1 space-y-1.5">
+            <div
+              v-for="slot in restaurantAllSlots"
+              :key="`${slot.slotType}-${slot.slotId}`"
+              class="ui-subtle-panel flex items-center gap-3 rounded-lg px-3 py-2"
+            >
+              <span class="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">{{ slot.slotTypeLabel }} #{{ slot.slotId }}</span>
+              <span class="min-w-0 flex-1 truncate text-sm text-gray-700 dark:text-gray-200">
+                {{ !slot.unlocked ? '未解锁' : (slot.dishId > 0 ? (slot.dishName || `菜品 #${slot.dishId}`) : '未上架') }}
+              </span>
+              <span v-if="slot.soldOut" class="shrink-0 text-xs text-rose-500 font-medium">已售罄</span>
+              <span v-else-if="slot.lowStock" class="shrink-0 text-xs text-amber-500 font-medium">低库存</span>
+              <span class="w-16 shrink-0 text-right text-xs text-gray-500 font-mono">
+                {{ slot.remaining }}/{{ slot.capacity }}
+              </span>
+            </div>
+          </div>
+          <div v-else class="ui-subtle-panel flex flex-col items-center justify-center gap-2 rounded-lg p-10 text-center">
+            <div class="i-carbon-restaurant text-3xl text-gray-300" />
+            <div class="text-sm text-gray-500">
+              {{ restaurantData && !restaurantData.created ? '尚未开通餐厅，可前往「餐厅」板块开店' : '暂无餐厅菜品槽位数据' }}
             </div>
           </div>
         </div>
@@ -1507,6 +1693,49 @@ watch(realtimeConnected, (v) => {
               <div class="text-sm font-bold 2xl:text-base">
                 {{ val }}
               </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 今日摘要 · 餐厅 -->
+        <div v-if="showRestaurant" class="ui-card flex-1">
+          <h3 class="mb-3 flex items-center gap-2 text-lg font-medium">
+            <div class="i-carbon-restaurant text-amber-500" />
+            <span>经营摘要 · 餐厅</span>
+          </h3>
+          <div v-if="!restaurantData?.created" class="ui-subtle-panel flex flex-col items-center justify-center gap-3 rounded-lg p-8 text-center">
+            <div class="i-carbon-restaurant text-3xl text-gray-300" />
+            <div class="text-sm text-gray-600 font-medium dark:text-gray-300">
+              {{ restaurantData ? '当前账号尚未开通餐厅' : '正在等待餐厅数据' }}
+            </div>
+            <router-link to="/restaurant" class="text-xs text-amber-600 underline dark:text-amber-400">
+              前往餐厅板块 →
+            </router-link>
+          </div>
+          <div v-else class="grid grid-cols-2 gap-2 2xl:gap-3">
+            <div class="ui-subtle-panel flex items-center justify-between rounded-lg px-3 py-2">
+              <span class="text-xs text-gray-500">装扮等级 / 总分</span>
+              <span class="text-sm font-bold text-amber-600 dark:text-amber-400">Lv.{{ restaurantData.score?.decorLevel || 0 }} · {{ restaurantData.score?.totalScore || 0 }}</span>
+            </div>
+            <div class="ui-subtle-panel flex items-center justify-between rounded-lg px-3 py-2">
+              <span class="text-xs text-gray-500">每小时经验</span>
+              <span class="text-sm font-bold text-emerald-600 dark:text-emerald-400">{{ restaurantData.forecast?.expPerHour || 0 }}</span>
+            </div>
+            <div class="ui-subtle-panel flex items-center justify-between rounded-lg px-3 py-2">
+              <span class="text-xs text-gray-500">菜谱掌握 / 可研</span>
+              <span class="text-sm font-bold">{{ restaurantData.cuisine?.masteredCount || 0 }} / {{ restaurantData.cuisine?.researchableCount || 0 }}</span>
+            </div>
+            <div class="ui-subtle-panel flex items-center justify-between rounded-lg px-3 py-2">
+              <span class="text-xs text-gray-500">在岗员工</span>
+              <span class="text-sm font-bold">{{ restaurantData.staffs?.length || 0 }}/{{ restaurantData.maxStaffs || 0 }}</span>
+            </div>
+            <div class="ui-subtle-panel flex items-center justify-between rounded-lg px-3 py-2">
+              <span class="text-xs text-gray-500">外派学艺 / 偷师</span>
+              <span class="text-sm font-bold">{{ restaurantData.study?.activeCount || 0 }} / {{ restaurantData.learners?.length || 0 }}</span>
+            </div>
+            <div class="ui-subtle-panel flex items-center justify-between rounded-lg px-3 py-2">
+              <span class="text-xs text-gray-500">每日礼包 / 分享</span>
+              <span class="text-sm font-bold">{{ restaurantData.daily?.benefit?.done ? '已领' : '待领' }} / {{ restaurantData.daily?.share?.done ? '已领' : '待领' }}</span>
             </div>
           </div>
         </div>

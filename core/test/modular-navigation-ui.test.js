@@ -68,3 +68,12 @@ test('活动中心按农场活动、餐厅活动、宠物旅行活动分板块�
   assert.match(restaurantActPanel, /restaurant_activity_boom_plan/);
   assert.match(restaurantActPanel, /restaurant_activity_reunion/);
 });
+
+test('首页概览包含餐厅分区、餐厅概览卡片与餐厅经营摘要', () => {
+  const dashboardView = readWebFile('views/Dashboard.vue');
+  assert.match(dashboardView, /useRestaurantStore/);
+  assert.match(dashboardView, /key:\s*'restaurant',\s*label:\s*'餐厅'/);
+  assert.match(dashboardView, /restaurant-overview/);
+  assert.match(dashboardView, /餐厅菜品槽位/);
+  assert.match(dashboardView, /经营摘要 · 餐厅/);
+});
