@@ -3,28 +3,35 @@
 //   - 2026-10-09 星砂 / 七夕类旧活动页面停用（历史协议解析仍在 activity 服务里）
 //   - 2026-10-15 S3 萌宠 / 秋祈良愿 / 快乐不独享 随 S4 轮换下架
 //   - 2026-11-16 奶茶热销中（S4）结算期结束后退役（core/archive/milk-tea/）
+import type { RestaurantActivitySubKey } from '@/components/activity/RestaurantActivitiesPanel.vue'
 import type { InviteGiftQueryKind, MapleMarketQueryKind, SnowAutomationKey } from '@/stores/activity'
 import { useNow } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import InviteGiftActivityPanel from '@/components/activity/InviteGiftActivityPanel.vue'
 import MapleMarketActivityPanel from '@/components/activity/MapleMarketActivityPanel.vue'
 import PlumWineActivityPanel from '@/components/activity/PlumWineActivityPanel.vue'
+import RestaurantActivitiesPanel from '@/components/activity/RestaurantActivitiesPanel.vue'
 import SnowVillageActivityPanel from '@/components/activity/SnowVillageActivityPanel.vue'
 import TravelBattlePassPanel from '@/components/activity/TravelBattlePassPanel.vue'
 import AdminActivityUpdatePanel from '@/components/admin/AdminActivityUpdatePanel.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountStore } from '@/stores/account'
 import { useActivityStore } from '@/stores/activity'
+import { useRestaurantStore } from '@/stores/restaurant'
 import { useSettingStore } from '@/stores/setting'
 import { useUserStore } from '@/stores/user'
 
+const route = useRoute()
 const accountStore = useAccountStore()
 const activityStore = useActivityStore()
+const restaurantStore = useRestaurantStore()
 const settingStore = useSettingStore()
 const userStore = useUserStore()
 const { currentAccountId, currentAccount } = storeToRefs(accountStore)
 const { settings } = storeToRefs(settingStore)
+const { activities: restaurantActivities, subLoading: restaurantActLoading } = storeToRefs(restaurantStore)
 const {
   mapleMarketActivity,
   mapleMarketLoading,
@@ -55,9 +62,12 @@ const {
   inviteGiftQueries,
 } = storeToRefs(activityStore)
 
+type ActivityModuleKey = 'farm' | 'restaurant' | 'pet-travel'
 type ActivityTabKey = 'snow-village' | 'plum-wine' | 'invite-gift' | 'travel-battle-pass' | 'maple-market'
 
+const activeModule = ref<ActivityModuleKey>('farm')
 const activeTab = ref<ActivityTabKey>('snow-village')
+const activeRestaurantSubKey = ref<RestaurantActivitySubKey>('all')
 const showExpiredActivities = ref(false)
 const showActivityAnalysis = ref(false)
 const actionFeedback = ref<{ ok: boolean, message: string } | null>(null)
@@ -104,6 +114,8 @@ watch(now, (current, previous) => {
 const allTabs = computed(() => [
   {
     key: 'snow-village' as ActivityTabKey,
+    module: 'farm' as ActivityModuleKey,
+    moduleLabel: '农场',
     label: '雪乡围炉',
     icon: 'i-carbon-snow-scattered',
     badge: snowVillageActivity.value?.shareReward?.open && snowVillageActivity.value.shareReward.hasClaimableMilestone
@@ -117,6 +129,8 @@ const allTabs = computed(() => [
   },
   {
     key: 'plum-wine' as ActivityTabKey,
+    module: 'farm' as ActivityModuleKey,
+    moduleLabel: '农场',
     label: '琼酿换万金',
     icon: 'i-carbon-drink-02',
     badge: plumWineActivity.value?.dailySignin?.claimable ? '可领' : '',
@@ -126,6 +140,8 @@ const allTabs = computed(() => [
   },
   {
     key: 'invite-gift' as ActivityTabKey,
+    module: 'farm' as ActivityModuleKey,
+    moduleLabel: '农场',
     label: '邀友兑好礼',
     icon: 'i-carbon-user-follow',
     badge: inviteGiftActivity.value?.inviteGift?.hasClaimable
@@ -136,7 +152,20 @@ const allTabs = computed(() => [
     loading: inviteGiftLoading.value,
   },
   {
+    key: 'maple-market' as ActivityTabKey,
+    module: 'farm' as ActivityModuleKey,
+    moduleLabel: '农场',
+    label: '以薯换福',
+    icon: 'i-carbon-gift',
+    badge: '',
+    state: activityState(mapleMarketActivity.value, mapleMarketRetired.value),
+    error: mapleMarketError.value,
+    loading: mapleMarketLoading.value,
+  },
+  {
     key: 'travel-battle-pass' as ActivityTabKey,
+    module: 'pet-travel' as ActivityModuleKey,
+    moduleLabel: '宠物旅行',
     label: '川蜀纪行',
     icon: 'i-carbon-compass',
     badge: travelBattlePassActivity.value?.fund?.hasClaimable
@@ -146,24 +175,89 @@ const allTabs = computed(() => [
     error: travelBattlePassError.value,
     loading: travelBattlePassLoading.value,
   },
+])
+
+const restaurantSubTabs = computed(() => [
   {
-    key: 'maple-market' as ActivityTabKey,
-    label: '以薯换福',
-    icon: 'i-carbon-gift',
-    badge: '',
-    state: activityState(mapleMarketActivity.value, mapleMarketRetired.value),
-    error: mapleMarketError.value,
-    loading: mapleMarketLoading.value,
+    key: 'all' as RestaurantActivitySubKey,
+    label: '全部餐厅活动',
+    claimable: 0,
+  },
+  {
+    key: 'opening-signin' as RestaurantActivitySubKey,
+    label: '开业大吉',
+    claimable: Number(restaurantActivities.value?.openingSignin?.claimableCount || 0),
+  },
+  {
+    key: 'boom-plan' as RestaurantActivitySubKey,
+    label: '爆单计划',
+    claimable: Number(restaurantActivities.value?.boomPlan?.claimableCount || 0)
+      + Number(restaurantActivities.value?.boomPlan?.pendingGifts?.length || 0),
+  },
+  {
+    key: 'reunion' as RestaurantActivitySubKey,
+    label: '餐厅相聚',
+    claimable: Number(restaurantActivities.value?.reunion?.claimableCount || 0),
+  },
+  {
+    key: 'newbie-redpack' as RestaurantActivitySubKey,
+    label: '新手红包',
+    claimable: Number(restaurantActivities.value?.newbieRedpack?.claimableCount || 0),
   },
 ])
 
-const hiddenExpiredCount = computed(() => allTabs.value.filter(t => t.state === 'ended').length)
-const failedTabs = computed(() => allTabs.value.filter(t => t.error && !t.loading))
+const restaurantClaimableTotal = computed(() =>
+  restaurantSubTabs.value.reduce((acc, item) => acc + item.claimable, 0),
+)
+
+const moduleSections = computed(() => {
+  const farmOpen = allTabs.value.filter(t => t.module === 'farm' && (t.state === 'open' || (showExpiredActivities.value && t.state === 'ended')))
+  const travelOpen = allTabs.value.filter(t => t.module === 'pet-travel' && (t.state === 'open' || (showExpiredActivities.value && t.state === 'ended')))
+  const farmHasClaim = farmOpen.some(t => Boolean(t.badge))
+  const travelHasClaim = travelOpen.some(t => Boolean(t.badge))
+  const rstActiveCount = [
+    restaurantActivities.value?.openingSignin?.found,
+    restaurantActivities.value?.boomPlan?.found,
+    restaurantActivities.value?.reunion?.found,
+    restaurantActivities.value?.newbieRedpack?.found,
+  ].filter(Boolean).length
+
+  return [
+    {
+      key: 'farm' as ActivityModuleKey,
+      label: '农场活动',
+      icon: 'i-carbon-sprout',
+      count: farmOpen.length,
+      badge: farmHasClaim ? '有可领' : '',
+      tone: 'text-emerald-600 dark:text-emerald-400',
+    },
+    {
+      key: 'restaurant' as ActivityModuleKey,
+      label: '餐厅活动',
+      icon: 'i-carbon-restaurant',
+      count: rstActiveCount,
+      badge: restaurantClaimableTotal.value > 0 ? `可领${restaurantClaimableTotal.value}` : '',
+      tone: 'text-amber-600 dark:text-amber-400',
+    },
+    {
+      key: 'pet-travel' as ActivityModuleKey,
+      label: '宠物旅行活动',
+      icon: 'i-carbon-compass',
+      count: travelOpen.length,
+      badge: travelHasClaim ? '有可领' : '',
+      tone: 'text-sky-600 dark:text-sky-400',
+    },
+  ]
+})
+
+const hiddenExpiredCount = computed(() => allTabs.value.filter(t => t.module === activeModule.value && t.state === 'ended').length)
+const failedTabs = computed(() => allTabs.value.filter(t => t.module === activeModule.value && t.error && !t.loading))
 const visibleTabs = computed(() => allTabs.value.filter(t =>
-  t.state === 'open' || (showExpiredActivities.value && t.state === 'ended'),
+  t.module === activeModule.value
+  && (t.state === 'open' || (showExpiredActivities.value && t.state === 'ended')),
 ))
 const selectedTab = computed(() => visibleTabs.value.find(t => t.key === activeTab.value))
-const anyActivityLoading = computed(() => allTabs.value.some(t => t.loading))
+const anyActivityLoading = computed(() => allTabs.value.some(t => t.loading) || restaurantActLoading.value)
 const pickerGridClass = computed(() => {
   const count = visibleTabs.value.length
   if (count <= 1)
@@ -175,7 +269,13 @@ const pickerGridClass = computed(() => {
   return 'grid-cols-2 lg:grid-cols-4'
 })
 
-watch(visibleTabs, (tabs) => {
+watch(() => route.query.module, (mod) => {
+  const val = String(mod || '').trim()
+  if (val === 'farm' || val === 'restaurant' || val === 'pet-travel')
+    activeModule.value = val
+}, { immediate: true })
+
+watch([visibleTabs, activeModule], ([tabs]) => {
   if (!tabs.length)
     return
   if (!tabs.some(t => t.key === activeTab.value))
@@ -196,6 +296,7 @@ async function loadAllActivities(accountId: string, options: { force?: boolean }
     activityStore.fetchInviteGiftActivity(accountId, options),
     activityStore.fetchTravelBattlePassActivity(accountId, options),
     activityStore.fetchMapleMarketActivity(accountId, options),
+    restaurantStore.fetchSubPanel(accountId, 'activities'),
   ])
 }
 
@@ -254,6 +355,10 @@ function refreshActivity() {
   if (!currentAccountId.value)
     return
   actionFeedback.value = null
+  if (activeModule.value === 'restaurant') {
+    void restaurantStore.fetchSubPanel(currentAccountId.value, 'activities')
+    return
+  }
   if (!visibleTabs.value.length) {
     void loadAllActivities(currentAccountId.value, { force: true })
     return
@@ -519,7 +624,7 @@ async function handleToggleTravelAuto(value: boolean) {
               活动中心
             </h1>
             <div class="mt-1 text-sm text-gray-500">
-              当前账号 {{ currentAccount?.name || '未选择' }} · 查看与操作进行中的限时活动
+              当前账号 {{ currentAccount?.name || '未选择' }} · 按农场、餐厅、宠物旅行板块分类管理限时活动
             </div>
           </div>
         </div>
@@ -567,117 +672,177 @@ async function handleToggleTravelAuto(value: boolean) {
       请先选择账号，再查看活动数据。
     </div>
     <template v-else>
-      <div v-if="failedTabs.length" class="panel-frame flex flex-wrap items-center justify-between gap-3 p-4 text-sm" role="alert">
-        <div>
-          <p v-for="tab in failedTabs" :key="tab.key">
-            {{ tab.label }} · {{ tab.error }}
-          </p>
-        </div>
-        <BaseButton size="sm" variant="secondary" :loading="anyActivityLoading" @click="refreshAll">
-          重新读取
-        </BaseButton>
-      </div>
-      <div v-if="visibleTabs.length" class="activity-picker grid gap-4" :class="pickerGridClass">
-        <BaseButton
-          v-for="tab in visibleTabs"
-          :key="tab.key"
-          :aria-pressed="activeTab === tab.key"
-          variant="secondary"
-          size="sm"
-          @click="activeTab = tab.key"
+      <!-- 一级模块分类栏：农场活动 / 餐厅活动 / 宠物旅行活动 -->
+      <div class="segmented activity-module-tabs">
+        <button
+          v-for="mod in moduleSections"
+          :key="mod.key"
+          type="button"
+          :aria-pressed="activeModule === mod.key"
+          @click="activeModule = mod.key"
         >
-          <span class="mr-2 text-xl" :class="tab.icon" />
-          {{ tab.label }}
-          <span
-            v-if="tab.state === 'ended'"
-            class="ml-1.5 rounded-full bg-gray-200 px-1.5 py-0.5 text-[11px] text-gray-600 dark:bg-gray-700 dark:text-gray-300"
-          >
-            已结束
-          </span>
-          <span
-            v-else-if="tab.badge"
-            class="ml-1.5 rounded-full bg-emerald-500 px-1.5 py-0.5 text-[11px] text-white"
-          >
-            {{ tab.badge }}
-          </span>
-        </BaseButton>
+          <div class="flex items-center justify-center gap-2">
+            <span class="text-lg" :class="[mod.icon, activeModule === mod.key ? 'text-white' : mod.tone]" />
+            <span class="font-semibold">{{ mod.label }}</span>
+            <span
+              class="rounded-full px-1.5 py-0.5 text-[11px]"
+              :class="activeModule === mod.key
+                ? 'bg-white/25 text-white'
+                : 'bg-gray-200/80 text-gray-600 dark:bg-gray-700 dark:text-gray-300'"
+            >
+              {{ mod.count }}
+            </span>
+            <span
+              v-if="mod.badge"
+              class="rounded-full bg-emerald-500 px-1.5 py-0.5 text-[11px] text-white font-medium"
+            >
+              {{ mod.badge }}
+            </span>
+          </div>
+        </button>
       </div>
 
-      <div v-if="!visibleTabs.length">
-        <div v-if="anyActivityLoading" role="status" class="loading-state rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
-          正在读取限时活动数据...
+      <!-- 餐厅模块活动视图 -->
+      <template v-if="activeModule === 'restaurant'">
+        <div class="flex flex-wrap gap-2">
+          <BaseButton
+            v-for="sub in restaurantSubTabs"
+            :key="sub.key"
+            :aria-pressed="activeRestaurantSubKey === sub.key"
+            :variant="activeRestaurantSubKey === sub.key ? 'primary' : 'secondary'"
+            size="sm"
+            @click="activeRestaurantSubKey = sub.key"
+          >
+            <span>{{ sub.label }}</span>
+            <span
+              v-if="sub.claimable > 0"
+              class="ml-1.5 rounded-full bg-emerald-500 px-1.5 py-0.5 text-[11px] text-white"
+            >
+              {{ sub.claimable }}
+            </span>
+          </BaseButton>
         </div>
-        <div v-else-if="!failedTabs.length" class="empty-state panel-frame p-10 text-center text-sm text-gray-500">
-          <p>当前暂无进行中的限时活动。</p>
-        </div>
-      </div>
 
-      <div v-else-if="selectedTab?.state === 'ended'" class="empty-state panel-frame p-8 text-center text-sm">
-        {{ selectedTab.label }} 已结束
-      </div>
-      <SnowVillageActivityPanel
-        v-else-if="activeTab === 'snow-village' && snowVillageActivity"
-        :key="currentAccountId"
-        :activity="snowVillageActivity"
-        :automation="settings?.automation"
-        :request="handleSnowVillageOperate"
-        :loading="snowVillageLoading"
-        :operating="snowVillageOperating"
-        :auto-claim-milestones="settings?.automation?.snow_village_auto_claim_milestones !== false"
-        :auto-saving="snowVillageAutoSaving"
-        :history-records="snowVillageHistory"
-        :share-logs="snowVillageShareLogs"
-        @option="handleToggleSnowVillageAuto"
-        @refresh="refreshActivity"
-        @operate="handleSnowVillageOperate"
-        @toggle-auto="handleToggleSnowVillageAuto"
-      />
-      <PlumWineActivityPanel
-        v-else-if="activeTab === 'plum-wine' && plumWineActivity"
-        :activity="plumWineActivity"
-        :loading="plumWineLoading"
-        :operating="plumWineOperating"
-        :auto-claim-seed="settings.automation.plum_wine_auto_claim_seed !== false"
-        :auto-saving="plumWineAutoSaving"
-        @refresh="refreshActivity"
-        @operate="handlePlumWineOperate"
-        @toggle-auto="handleTogglePlumWineAuto"
-      />
-      <InviteGiftActivityPanel
-        v-else-if="activeTab === 'invite-gift' && inviteGiftActivity"
-        :activity="inviteGiftActivity"
-        :loading="inviteGiftLoading"
-        :operating="inviteGiftOperating"
-        :queries="inviteGiftQueries"
-        @refresh="refreshActivity"
-        @operate="handleInviteGiftOperate"
-        @query="handleInviteGiftQuery"
-      />
-      <TravelBattlePassPanel
-        v-else-if="activeTab === 'travel-battle-pass' && travelBattlePassActivity"
-        :activity="travelBattlePassActivity"
-        :loading="travelBattlePassLoading"
-        :operating="travelBattlePassOperating"
-        :auto-claim="settings.automation.travel_battle_pass_auto_claim === true"
-        :auto-saving="travelAutoSaving"
-        @refresh="refreshActivity"
-        @operate="handleTravelOperate"
-        @toggle-auto="handleToggleTravelAuto"
-      />
-      <MapleMarketActivityPanel
-        v-else-if="activeTab === 'maple-market' && mapleMarketActivity"
-        :activity="mapleMarketActivity"
-        :loading="mapleMarketLoading"
-        :operating="mapleMarketOperating"
-        :queries="mapleMarketQueries"
-        :auto-claim-seed="settings.automation.maple_market_auto_claim_seed === true"
-        :auto-share-boost="settings.automation.maple_market_auto_share_boost === true"
-        :auto-saving="mapleAutoSaving"
-        @refresh="refreshActivity"
-        @query="handleQuery"
-        @operate="handleOperate"
-        @toggle-auto="handleToggleMapleAuto"
-      />
+        <RestaurantActivitiesPanel :active-sub-key="activeRestaurantSubKey" />
+      </template>
+
+      <!-- 农场 / 宠物旅行模块活动视图 -->
+      <template v-else>
+        <div v-if="failedTabs.length" class="panel-frame flex flex-wrap items-center justify-between gap-3 p-4 text-sm" role="alert">
+          <div>
+            <p v-for="tab in failedTabs" :key="tab.key">
+              {{ tab.label }} · {{ tab.error }}
+            </p>
+          </div>
+          <BaseButton size="sm" variant="secondary" :loading="anyActivityLoading" @click="refreshAll">
+            重新读取
+          </BaseButton>
+        </div>
+        <div v-if="visibleTabs.length" class="activity-picker grid gap-4" :class="pickerGridClass">
+          <BaseButton
+            v-for="tab in visibleTabs"
+            :key="tab.key"
+            :aria-pressed="activeTab === tab.key"
+            variant="secondary"
+            size="sm"
+            @click="activeTab = tab.key"
+          >
+            <span class="mr-1.5 text-lg" :class="tab.icon" />
+            <span class="mr-1.5 rounded px-1.5 py-0.5 text-[10px] font-semibold" :class="tab.module === 'farm' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'">
+              {{ tab.moduleLabel }}
+            </span>
+            {{ tab.label }}
+            <span
+              v-if="tab.state === 'ended'"
+              class="ml-1.5 rounded-full bg-gray-200 px-1.5 py-0.5 text-[11px] text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+            >
+              已结束
+            </span>
+            <span
+              v-else-if="tab.badge"
+              class="ml-1.5 rounded-full bg-emerald-500 px-1.5 py-0.5 text-[11px] text-white"
+            >
+              {{ tab.badge }}
+            </span>
+          </BaseButton>
+        </div>
+
+        <div v-if="!visibleTabs.length">
+          <div v-if="anyActivityLoading" role="status" class="loading-state rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+            正在读取{{ activeModule === 'farm' ? '农场' : '宠物旅行' }}限时活动数据...
+          </div>
+          <div v-else-if="!failedTabs.length" class="empty-state panel-frame p-10 text-center text-sm text-gray-500">
+            <p>当前「{{ activeModule === 'farm' ? '农场' : '宠物旅行' }}」板块暂无进行中的限时活动。</p>
+          </div>
+        </div>
+
+        <div v-else-if="selectedTab?.state === 'ended'" class="empty-state panel-frame p-8 text-center text-sm">
+          {{ selectedTab.label }} 已结束
+        </div>
+        <SnowVillageActivityPanel
+          v-else-if="activeTab === 'snow-village' && snowVillageActivity"
+          :key="currentAccountId"
+          :activity="snowVillageActivity"
+          :automation="settings?.automation"
+          :request="handleSnowVillageOperate"
+          :loading="snowVillageLoading"
+          :operating="snowVillageOperating"
+          :auto-claim-milestones="settings?.automation?.snow_village_auto_claim_milestones !== false"
+          :auto-saving="snowVillageAutoSaving"
+          :history-records="snowVillageHistory"
+          :share-logs="snowVillageShareLogs"
+          @option="handleToggleSnowVillageAuto"
+          @refresh="refreshActivity"
+          @operate="handleSnowVillageOperate"
+          @toggle-auto="handleToggleSnowVillageAuto"
+        />
+        <PlumWineActivityPanel
+          v-else-if="activeTab === 'plum-wine' && plumWineActivity"
+          :activity="plumWineActivity"
+          :loading="plumWineLoading"
+          :operating="plumWineOperating"
+          :auto-claim-seed="settings.automation.plum_wine_auto_claim_seed !== false"
+          :auto-saving="plumWineAutoSaving"
+          @refresh="refreshActivity"
+          @operate="handlePlumWineOperate"
+          @toggle-auto="handleTogglePlumWineAuto"
+        />
+        <InviteGiftActivityPanel
+          v-else-if="activeTab === 'invite-gift' && inviteGiftActivity"
+          :activity="inviteGiftActivity"
+          :loading="inviteGiftLoading"
+          :operating="inviteGiftOperating"
+          :queries="inviteGiftQueries"
+          @refresh="refreshActivity"
+          @operate="handleInviteGiftOperate"
+          @query="handleInviteGiftQuery"
+        />
+        <TravelBattlePassPanel
+          v-else-if="activeTab === 'travel-battle-pass' && travelBattlePassActivity"
+          :activity="travelBattlePassActivity"
+          :loading="travelBattlePassLoading"
+          :operating="travelBattlePassOperating"
+          :auto-claim="settings.automation.travel_battle_pass_auto_claim === true"
+          :auto-saving="travelAutoSaving"
+          @refresh="refreshActivity"
+          @operate="handleTravelOperate"
+          @toggle-auto="handleToggleTravelAuto"
+        />
+        <MapleMarketActivityPanel
+          v-else-if="activeTab === 'maple-market' && mapleMarketActivity"
+          :activity="mapleMarketActivity"
+          :loading="mapleMarketLoading"
+          :operating="mapleMarketOperating"
+          :queries="mapleMarketQueries"
+          :auto-claim-seed="settings.automation.maple_market_auto_claim_seed === true"
+          :auto-share-boost="settings.automation.maple_market_auto_share_boost === true"
+          :auto-saving="mapleAutoSaving"
+          @refresh="refreshActivity"
+          @query="handleQuery"
+          @operate="handleOperate"
+          @toggle-auto="handleToggleMapleAuto"
+        />
+      </template>
     </template>
 
     <Teleport to="body">
@@ -719,6 +884,27 @@ async function handleToggleTravelAuto(value: boolean) {
 </template>
 
 <style scoped>
+.activity-module-tabs {
+  width: 100%;
+  padding: 6px;
+  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.activity-module-tabs button {
+  min-height: 44px;
+  padding: 6px 10px;
+}
+.activity-module-tabs button[aria-pressed='true'] {
+  color: white;
+  background: var(--theme-gradient);
+  box-shadow: var(--button-shadow);
+}
+@media (max-width: 639px) {
+  .activity-module-tabs {
+    grid-template-columns: 1fr;
+  }
+}
 .activity-picker :deep(button) {
   min-height: 64px;
   justify-content: flex-start;

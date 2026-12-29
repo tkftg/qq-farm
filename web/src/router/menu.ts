@@ -17,20 +17,32 @@ export const menuRoutes: MenuItem[] = [
     component: () => import('@/views/Dashboard.vue'),
   },
   {
-    path: 'personal',
-    name: 'personal',
-    label: '个人',
-    icon: 'i-carbon-user',
-    component: () => import('@/views/Personal.vue'),
+    path: 'farm',
+    name: 'farm',
+    label: '农场',
+    icon: 'i-carbon-sprout',
+    component: () => import('@/views/Farm.vue'),
   },
   {
-    // 入口在「个人 → 我的牧场」，这里只留路由给深链接用
     path: 'pasture',
     name: 'pasture',
     label: '牧场',
     icon: 'i-carbon-home',
     component: () => import('@/views/Pasture.vue'),
-    showInNav: false,
+  },
+  {
+    path: 'restaurant',
+    name: 'restaurant',
+    label: '餐厅',
+    icon: 'i-carbon-restaurant',
+    component: () => import('@/views/Restaurant.vue'),
+  },
+  {
+    path: 'pet-travel',
+    name: 'petTravel',
+    label: '宠物旅行',
+    icon: 'i-carbon-compass',
+    component: () => import('@/views/PetTravel.vue'),
   },
   {
     path: 'friends',
@@ -47,11 +59,28 @@ export const menuRoutes: MenuItem[] = [
     component: () => import('@/views/Activity.vue'),
   },
   {
+    path: 'settings',
+    name: 'Settings',
+    label: '设置',
+    icon: 'i-carbon-settings',
+    component: () => import('@/views/Settings.vue'),
+  },
+  // 历史深链接兼容路由（已收纳进对应业务板块，不在侧边栏重复展示）
+  {
+    path: 'personal',
+    name: 'personal',
+    label: '个人',
+    icon: 'i-carbon-user',
+    component: () => import('@/views/Personal.vue'),
+    showInNav: false,
+  },
+  {
     path: 'shop',
     name: 'shop',
     label: '商城',
     icon: 'i-carbon-shopping-cart',
     component: () => import('@/views/Shop.vue'),
+    showInNav: false,
   },
   {
     path: 'illustrated',
@@ -59,6 +88,7 @@ export const menuRoutes: MenuItem[] = [
     label: '图鉴',
     icon: 'i-carbon-book',
     component: () => import('@/views/Illustrated.vue'),
+    showInNav: false,
   },
   {
     path: 'analytics',
@@ -66,13 +96,7 @@ export const menuRoutes: MenuItem[] = [
     label: '分析',
     icon: 'i-carbon-analytics',
     component: () => import('@/views/Analytics.vue'),
-  },
-  {
-    path: 'settings',
-    name: 'Settings',
-    label: '设置',
-    icon: 'i-carbon-settings',
-    component: () => import('@/views/Settings.vue'),
+    showInNav: false,
   },
   {
     path: 'wx-login-help',

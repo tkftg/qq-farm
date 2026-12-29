@@ -73,7 +73,7 @@ async function refreshMysteryOffer() {
 }
 
 function openMysteryShop() {
-  router.push({ path: '/shop', query: { tab: 'mystery' } })
+  router.push({ path: '/farm', query: { tab: 'shop', shopTab: 'mystery' } })
 }
 
 useIntervalFn(() => {

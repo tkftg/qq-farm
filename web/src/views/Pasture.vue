@@ -1,22 +1,69 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
+import PastureModuleSettingsPanel from '@/components/modules/PastureModuleSettingsPanel.vue'
 import PasturePanel from '@/components/PasturePanel.vue'
 
-/**
- * 独立路由页。日常入口在「个人 → 我的牧场」这个 tab，
- * 这里保留一份是为了深链接和旧书签还能直接打开。
- */
+const currentTab = ref<'overview' | 'settings'>('overview')
+
+const currentPanel = computed(() =>
+  currentTab.value === 'settings' ? PastureModuleSettingsPanel : PasturePanel,
+)
 </script>
 
 <template>
   <div class="page-stack">
     <div>
-      <h1 class="text-xl text-gray-900 font-semibold dark:text-gray-100">
-        牧场
+      <h1 class="flex items-center gap-2">
+        <span class="i-carbon-home text-sky-600 dark:text-sky-400" />
+        牧场板块
       </h1>
-      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-        入口在「个人 → 我的牧场」，这里保留独立地址。
+      <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+        牧场动物养殖、货架与灾害处理、育种室、牧场任务以及牧场专属自动开关与买动物策略
       </p>
     </div>
-    <PasturePanel />
+
+    <div class="segmented pasture-tabs">
+      <button
+        type="button"
+        :aria-pressed="currentTab === 'overview'"
+        @click="currentTab = 'overview'"
+      >
+        <div class="flex items-center justify-center gap-2">
+          <div class="i-carbon-home text-base" />
+          <span>牧场经营</span>
+        </div>
+      </button>
+      <button
+        type="button"
+        :aria-pressed="currentTab === 'settings'"
+        @click="currentTab = 'settings'"
+      >
+        <div class="flex items-center justify-center gap-2">
+          <div class="i-carbon-settings-adjust text-base" />
+          <span>开关与策略</span>
+        </div>
+      </button>
+    </div>
+
+    <div class="min-w-0">
+      <component :is="currentPanel" :key="currentTab" />
+    </div>
   </div>
 </template>
+
+<style scoped>
+.pasture-tabs {
+  max-width: 420px;
+  padding: 6px;
+  gap: 6px;
+}
+.pasture-tabs button {
+  flex: 1;
+  min-height: 40px;
+}
+.pasture-tabs button[aria-pressed='true'] {
+  color: white;
+  background: var(--theme-gradient);
+  box-shadow: var(--button-shadow);
+}
+</style>

@@ -267,11 +267,11 @@ async function refreshMysteryAutoBuyStatus() {
 }
 
 function openMysteryAutoBuySettings() {
-  router.push({ path: '/settings', query: { tab: 'automation' } })
+  router.push({ path: '/farm', query: { tab: 'settings' } })
 }
 
 function syncTabFromRouteQuery() {
-  const queryTab = String(route.query.tab || '')
+  const queryTab = String(route.query.shopTab || route.query.tab || '')
   if (SHOP_TABS.has(queryTab))
     tab.value = queryTab as typeof tab.value
 }

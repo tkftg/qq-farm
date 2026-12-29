@@ -472,9 +472,9 @@ async function copyToken() {
         </span>
         <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ item.label }}</span>
         <span
-          v-if="item.path === '/shop' && hasActiveMysteryOffer"
+          v-if="item.path === '/farm' && hasActiveMysteryOffer"
           class="h-2 w-2 shrink-0 rounded-full bg-red-500 shadow-[0_0_0_3px_rgba(239,68,68,0.15)]"
-          title="神秘商人已出现"
+          title="农场商城：神秘商人已出现"
         />
         <span
           v-if="item.path === '/activity' && hasUnadaptedActivities"

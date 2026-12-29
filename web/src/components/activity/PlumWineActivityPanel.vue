@@ -289,7 +289,7 @@ function handleToggleAuto(nextVal: boolean | undefined) {
         <BaseButton
           variant="secondary"
           size="sm"
-          @click="router.push({ path: '/shop', query: { tab: 'mall' } })"
+          @click="router.push({ path: '/farm', query: { tab: 'shop', shopTab: 'mall' } })"
         >
           前往道具商城
         </BaseButton>

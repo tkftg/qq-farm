@@ -1324,7 +1324,7 @@ watch(realtimeConnected, (v) => {
             </span>
           </h3>
           <router-link
-            to="/personal"
+            to="/pasture"
             class="flex items-center gap-1 rounded bg-gray-100 px-2.5 py-1 text-xs text-gray-600 transition dark:bg-gray-700 hover:bg-gray-200 dark:text-gray-300 dark:hover:bg-gray-600"
           >
             <div class="i-carbon-arrow-right" />
