@@ -110,7 +110,7 @@ async function onAccountSaved(savedAccountId?: string) {
   if (isCurrentAccountSaved)
     await refresh()
 }
-const { dashboardItems } = storeToRefs(bagStore)
+const { dashboardItems, allItems: bagAllItems } = storeToRefs(bagStore)
 
 const logContainer = ref<HTMLElement | null>(null)
 const autoScroll = ref(true)
@@ -297,9 +297,24 @@ async function refreshPasture() {
 useIntervalFn(refreshPasture, PASTURE_POLL_MS, { immediate: false })
 
 // ── 餐厅概览 ──
-const { data: restaurantData } = storeToRefs(restaurantStore)
+const { data: restaurantData, bag: restaurantBag } = storeToRefs(restaurantStore)
 
 const restaurantLevel = computed(() => Number(restaurantData.value?.profile?.level || 0))
+const restaurantCoinCount = computed(() => {
+  const bagLists = [
+    restaurantBag.value?.virtualItems,
+    restaurantBag.value?.physicalItems,
+    bagAllItems.value,
+  ]
+  for (const list of bagLists) {
+    const found = (list || []).find((i: any) => Number(i.id) === 1034)
+    if (found)
+      return Number(found.count || 0)
+  }
+  return null
+})
+const nextRestaurantOrderCheck = ref('—')
+const nextRestaurantSellOut = ref('—')
 const restaurantPendingCount = computed(() => {
   const d = restaurantData.value
   if (!d?.created)
@@ -378,6 +393,8 @@ async function refreshRestaurant() {
   if (!currentAccountId.value)
     return
   await restaurantStore.fetchRestaurant(currentAccountId.value)
+  if (restaurantData.value?.created)
+    await restaurantStore.fetchSubPanel(currentAccountId.value, 'bag')
 }
 useIntervalFn(refreshRestaurant, RESTAURANT_POLL_MS, { immediate: false })
 
@@ -598,7 +615,44 @@ function formatBucketTime(item: any) {
   return `${(Number(item.count || 0) / 3600).toFixed(1)}h`
 }
 
+function updateRestaurantCountdowns() {
+  const d = restaurantData.value
+  if (!d?.created) {
+    nextRestaurantOrderCheck.value = currentAccountDisconnected.value ? '账号未登录' : '未开通'
+    nextRestaurantSellOut.value = '—'
+    return
+  }
+  const readyCount = Number(d.orders?.readyCount || 0)
+  const nextCheckoutAtMs = Number(d.orders?.nextCheckoutAtMs || 0)
+  if (readyCount > 0) {
+    nextRestaurantOrderCheck.value = `可结算 (${readyCount})`
+  }
+  else if (nextCheckoutAtMs > Date.now()) {
+    nextRestaurantOrderCheck.value = formatDuration(Math.ceil((nextCheckoutAtMs - Date.now()) / 1000))
+  }
+  else {
+    nextRestaurantOrderCheck.value = '暂无订单'
+  }
+
+  const totalRemaining = Number(d.dishSlots?.totalRemaining || 0)
+  const sellOutAtMs = Number(d.forecast?.sellOutAtMs || 0)
+  if (totalRemaining <= 0) {
+    nextRestaurantSellOut.value = '已售罄'
+  }
+  else if (sellOutAtMs > Date.now()) {
+    nextRestaurantSellOut.value = formatDuration(Math.ceil((sellOutAtMs - Date.now()) / 1000))
+  }
+  else {
+    nextRestaurantSellOut.value = '—'
+  }
+}
+
+watch(restaurantData, () => {
+  updateRestaurantCountdowns()
+}, { immediate: true })
+
 function updateCountdowns() {
+  updateRestaurantCountdowns()
   if (currentAccountDisconnected.value) {
     nextFarmCheck.value = '账号未登录'
     nextPastureCheck.value = '账号未登录'
@@ -1168,6 +1222,19 @@ watch(realtimeConnected, (v) => {
                 <span v-if="hasRanchLevelProgress">经验缺口: {{ ranchExpGapText }}</span>
               </div>
             </div>
+            <div v-if="showRestaurant && restaurantData?.created" class="experience experience-restaurant">
+              <div class="mb-1 flex justify-between text-xs text-gray-500">
+                <div class="flex items-center gap-1">
+                  <div class="i-carbon-restaurant text-amber-500" />
+                  <span>餐厅 · {{ restaurantData.profile?.name || '我的餐厅' }}（{{ restaurantData.cuisine?.name || '未选菜系' }}）</span>
+                </div>
+                <span>总经验 {{ Number(restaurantData.profile?.exp || 0).toLocaleString('en-US') }}</span>
+              </div>
+              <div class="mt-1 flex items-center justify-between gap-2 text-xs text-gray-400">
+                <span>预计收益：+{{ restaurantData.forecast?.coinPerHour || 0 }} 美食金币/时 · +{{ restaurantData.forecast?.expPerHour || 0 }} 经验/时</span>
+                <span>装扮 Lv.{{ restaurantData.score?.decorLevel || 0 }}</span>
+              </div>
+            </div>
             <div v-if="currentAccount?.platform === 'wx' || currentAccountNeedsRescan" class="flex flex-wrap gap-2">
               <button
                 v-if="currentAccount?.platform === 'wx'"
@@ -1265,6 +1332,39 @@ watch(realtimeConnected, (v) => {
               {{ (status?.sessionPineconeGained || 0) > 0 ? '+' : '' }}{{ formatCouponAmount(status?.sessionPineconeGained || 0) }}
             </div>
           </div>
+          <div v-if="viewTab === 'restaurant'" class="min-w-0">
+            <div class="flex items-center gap-2 text-xs text-gray-500">
+              <div class="i-carbon-restaurant text-amber-500" />
+              美食金币
+            </div>
+            <div class="text-2xl text-amber-600 font-bold dark:text-amber-400">
+              {{ restaurantCoinCount == null ? '—' : formatGoldAmount(restaurantCoinCount) }}
+            </div>
+            <div v-if="restaurantData?.created" class="text-[10px] text-emerald-500">
+              +{{ restaurantData.forecast?.coinPerHour || 0 }}/时
+            </div>
+          </div>
+          <div v-if="viewTab === 'restaurant'" class="min-w-0">
+            <div class="flex items-center gap-2 text-xs text-gray-500">
+              <div class="i-carbon-star text-amber-500" />
+              装扮总分
+            </div>
+            <div class="text-2xl text-amber-500 font-bold dark:text-amber-400">
+              {{ restaurantData?.score?.totalScore || 0 }}
+            </div>
+            <div v-if="restaurantData?.created" class="text-[10px] text-gray-400">
+              Lv.{{ restaurantData.score?.decorLevel || 0 }}
+            </div>
+          </div>
+          <div v-if="viewTab === 'restaurant'" class="min-w-0">
+            <div class="flex items-center gap-2 text-xs text-gray-500">
+              <div class="i-carbon-catalog text-emerald-500" />
+              备菜库存
+            </div>
+            <div class="text-2xl text-emerald-600 font-bold dark:text-emerald-400">
+              {{ restaurantData?.dishSlots?.totalRemaining || 0 }}/{{ restaurantData?.dishSlots?.totalCapacity || 0 }}
+            </div>
+          </div>
           <div class="min-w-0">
             <div class="flex items-center gap-2 text-xs text-gray-500">
               <div class="i-carbon-diamond-outline text-cyan-500" />
@@ -1274,7 +1374,7 @@ watch(realtimeConnected, (v) => {
               {{ status?.status?.diamond == null ? '—' : formatCouponAmount(status.status.diamond) }}
             </div>
           </div>
-          <div class="min-w-0">
+          <div v-if="showFarm || showPasture" class="min-w-0">
             <div class="flex items-center gap-2 text-xs text-gray-500">
               <div class="i-carbon-currency text-amber-500" />
               金豆
@@ -1314,6 +1414,24 @@ watch(realtimeConnected, (v) => {
             </div>
             <div class="text-lg font-bold font-mono">
               {{ nextPastureCheck }}
+            </div>
+          </div>
+          <div v-if="showRestaurant" class="timer-cell">
+            <div class="flex items-center gap-2 text-gray-700 dark:text-gray-300">
+              <div class="i-carbon-restaurant text-lg text-amber-500" />
+              <span>餐厅订单结算</span>
+            </div>
+            <div class="text-lg font-bold font-mono" :class="(restaurantData?.orders?.readyCount || 0) > 0 ? 'text-emerald-600 dark:text-emerald-400' : ''">
+              {{ nextRestaurantOrderCheck }}
+            </div>
+          </div>
+          <div v-if="showRestaurant" class="timer-cell">
+            <div class="flex items-center gap-2 text-gray-700 dark:text-gray-300">
+              <div class="i-carbon-time text-lg text-amber-500" />
+              <span>餐厅预计售罄</span>
+            </div>
+            <div class="text-lg font-bold font-mono" :class="(restaurantData?.dishSlots?.totalRemaining || 0) <= 0 && restaurantData?.created ? 'text-rose-500' : ''">
+              {{ nextRestaurantSellOut }}
             </div>
           </div>
           <div v-if="showFarm" class="timer-cell">
