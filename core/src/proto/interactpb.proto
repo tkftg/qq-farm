@@ -28,6 +28,11 @@ message InteractRecord {
     int64 stroke_animal_id = 22;
     bool stroke_triggered = 23;
     int64 help_plant_coin_value = 25;
+    int64 restaurant_study_start = 26;
+    int64 restaurant_study_end = 27;
+    int32 restaurant_study_phase = 28;
+    int64 restaurant_dish_id = 29;
+    int64 restaurant_level = 30;
 }
 
 message InteractRecordsRequest {
@@ -36,6 +41,8 @@ message InteractRecordsRequest {
 
 message InteractRecordsReply {
     repeated InteractRecord records = 1;
+    repeated RecordV1 records_v1 = 2;
+    map<int64, OperatorBrief> operators = 3;
 }
 
 message GetInteractInfoRequest { int32 global_scene_id = 1; }
@@ -73,3 +80,42 @@ message FriendInteractStat {
     int64 help_harvest_count = 15;
     int64 help_plant_count = 16;
 }
+
+message OperatorBrief {
+    int64 gid = 1;
+    string nickname = 2;
+    string avatar_url = 3;
+    int64 level = 4;
+    int64 big_farm_level = 5;
+    repeated gamepb.avatarframepb.AvatarFrame equip_avatar_frames = 6;
+    bool newbie_privilege = 10;
+    int32 authorized_status = 11;
+    int32 host_type = 12;
+    int64 restaurant_level = 13;
+}
+message RecordV1 {
+    int64 time = 1;
+    int64 interact_type = 2;
+    int64 operator_gid = 3;
+    InteractParams params = 4;
+}
+message InteractParams {
+    DefaultParams default_params = 1;
+    ItemParams steal_params = 2;
+    ItemParams ranch_steal_params = 3;
+    ItemParams put_social_item_params = 4;
+    ItemParams feed_params = 5;
+    PairParams like_params = 6;
+    StrokeParams stroke_params = 7;
+    StudyParams restaurant_study_params = 8;
+    HarvestParams help_harvest_params = 9;
+    LearnParams restaurant_study_learn_params = 10;
+    PairParams restaurant_send_flower_params = 11;
+}
+message DefaultParams { int64 count = 1; }
+message ItemParams { int64 item_id = 1; int64 item_num = 2; int64 count = 3; }
+message PairParams { int64 item_id = 1; int64 count = 2; }
+message StrokeParams { int64 animal_id = 1; bool triggered = 2; int64 count = 3; }
+message StudyParams { int64 dish_id = 1; int64 start = 2; int64 end = 3; int32 phase = 4; }
+message HarvestParams { int64 coin_value = 1; int64 count = 2; }
+message LearnParams { int64 dish_id = 1; int64 count = 2; }

@@ -1228,8 +1228,12 @@ watch(realtimeConnected, (v) => {
                   <div class="i-carbon-restaurant text-amber-500" />
                   <span>餐厅 · {{ restaurantData.profile?.name || '我的餐厅' }}（{{ restaurantData.cuisine?.name || '未选菜系' }}）</span>
                 </div>
-                <span>总经验 {{ Number(restaurantData.profile?.exp || 0).toLocaleString('en-US') }}</span>
+                <span v-if="restaurantData.profile?.progress" :title="'累计经验 ' + restaurantData.profile.exp.toLocaleString()">
+                  本级经验 {{ restaurantData.profile.progress.current.toLocaleString() }} / {{ restaurantData.profile.progress.max ? 'MAX' : restaurantData.profile.progress.needed.toLocaleString() }}
+                </span>
+                <span v-else>总经验 {{ Number(restaurantData.profile?.exp || 0).toLocaleString('en-US') }}</span>
               </div>
+              <progress v-if="restaurantData.profile?.progress" class="block h-1.5 w-full accent-amber-500" aria-label="餐厅升级进度" :value="restaurantData.profile.progress.percent" max="100" />
               <div class="mt-1 flex items-center justify-between gap-2 text-xs text-gray-400">
                 <span>预计收益：+{{ restaurantData.forecast?.coinPerHour || 0 }} 美食金币/时 · +{{ restaurantData.forecast?.expPerHour || 0 }} 经验/时</span>
                 <span>装扮 Lv.{{ restaurantData.score?.decorLevel || 0 }}</span>

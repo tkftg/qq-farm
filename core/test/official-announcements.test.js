@@ -66,7 +66,7 @@ function harness(t, options = {}) {
 test('actual reader sends one list and only listed details, keeps read items and text/dates, saves private facts', async t => {
     const h = harness(t); const result = await h.getOfficialAnnouncements();
     assert.deepEqual(h.calls.map(x => x.method), ['GetBulletinList', 'GetBulletinDetail', 'GetBulletinDetail']);
-    assert.deepEqual(h.calls[0].req, {});
+    assert.deepEqual(h.calls[0].req, { from: '0', count: '6', global_scene_id: '1' });
     assert.ok(h.calls.every(x => x.service === 'gamepb.bulletinboardpb.BulletinBoardService'));
     assert.deepEqual(h.calls.slice(1).map(x => x.req.id), ['71001', '71002']);
     assert.equal(result.announcements.length, 2, 'read status is not availability');

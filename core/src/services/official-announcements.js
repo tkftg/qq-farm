@@ -3,18 +3,15 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const protobuf = require('protobufjs');
 const { getResourcePath, getDataDir } = require('../config/runtime-paths');
-const { sendMsgAsync, isConnected } = require('../utils/network');
+const { sendMsgAsync, isConnected, getUserState } = require('../utils/network');
 
 const SERVICE = 'gamepb.bulletinboardpb.BulletinBoardService';
 const CACHE_MS = 5 * 60_000;
 const FAILURE_MS = 30_000;
 const MAX_DETAILS = 3;
 let codecs;
-let cached = null;
-let cachedUntil = 0;
-let failedUntil = 0;
-let lastError = null;
-let inFlight = null;
+const sceneCache = new Map();
+
 
 function types() {
     if (!codecs) {
@@ -64,10 +61,9 @@ function persist(result) {
     } finally { fs.rmSync(temp, { force: true }); }
 }
 
-async function fetchAnnouncements() {
+async function fetchAnnouncements(scene) {
     const c = types();
-    // 使用已声明请求的默认值，不枚举分页参数或公告编号。
-    const { body } = await sendMsgAsync(SERVICE, 'GetBulletinList', c.listReq.encode(c.listReq.create({})).finish(), 5000);
+    const { body } = await sendMsgAsync(SERVICE, 'GetBulletinList', c.listReq.encode(c.listReq.create({ from: 0, count: 6, global_scene_id: scene })).finish(), 5000);
     const reply = c.listRep.toObject(c.listRep.decode(body), { longs: String });
     const seen = new Set();
     const announcements = [];
@@ -109,23 +105,26 @@ async function fetchAnnouncements() {
 
 async function getOfficialAnnouncements() {
     if (!isConnected()) throw new Error('账号未连接，无法读取官方公告');
-    if (cached && Date.now() < cachedUntil) return { ...cached, upstreamCached: true };
-    if (inFlight) return inFlight;
-    if (Date.now() < failedUntil) throw lastError;
-    inFlight = (async () => {
+    const scene = Number(getUserState?.()?.globalSceneId) || 1;
+    if (!sceneCache.has(scene)) sceneCache.set(scene, {});
+    const state = sceneCache.get(scene);
+    if (state.cached && Date.now() < state.cachedUntil) return { ...state.cached, upstreamCached: true };
+    if (state.inFlight) return state.inFlight;
+    if (Date.now() < state.failedUntil) throw state.lastError;
+    state.inFlight = (async () => {
         try {
-            const result = await fetchAnnouncements();
-            cached = result;
-            cachedUntil = Date.now() + CACHE_MS;
-            failedUntil = 0;
+            const result = await fetchAnnouncements(scene);
+            state.cached = result;
+            state.cachedUntil = Date.now() + CACHE_MS;
+            state.failedUntil = 0;
             return { ...result, upstreamCached: false };
         } catch (error) {
-            lastError = error;
-            failedUntil = Date.now() + FAILURE_MS;
+            state.lastError = error;
+            state.failedUntil = Date.now() + FAILURE_MS;
             throw error;
-        } finally { inFlight = null; }
+        } finally { state.inFlight = null; }
     })();
-    return inFlight;
+    return state.inFlight;
 }
 
 module.exports = { getOfficialAnnouncements };

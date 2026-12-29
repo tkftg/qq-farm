@@ -35,7 +35,10 @@ module.exports = {
     return { fruit };
   },
   async visitorInfo(p) {
-    const scope = { global_scene_id: integer(p.scene, 1, 2) };
+    const scope = { global_scene_id: integer(p.scene, 1, 3) };
+    if (scope.global_scene_id !== 1 && !require('./scene-state').canPlay(require('../utils/network').getUserState?.(), scope.global_scene_id)) {
+      throw new Error('该场景未解锁或已关闭');
+    }
     const info = await interact('GetInteractInfo', scope);
     const details = info.need_popup ? await interact('GetInteractSummary', scope).catch(() => null) : null;
     return { unread: info.has_unread, lastRead: info.last_read_time, summary: details?.summary || null };

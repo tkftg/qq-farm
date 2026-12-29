@@ -21,3 +21,10 @@ message ClaimFollowGiftReply {
 message MarkFollowGiftViewedRequest {}
 
 message MarkFollowGiftViewedReply {}
+
+message GenericSettingValue { oneof val { int64 int_val = 1; string string_val = 2; } }
+message GenericSetting { string key = 1; GenericSettingValue value = 2; bool has_value = 3; }
+message GetGenericSettingsRequest { repeated string keys = 1; }
+message GetGenericSettingsReply { repeated GenericSetting settings = 1; }
+message SetGenericSettingRequest { string key = 1; GenericSettingValue value = 2; }
+message SetGenericSettingReply { GenericSetting setting = 1; }

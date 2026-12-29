@@ -477,6 +477,9 @@ onMounted(() => {
             </div>
             <div class="mt-1 text-base text-gray-900 font-semibold dark:text-gray-100">
               Lv.{{ data.profile?.level || 0 }} · {{ data.cuisine?.name || '未选' }}
+                <span v-if="data.profile?.progress" class="block text-xs text-gray-500 font-normal">
+                  经验 {{ data.profile.progress.current.toLocaleString() }} / {{ data.profile.progress.max ? 'MAX' : data.profile.progress.needed.toLocaleString() }}
+                </span>
             </div>
           </div>
           <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">

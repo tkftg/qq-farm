@@ -852,11 +852,12 @@ async function researchAnimal(animalId, options = {}) {
 // ─── 活动 ───
 
 async function getRanchActivities() {
-    return sendPastureRequest(
+    const reply = await sendPastureRequest(
         ACTIVITY_SERVICE, 'List',
         types.ActivityListRequest, types.ActivityListReply,
-        { scene_id: RANCH_SCENE_ID }
+        { game_scene_id: RANCH_SCENE_ID }
     );
+    return require('./activity-scenes').filterActivityList(reply, RANCH_SCENE_ID);
 }
 
 module.exports = {

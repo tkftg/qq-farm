@@ -357,7 +357,7 @@ function decodeSnowVillageList(rawBody) {
   const reply = types.SnowVillageListReply.decode(
     Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(rawBody),
   );
-  return list(reply?.groups);
+  return list(require('./activity-scenes').filterActivityList(reply)?.groups);
 }
 
 function decodeSnowVillageGroup(rawBody) {
@@ -401,7 +401,7 @@ async function fetchSnowVillageLiveGroups(deps) {
   if (!types.ActivityListRequest || !types.ActivityGetGroupRequest || !types.SnowVillageListReply || !types.SnowVillageGetGroupReply) {
     fail('SNOW_VILLAGE_PROTO_UNAVAILABLE', '雪乡围炉协议尚未加载完成，请稍后重试');
   }
-  const listReq = types.ActivityListRequest.encode(types.ActivityListRequest.create({})).finish();
+  const listReq = types.ActivityListRequest.encode(types.ActivityListRequest.create({ game_scene_id: 1 })).finish();
   const { body: listBody } = await deps.sendMsgAsync('gamepb.activitypb.ActivityService', 'List', listReq);
   const groups = decodeSnowVillageList(listBody);
   const initial = extractSnowVillageNodesFromGroups(groups);

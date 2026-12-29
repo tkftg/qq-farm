@@ -2,6 +2,7 @@ const actions = Object.freeze({
   ...require('./panel-inventory'),
   ...require('./panel-social'),
   ...require('./panel-official'),
+  ...require('./panel-game-settings'),
   ...require('./panel-homestead'),
 });
 

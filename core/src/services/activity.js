@@ -261,10 +261,10 @@ async function getActivityGroup(
 
 async function listActivityGroups() {
   const request = types.ActivityListRequest.encode(
-    types.ActivityListRequest.create({})
+    types.ActivityListRequest.create({ game_scene_id: 1 })
   ).finish();
   const { body } = await sendMsgAsync('gamepb.activitypb.ActivityService', 'List', request);
-  return types.ActivityListReply.decode(body);
+  return require('./activity-scenes').filterActivityList(types.ActivityListReply.decode(body));
 }
 
 function parseActivityPayload(value) {

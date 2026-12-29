@@ -1045,6 +1045,7 @@ async function getRestaurantPanelData() {
     ]);
 
     const analysis = analyzeRestaurant(restaurant, {
+        basic: getUserState(),
         employOverview: employRes.status === 'fulfilled' ? employRes.value : null,
         employmentRecords: recordsRes.status === 'fulfilled' ? recordsRes.value : null,
         recipeOverview: recipeRes.status === 'fulfilled' ? recipeRes.value : null,

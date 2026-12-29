@@ -17,23 +17,47 @@ async function getCareerInfo(gid) {
   );
   const reply = types.CareerInfoGetReply.decode(body);
 
-  const items = (reply.harvest_items || []).map((item) => {
-    const fruitId = toNum(item.fruit_id);
-    const config = getItemById(fruitId);
-    const plant = getPlantByFruitId(fruitId);
-    return {
-      seedId: fruitId,
-      fruitId,
-      name: config?.name || plant?.name || `果实${fruitId}`,
-      image: getItemImageById(fruitId),
-      harvestCount: toNum(item.harvest_count),
-    };
-  });
+  return normalizeCareer(reply, numericGid);
+}
+
+function normalizeCareer(reply, numericGid) {
+  const farm = reply.farm || reply;
+  const ranch = reply.ranch;
+  const restaurant = reply.restaurant;
+  function itemsOf(rows, kind) {
+    return (rows || []).map((item) => {
+      const id = toNum(item.fruit_id);
+      const dish = kind === 'dish' && require('./restaurant-analyzer');
+      const name = dish ? dish.getDishName(id) : getItemById(id)?.name || getPlantByFruitId(id)?.name || '物品 #' + id;
+      return {
+        seedId: id, fruitId: id, name,
+        image: dish ? dish.getDishImage(id) : getItemImageById(id),
+        harvestCount: toNum(item.harvest_count),
+      };
+    });
+  }
 
   return {
-    items,
-    totalHarvestCount: toNum(reply.total_harvest_count),
-    totalStealCount: toNum(reply.total_steal_count),
+    items: itemsOf(farm.harvest_items),
+    ranch: ranch ? {
+      items: itemsOf(ranch.harvest_items),
+      level: toNum(ranch.level), exp: toNum(ranch.exp),
+      totalProduced: toNum(ranch.total_produced),
+      totalHarvestCount: toNum(ranch.total_harvest_count),
+      totalStealCount: toNum(ranch.total_steal_count),
+    } : null,
+    restaurant: restaurant ? {
+      name: restaurant.name, level: toNum(restaurant.level), exp: toNum(restaurant.exp),
+      decorLevel: toNum(restaurant.decor_level), decorScore: toNum(restaurant.decor_score),
+      totalSold: toNum(restaurant.total_sold), mainSold: toNum(restaurant.total_main_sold),
+      sideSold: toNum(restaurant.total_side_sold), freeloadCount: toNum(restaurant.freeload_count),
+      flowers: toNum(restaurant.received_flower_count),
+      items: itemsOf(restaurant.sold_dishes, 'dish'),
+      mainItems: itemsOf(restaurant.main_sold_dishes, 'dish'),
+      sideItems: itemsOf(restaurant.side_sold_dishes, 'dish'),
+    } : null,
+    totalHarvestCount: toNum(farm.total_harvest_count),
+    totalStealCount: toNum(farm.total_steal_count),
     name: String(reply.name || ''),
     avatar: String(reply.avatar_url || ''),
     level: toNum(reply.level),
@@ -44,4 +68,4 @@ async function getCareerInfo(gid) {
   };
 }
 
-module.exports = { getCareerInfo };
+module.exports = { getCareerInfo, normalizeCareer };

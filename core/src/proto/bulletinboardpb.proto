@@ -9,8 +9,9 @@ message BulletinItem {
     int64 type = 5;
 }
 message GetBulletinListRequest {
-    int64 count = 1;
-    int64 page_size = 2;
+    int64 from = 1;
+    int64 count = 2;
+    int64 global_scene_id = 3;
 }
 message GetBulletinListReply { repeated BulletinItem bulletins = 1; }
 message GetBulletinDetailRequest { int64 id = 1; }

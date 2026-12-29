@@ -26,4 +26,38 @@ message CareerInfoGetReply {
   int64 gid = 11;
   int32 platform = 13;
   string open_id = 15;
+  RanchCareerInfo ranch = 16;
+  FarmCareerInfo farm = 17;
+  RestaurantCareerInfo restaurant = 18;
+}
+
+message FarmCareerInfo {
+  repeated CareerHarvestItem harvest_items = 1;
+  int64 total_harvest_count = 2;
+  int64 total_steal_count = 3;
+}
+message RanchCareerInfo {
+  repeated CareerHarvestItem harvest_items = 1;
+  int64 total_produced = 2;
+  int64 total_harvest_count = 3;
+  int64 total_steal_count = 4;
+  int64 level = 5;
+  int64 exp = 6;
+}
+message RestaurantCareerInfo {
+  string name = 1;
+  int64 level = 2;
+  int64 exp = 3;
+  int64 cuisine_id = 4;
+  int64 decor_level = 5;
+  int64 decor_score = 6;
+  int64 next_decor_level_score = 7;
+  int64 total_sold = 8;
+  int64 total_main_sold = 9;
+  int64 total_side_sold = 10;
+  int64 freeload_count = 11;
+  repeated CareerHarvestItem sold_dishes = 12;
+  repeated CareerHarvestItem main_sold_dishes = 13;
+  repeated CareerHarvestItem side_sold_dishes = 14;
+  int64 received_flower_count = 15;
 }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Account } from '@/stores/account'
-import { computed, onBeforeUnmount, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 interface CareerItem {
   seedId: number
@@ -23,18 +23,29 @@ const emit = defineEmits<{
   (e: 'refresh'): void
 }>()
 
-const harvestedItems = computed(() => (props.items || [])
+const section = ref<'farm' | 'ranch' | 'restaurant'>('farm')
+const dishGroup = ref<'items' | 'mainItems' | 'sideItems'>('items')
+const restaurant = computed(() => section.value === 'restaurant')
+const stats = computed(() => section.value === 'farm' ? props.profile : props.profile?.[section.value])
+watch(() => [props.show, props.profile?.gid], () => {
+  section.value = 'farm'
+  dishGroup.value = 'items'
+})
+const rows = computed<CareerItem[]>(() => section.value === 'farm'
+  ? props.items || []
+  : stats.value?.[restaurant.value ? dishGroup.value : 'items'] || [])
+const harvestedItems = computed(() => rows.value
   .filter(item => Number(item.harvestCount) > 0)
   .sort((a, b) => Number(b.harvestCount) - Number(a.harvestCount)))
 
-const totalHarvest = computed(() => Number(props.profile?.totalHarvestCount ?? harvestedItems.value.reduce((sum, item) => sum + Number(item.harvestCount || 0), 0)))
+const totalHarvest = computed(() => Number(restaurant.value ? stats.value?.totalSold : (stats.value?.totalHarvestCount ?? harvestedItems.value.reduce((sum, item) => sum + Number(item.harvestCount || 0), 0))))
 const topItems = computed(() => harvestedItems.value.slice(0, 3))
 const name = computed(() => String(props.profile?.name || props.account?.nick || props.account?.name || '农场主'))
 const avatar = computed(() => String(props.profile?.avatar || props.account?.avatar || ''))
-const level = computed(() => Number(props.profile?.level || 0))
-const exp = computed(() => Number(props.profile?.exp || 0))
+const level = computed(() => Number(stats.value?.level || 0))
+const exp = computed(() => Number(stats.value?.exp || 0))
 const gid = computed(() => String(props.profile?.gid || ''))
-const totalStealCount = computed(() => Number(props.profile?.totalStealCount || 0))
+const totalStealCount = computed(() => Number(restaurant.value ? stats.value?.freeloadCount : stats.value?.totalStealCount || 0))
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat('zh-CN').format(Number(value || 0))
@@ -90,8 +101,8 @@ onBeforeUnmount(() => {
               {{ name }}
             </h2>
             <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
-              <span class="rounded-lg bg-amber-100 px-2 py-1 text-amber-700 font-semibold dark:bg-amber-900/30 dark:text-amber-300">Lv.{{ level }}</span>
-              <span class="rounded-lg bg-blue-50 px-2 py-1 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300">经验 {{ formatNumber(exp) }}</span>
+              <span v-if="level" class="rounded-lg bg-amber-100 px-2 py-1 text-amber-700 font-semibold dark:bg-amber-900/30 dark:text-amber-300">Lv.{{ level }}</span>
+              <span v-if="level" class="rounded-lg bg-blue-50 px-2 py-1 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300">经验 {{ formatNumber(exp) }}</span>
             </div>
             <p v-if="gid" class="mt-2 text-xs text-gray-400">
               角色编号：{{ gid }}
@@ -123,11 +134,24 @@ onBeforeUnmount(() => {
           </div>
 
           <template v-else>
+            <div class="mb-3 flex flex-wrap gap-2">
+              <template v-for="tab in (['farm', 'ranch', 'restaurant'] as const)" :key="tab">
+                <button v-if="tab === 'farm' || profile?.[tab]" type="button" :aria-pressed="section === tab"
+                  class="rounded-lg px-3 py-1.5 text-sm" :class="section === tab ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-700'"
+                  @click="section = tab">
+                  {{ { farm: '农场', ranch: '牧场', restaurant: '餐厅' }[tab] }}
+                </button>
+              </template>
+            </div>
+            <p v-if="section === 'ranch'" class="mb-3 text-sm">累计生产 {{ formatNumber(stats?.totalProduced) }}</p>
+            <p v-if="restaurant" class="mb-3 text-sm">
+              {{ stats?.name }} · 主菜 {{ formatNumber(stats?.mainSold) }} · 配餐 {{ formatNumber(stats?.sideSold) }} · 收花 {{ formatNumber(stats?.flowers) }}
+            </p>
             <div class="grid grid-cols-2 gap-3">
               <div class="rounded-2xl bg-white p-4 text-center shadow-sm dark:bg-gray-800" :title="`精确数量：${formatNumber(totalHarvest)}`">
                 <div class="flex items-center justify-center gap-2 text-sm text-orange-600 dark:text-orange-300">
                   <img src="/game-config/career/harvest.png" alt="" class="h-9 w-8 object-contain">
-                  <span>历史累计收获</span>
+                  <span>{{ restaurant ? '累计售出' : '历史累计收获' }}</span>
                 </div>
                 <div class="mt-1 text-2xl text-orange-600 font-bold">
                   {{ formatCompactNumber(totalHarvest) }}
@@ -136,7 +160,7 @@ onBeforeUnmount(() => {
               <div class="rounded-2xl bg-white p-4 text-center shadow-sm dark:bg-gray-800" :title="`精确数量：${formatNumber(totalStealCount)}`">
                 <div class="flex items-center justify-center gap-2 text-sm text-rose-600 dark:text-rose-300">
                   <img src="/game-config/career/steal.png" alt="" class="h-9 w-9 object-contain">
-                  <span>摘取好友作物</span>
+                  <span>{{ restaurant ? '蹭饭次数' : section === 'ranch' ? '摘取好友产物' : '摘取好友作物' }}</span>
                 </div>
                 <div class="mt-1 text-2xl text-rose-600 font-bold">
                   {{ formatCompactNumber(totalStealCount) }}
@@ -147,6 +171,9 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
+            <select v-if="restaurant" v-model="dishGroup" class="mt-3 rounded-lg p-2 dark:bg-gray-700" aria-label="菜品分类">
+              <option value="items">全部菜品</option><option value="mainItems">主菜</option><option value="sideItems">配餐</option>
+            </select>
             <div v-if="topItems.length" class="grid grid-cols-3 mt-5 gap-3 border-t border-amber-100 pt-5 dark:border-gray-700">
               <div v-for="(item, index) in topItems" :key="item.seedId" class="text-center">
                 <div class="mx-auto mb-2 h-7 w-7 flex items-center justify-center rounded-full text-sm text-white font-bold" :class="index === 0 ? 'bg-amber-400' : index === 1 ? 'bg-slate-400' : 'bg-orange-400'">
@@ -167,7 +194,7 @@ onBeforeUnmount(() => {
 
             <div class="mb-3 mt-7 flex items-baseline gap-2">
               <h3 class="text-lg text-gray-900 font-bold dark:text-white">
-                收获明细
+                {{ restaurant ? '销售明细' : '收获明细' }}
               </h3>
               <span class="text-sm text-gray-400">({{ harvestedItems.length }})</span>
             </div>
@@ -186,7 +213,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
             <div v-else class="rounded-2xl bg-white py-12 text-center text-sm text-gray-400 dark:bg-gray-800">
-              暂无收获记录
+              暂无{{ restaurant ? '销售' : '收获' }}记录
             </div>
           </template>
         </div>

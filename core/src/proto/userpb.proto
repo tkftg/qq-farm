@@ -53,7 +53,7 @@ message LoginReply {
     // GuideInfo guide_info = 5;
     repeated QQGroupInfo qq_group_infos = 6;
     // Illustrated illustrated = 7;
-    // repeated SystemUnlockItem unlocked_items = 8;
+    repeated SystemUnlockItem unlocked_items = 8;
     VersionInfo version_info = 9;
     // MallMsg mall_msg = 10;
     int64 qq_friend_recommend_authorized = 11;
@@ -89,6 +89,9 @@ message BasicInfo {
     int64 last_online = 17;
     int64 big_farm_level = 20;
     int64 big_farm_exp = 21;
+    int64 restaurant_level = 24;
+    int64 restaurant_exp = 25;
+    int64 max_restaurant_level = 26;
     int64 max_farm_level = 22;
     int64 world_coin = 23;
 }
@@ -117,6 +120,8 @@ message VersionInfo {
 message HeartbeatRequest {
     int64 gid = 1;
     string client_version = 2;
+    int32 host_type = 3;
+    int32 global_scene_id = 4;
 }
 
 message HeartbeatReply {
@@ -157,3 +162,21 @@ message BatchBasicInfoRequest {
 message BatchBasicInfoReply {
     repeated BasicInfo users = 1;
 }
+
+message SystemUnlockItem { int32 name = 1; }
+message SystemUnlockNotify { repeated SystemUnlockItem items = 1; }
+message UserSettings {
+    bool disable_nudge = 1;
+    bool disable_month_card = 2;
+    bool disable_interact_offline_summary = 5;
+    bool allow_msgboard_apply = 7;
+}
+message GetUserSettingsRequest { repeated string keys = 1; }
+message GetUserSettingsReply { UserSettings settings = 1; }
+message SetUserSettingsRequest {
+    optional bool disable_nudge = 1;
+    optional bool disable_month_card = 2;
+    optional bool disable_interact_offline_summary = 5;
+    optional bool allow_msgboard_apply = 7;
+}
+message SetUserSettingsReply { UserSettings settings = 1; }

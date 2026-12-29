@@ -380,6 +380,9 @@ async function performLoad() {
     // ─── 游戏场景（牧场是独立场景，进出都要走这个服务）───
     resolved.PlayerSceneLoginRequest = newRoot.lookupType('gamepb.globalscenepb.PlayerSceneLoginRequest');
     resolved.PlayerSceneLoginReply = newRoot.lookupType('gamepb.globalscenepb.PlayerSceneLoginReply');
+    resolved.GetPlayerSceneInfoRequest = newRoot.lookupType('gamepb.globalscenepb.GetPlayerSceneInfoRequest');
+    resolved.GetPlayerSceneInfoReply = newRoot.lookupType('gamepb.globalscenepb.GetPlayerSceneInfoReply');
+    resolved.SystemUnlockNotify = newRoot.lookupType('gamepb.userpb.SystemUnlockNotify');
     resolved.GlobalSceneUnlockNotify = newRoot.lookupType('gamepb.globalscenepb.GlobalSceneUnlockNotify');
 
     // ─── 牧场（gamepb.animalpb / homesteadpb / ranchpb）───

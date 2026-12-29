@@ -202,6 +202,7 @@ message Buff {
     int64 cfg_id = 7;
     int64 scope_kind = 8;
     int64 scope_role = 9;
+    int64 start_time = 10;
 }
 
 message DishSlot {

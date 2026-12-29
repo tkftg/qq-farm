@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '@/api'
 import ConfirmModal from '@/components/ConfirmModal.vue'
+import GameSettingsTab from '@/components/settings/GameSettingsTab.vue'
 import AccountSettingsTab from '@/components/settings/AccountSettingsTab.vue'
 import AutomationSettingsTab from '@/components/settings/AutomationSettingsTab.vue'
 import DefaultPlanSettingsTab from '@/components/settings/DefaultPlanSettingsTab.vue'
@@ -18,14 +19,14 @@ import { useSettingStore } from '@/stores/setting'
 const settingStore = useSettingStore()
 const route = useRoute()
 
-type SettingsTabKey = 'account' | 'strategy' | 'automation' | 'default-plan' | 'user'
+type SettingsTabKey = 'account' | 'game' | 'strategy' | 'automation' | 'default-plan' | 'user'
 
 function getInitialSettingsTab(): SettingsTabKey {
   const requested = String(route.query.tab || '')
-  if (requested === 'account' || requested === 'strategy' || requested === 'automation' || requested === 'default-plan' || requested === 'user')
+  if (requested === 'account' || requested === 'game' || requested === 'strategy' || requested === 'automation' || requested === 'default-plan' || requested === 'user')
     return requested
   const saved = localStorage.getItem('settings-active-tab')
-  return saved === 'strategy' || saved === 'automation' || saved === 'default-plan' || saved === 'user'
+  return saved === 'game' || saved === 'strategy' || saved === 'automation' || saved === 'default-plan' || saved === 'user'
     ? saved
     : 'account'
 }
@@ -46,6 +47,7 @@ watch(activeTab, (newTab) => {
 
 const tabs = [
   { key: 'account', label: '账号管理', icon: 'i-carbon-user-settings' },
+  { key: 'game', label: '游戏设置', icon: 'i-carbon-game-console' },
   { key: 'strategy', label: '策略设置', icon: 'i-fas-cogs' },
   { key: 'automation', label: '自动控制', icon: 'i-carbon-toggle-on' },
   { key: 'default-plan', label: '默认方案', icon: 'i-carbon-settings-adjust' },
@@ -318,6 +320,10 @@ onMounted(async () => {
           @confirm-clear-stopped="confirmClearStopped"
         />
 
+        <template v-else-if="activeTab === 'game'">
+          <GameSettingsTab v-if="currentAccountId && currentAccountRunning" :key="String(currentAccountId)" :name="currentAccountName || String(currentAccountId)" />
+          <p v-else class="p-6 text-center text-sm text-gray-500">请选择已启动的账号，读取游戏内设置。</p>
+        </template>
         <StrategySettingsTab
           v-else-if="activeTab === 'strategy'"
           v-model:settings="localStrategySettings"

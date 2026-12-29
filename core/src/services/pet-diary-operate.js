@@ -71,9 +71,9 @@ function items(value) { return list(value).filter(Boolean).map(itemDto); }
 // 保留纯解析、proto 与脱敏编码向量作历史证据。
 async function readPetDiaryGroup() {
   fail('PET_DIARY_RETIRED', '萌宠成长日记已随 S4 轮换下架退役，停止读取');
-  const listRequest = types.ActivityListRequest.encode(types.ActivityListRequest.create({})).finish();
+  const listRequest = types.ActivityListRequest.encode(types.ActivityListRequest.create({ game_scene_id: 1 })).finish();
   const listed = await sendMsgAsync('gamepb.activitypb.ActivityService', 'List', listRequest);
-  const entry = list(types.ActivityListReply.decode(listed.body)?.groups)
+  const entry = list(require('./activity-scenes').filterActivityList(types.ActivityListReply.decode(listed.body))?.groups)
     .find(node => toNum(node?.activity?.id) === PET_DIARY_GROUP_ID && !toNum(node.activity.parent_id));
   const now = Math.floor(Date.now() / 1000);
   if (!entry || (toNum(entry.activity.start_time) && now < toNum(entry.activity.start_time))

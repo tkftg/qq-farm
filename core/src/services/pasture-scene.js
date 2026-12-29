@@ -85,9 +85,7 @@ function errOf(code, message) {
  */
 function isRanchUnlocked() {
     const state = getUserState();
-    const ids = Array.isArray(state.unlockedSceneIds) ? state.unlockedSceneIds : [];
-    if (!ids.length) return true;
-    return ids.includes(RANCH_SCENE_ID);
+    return require('./scene-state').canPlay(state, RANCH_SCENE_ID);
 }
 
 /** 当前是否已经在牧场场景里 */

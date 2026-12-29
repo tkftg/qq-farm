@@ -835,9 +835,24 @@ function buildMallView(giftReply, limitedReply) {
  * @param {object} [extras] { employOverview, employmentRecords, recipeOverview, taskReply }
  * @param {number} [nowMs]
  */
+// PC QQ rstRes/b9fd1 的 RSTRestaurantLevel 是累计经验，界面按本级差额展示。
+const levels = require('../gameConfig/RestaurantLevel.json');
+function restaurantProgress(level, total, limit) {
+    if (!level || !levels[level - 1]) return null;
+    let index = level - 1;
+    while (index > 0 && total < levels[index].exp) index--;
+    const current = Math.max(0, total - levels[index].exp);
+    const max = level >= (limit || levels.length);
+    if (!max && !levels[index + 1]) return null;
+    const needed = max ? 0 : levels[index + 1].exp - levels[index].exp;
+    return { current, needed, max, percent: max ? 100 : Math.min(100, Math.floor(100 * current / needed)) };
+}
+
 function analyzeRestaurant(restaurant, extras = {}, nowMs = Date.now()) {
     const status = toNum(restaurant && restaurant.status);
     const profile = (restaurant && restaurant.profile) || null;
+    const level = toNum(profile?.level) || toNum(extras.basic?.restaurantLevel);
+    const exp = toNum(profile && Object.hasOwn(profile, 'exp') ? profile.exp : extras.basic?.restaurantExp);
     const created = status === RESTAURANT_STATUS.CREATED
         || (status === RESTAURANT_STATUS.UNKNOWN && !!profile && (toNum(profile.level) > 0 || !!profile.name));
 
@@ -1119,8 +1134,8 @@ function analyzeRestaurant(restaurant, extras = {}, nowMs = Date.now()) {
         status,
         profile: {
             name: String((profile && profile.name) || '我的餐厅'),
-            level: toNum(profile && profile.level),
-            exp: toNum(profile && profile.exp),
+            level, exp,
+            progress: restaurantProgress(level, exp, toNum(extras.basic?.maxRestaurantLevel)),
             createdAtMs: normalizeMs(profile && profile.created_at),
             characterId: toNum(profile && profile.character_id),
         },
@@ -1272,6 +1287,7 @@ function buildPanelView(analysis, dailyState = null, meta = {}) {
 }
 
 module.exports = {
+    restaurantProgress,
     STAFF_JOB_LABELS,
     CUISINE_NAMES,
     RECIPE_STATE_LABELS,

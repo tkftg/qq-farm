@@ -108,6 +108,9 @@ const RESTAURANT_ERROR_CODES = {
 };
 
 async function sendRestaurantRequest(service, method, ReqType, ReplyType, payloadObj = {}, options = {}) {
+    if (!require('./scene-state').canPlay(getUserState(), RESTAURANT_SCENE_ID)) {
+        throw new Error('餐厅未开放或已关闭');
+    }
     await waitForProtoReady();
     if (!ReqType || !ReplyType) {
         throw new Error(`餐厅协议类型未就绪: ${service}.${method}`);
@@ -792,12 +795,13 @@ async function sellRestaurantItems(items = [], options = {}) {
 // ─── 餐厅三大活动（ActivityService game_scene_id = 3）───
 
 async function listRestaurantActivities(options = {}) {
-    return sendRestaurantRequest(
+    const reply = await sendRestaurantRequest(
         ACTIVITY_SERVICE, 'List',
         types.RestaurantActivityListRequest, types.RestaurantActivityListReply,
         { game_scene_id: RESTAURANT_SCENE_ID },
         options
     );
+    return require('./activity-scenes').filterActivityList(reply, RESTAURANT_SCENE_ID);
 }
 
 async function getRestaurantActivityGroup(groupId, options = {}) {

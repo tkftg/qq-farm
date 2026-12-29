@@ -21,6 +21,7 @@ message SnowVillageActivityHead {
     bool splashed = 22;
     bool has_red_dot = 23;
     int64 settle_start_time = 24;
+    repeated int32 game_scene_ids = 25;
 }
 
 message ShopItemInfo {

@@ -1,12 +1,4 @@
-// 游戏场景（农场 = 1，牧场 = 2）
-//
-// 来源：官方客户端定义（与上游 ranch 实现同源）。牧场是独立场景，
-// 进入场景会带回该场景的初始快照，离开时要切回原场景。
-//
-// 注意：本项目登录走的是旧版 LoginRequest，回包里没有 unlocked_scene_ids，
-// 因此「牧场是否解锁」只能靠 GlobalSceneUnlockNotify 或接口报错推断；
-// 未拿到解锁列表时按「未知」处理，不阻断调用。
-
+// 游戏场景 1 农场、2 牧场、3 餐厅。登录和推送均可更新场景状态。
 syntax = "proto3";
 
 package gamepb.globalscenepb;
@@ -28,4 +20,12 @@ message PlayerSceneLoginReply {
     bytes farm_scene_ext_data = 10;
     bytes big_farm_scene_ext_data = 11;
     bytes restaurant_scene_ext_data = 12;
+}
+
+message GetPlayerSceneInfoRequest {}
+message GetPlayerSceneInfoReply {
+    int32 default_global_scene_id = 1;
+    int32 active_global_scene_id = 2;
+    repeated int32 unlocked_scenes = 3;
+    map<int32, int32> scene_statuses = 4;
 }

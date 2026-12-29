@@ -129,9 +129,9 @@ async function resolveWeatherCollectActivityId(explicitId = 0, force = false) {
     if (!force && cachedActivity?.until > now && (!explicitId || toNum(explicitId) === cachedActivity.id)) {
         return cachedActivity.id;
     }
-    const request = types.ActivityListRequest.encode({}).finish();
+    const request = types.ActivityListRequest.encode({ game_scene_id: 1 }).finish();
     const { body } = await sendMsgAsync(ACTIVITY_SERVICE, 'List', request);
-    const { groups } = types.ActivityListReply.decode(body);
+    const { groups } = require('./activity-scenes').filterActivityList(types.ActivityListReply.decode(body));
     const matches = [];
     function visit(nodes, parentEnd = Infinity) {
         for (const node of nodes || []) {

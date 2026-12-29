@@ -94,6 +94,7 @@ export interface RestaurantPanelData {
     name: string
     level: number
     exp: number
+    progress?: { current: number, needed: number, max: boolean, percent: number } | null
     createdAtMs: number
     characterId: number
   }

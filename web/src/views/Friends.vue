@@ -81,6 +81,20 @@ const batchGidInput = ref('')
 const showGidListModal = ref(false)
 const gidSearchKeyword = ref('')
 const interactFilter = ref('all')
+const visitorScenes = computed(() => {
+  const states = currentStatusReady.value ? status.value?.sceneStatuses : null
+  return ['农场', '牧场', '餐厅'].map((name, i) => ({ id: i + 1, name }))
+    .filter(s => s.id === 1 || !states?.[s.id] || [1, 2].includes(Number(states[s.id])))
+})
+const restaurantFilters = [
+  { key: 'all', label: '全部' },
+  { key: 'restaurant', label: '互动' },
+  { key: 'intimate', label: '亲密互动' },
+]
+function restaurantCategory(type: number) {
+  if ([6, 104, 105].includes(type)) return 'intimate'
+  return [100, 101, 102, 103, 106, 107].includes(type) ? 'restaurant' : 'other'
+}
 const interactFilters = [
   { key: 'all', label: '全部' },
   { key: 'social', label: '互动道具' },
@@ -318,6 +332,16 @@ const visitorStats = computed(() => {
     if (category !== 'other')
       counts[category]++
   }
+  if (visitorScene.value === 3) {
+    const categories = interactRecords.value.map(row => restaurantCategory(Number(row.actionType)))
+    return [
+      { label: '访客人数', value: visitors.size },
+      ...restaurantFilters.map(f => ({
+        label: f.key === 'all' ? '互动记录' : f.label,
+        value: f.key === 'all' ? categories.length : categories.filter(c => c === f.key).length,
+      })),
+    ]
+  }
   return [
     { label: '访客人数', value: visitors.size },
     { label: '互动记录', value: interactRecords.value.length },
@@ -331,7 +355,8 @@ const visitorStats = computed(() => {
 const filteredInteractRecords = computed(() => {
   if (interactFilter.value === 'all')
     return interactRecords.value
-  return interactRecords.value.filter(row => interactionCategory(Number(row.actionType)) === interactFilter.value)
+  const category = visitorScene.value === 3 ? restaurantCategory : interactionCategory
+  return interactRecords.value.filter(row => category(Number(row.actionType)) === interactFilter.value)
 })
 
 const visibleInteractRecords = computed(() => filteredInteractRecords.value.slice(0, 50))
@@ -1188,13 +1213,13 @@ async function handleDiscoverFriendGids() {
       <div v-else-if="activeTab === 'visitors'" class="space-y-4">
         <div class="module-card flex flex-wrap items-center gap-3 text-sm">
           <button
-            v-for="(name, i) in ['农场', '牧场']" :key="name" type="button"
-            class="rounded-lg px-3 py-1.5" :aria-pressed="visitorScene === i + 1"
-            :class="visitorScene === i + 1 ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-700'"
-            :disabled="!currentAccountId || (visitorScene === i + 1 && interactLoading)"
-            @click="interactFilter = 'all'; friendStore.fetchInteractRecords(String(currentAccountId), i + 1)"
+            v-for="scene in visitorScenes" :key="scene.id" type="button"
+            class="rounded-lg px-3 py-1.5" :aria-pressed="visitorScene === scene.id"
+            :class="visitorScene === scene.id ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-700'"
+            :disabled="!currentAccountId || (visitorScene === scene.id && interactLoading)"
+            @click="interactFilter = 'all'; friendStore.fetchInteractRecords(String(currentAccountId), scene.id)"
           >
-            {{ name }}访客
+            {{ scene.name }}访客
           </button>
           <span v-if="visitorInfo?.unread" class="text-amber-600">有新互动</span>
           <details v-if="visitorInfo?.summary" class="w-full">
@@ -1224,7 +1249,7 @@ async function handleDiscoverFriendGids() {
 
         <div class="flex flex-wrap items-center gap-2">
           <button
-            v-for="item in interactFilters"
+            v-for="item in (visitorScene === 3 ? restaurantFilters : interactFilters)"
             :key="item.key"
             class="rounded-full px-3 py-1 text-xs transition"
             :aria-pressed="interactFilter === item.key"
@@ -1304,6 +1329,11 @@ async function handleDiscoverFriendGids() {
               </div>
               <div class="text-sm text-gray-600 dark:text-gray-300">
                 {{ record.actionDetail || record.actionLabel }}
+                <span v-if="record.studyStart || record.studyEnd" class="block text-xs text-gray-500">
+                  学艺 {{ record.studyStart ? new Date(record.studyStart * 1000).toLocaleString() : '—' }}
+                  至 {{ record.studyEnd ? new Date(record.studyEnd * 1000).toLocaleString() : '—' }}
+                  <template v-if="record.studyPhase"> · 阶段 {{ record.studyPhase }}</template>
+                </span>
               </div>
             </div>
             <div class="shrink-0 text-right text-xs text-gray-400">

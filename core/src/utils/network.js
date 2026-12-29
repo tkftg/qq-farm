@@ -190,12 +190,24 @@ const userState = {
     avatar: '',
     /** 当前所在游戏场景：1 = 农场，2 = 牧场 */
     globalSceneId: 1,
-    /** 已解锁场景；旧版登录协议拿不到，收到 GlobalSceneUnlockNotify 才补 */
+    sceneStatuses: {},
+    unlockedSystemIds: [],
     unlockedSceneIds: [],
     // 服务端明确答复「该场景还未解锁」的时刻（0=未探测/已解除）。
     // 牧场场景探测失败后靠它避免每轮重发注定失败的登录。
     ranchSceneBlockedAt: 0,
 };
+
+const { applySceneInfo, sceneSnapshot, updateRestaurantLevel } = require('../services/scene-state');
+let sceneRevision = 0;
+
+async function refreshSceneInfo() {
+    const revision = ++sceneRevision;
+    const req = types.GetPlayerSceneInfoRequest.encode({}).finish();
+    const { body } = await sendMsgAsync('gamepb.globalscenepb.GlobalSceneService', 'GetPlayerSceneInfo', req, 5000);
+    if (revision === sceneRevision) applySceneInfo(userState, types.GetPlayerSceneInfoReply.decode(body));
+    return userState;
+}
 
 function getUserState() {
     // 账号ID来自 worker 环境变量，而 worker.js 是在 require 之后才把它写进
@@ -406,10 +418,9 @@ async function loginGameScene(globalSceneId) {
         throw err;
     }
     const scene = types.PlayerSceneLoginReply.decode(replyBody);
-    const data = sceneId === 2 ? scene.big_farm_scene_ext_data : scene.farm_scene_ext_data;
-    if (toNum(scene.global_scene_id) !== sceneId || !data || !data.length) {
-        throw new Error('游戏场景登录回包不完整');
-    }
+    sceneSnapshot(scene, sceneId);
+    sceneRevision++;
+    userState.visitingGid = 0;
     userState.globalSceneId = sceneId;
     const serverTime = toNum(scene.server_time);
     if (serverTime > 0) syncServerTime(serverTime);
@@ -846,7 +857,8 @@ function handleNotify(msg) {
                         }
                     }
                     if (hasOwn(notify.basic, 'big_farm_exp')) {
-                        const ranchExp = toNum(notify.basic.big_farm_exp);
+                        updateRestaurantLevel(userState, notify.basic);
+                const ranchExp = toNum(notify.basic.big_farm_exp);
                         if (Number.isFinite(ranchExp) && ranchExp > 0) {
                             userState.ranchExp = ranchExp;
                         }
@@ -971,13 +983,24 @@ function handleNotify(msg) {
             return;
         }
 
-        // 场景解锁推送：牧场（2）解锁后才会出现。旧版登录协议拿不到
-        // unlocked_scene_ids，只能靠这条补。
+        if (type.includes('GlobalSceneStateNotify')) {
+            const info = types.GetPlayerSceneInfoReply.decode(eventBody);
+            sceneRevision++;
+            applySceneInfo(userState, info);
+            return;
+        }
+        if (type.includes('SystemUnlockNotify')) {
+            const { items } = types.SystemUnlockNotify.decode(eventBody);
+            userState.unlockedSystemIds = [...new Set([...userState.unlockedSystemIds, ...items.map(item => Number(item.name))])];
+            return;
+        }
         if (type.includes('GlobalSceneUnlockNotify')) {
             try {
                 const notify = types.GlobalSceneUnlockNotify.decode(eventBody);
                 const merged = new Set([...(userState.unlockedSceneIds || []), ...(notify.unlocked_scenes || []).map(toNum)]);
                 userState.unlockedSceneIds = [...merged];
+                for (const id of notify.unlocked_scenes || []) delete userState.sceneStatuses[Number(id)];
+                void refreshSceneInfo().catch(() => {});
                 // 解锁推送到达即解除场景锁定，下一轮就会重新尝试进牧场场景。
                 if (userState.unlockedSceneIds.includes(2)) userState.ranchSceneBlockedAt = 0;
             } catch { }
@@ -1193,11 +1216,13 @@ async function sendLogin(onLoginSuccess, deviceProtocol) {
                     avatar: userState.avatar,
                 });
 
-                // 旧版 LoginRequest 没有 unlocked_scene_ids 字段，登录完成时只确定
-                // 「当前在农场」；场景解锁列表靠 GlobalSceneUnlockNotify 补。留空表示未知，
-                // 调用方不得据此判定「未解锁」。
-                userState.globalSceneId = 1;
-                userState.unlockedSceneIds = [];
+                Object.assign(userState, {
+                    globalSceneId: 1, defaultSceneId: 1, sceneStatuses: {}, unlockedSceneIds: [],
+                    visitingGid: 0, restaurantLevel: 0, restaurantExp: 0, maxRestaurantLevel: 0,
+                    unlockedSystemIds: (reply.unlocked_items || []).map(item => Number(item.name)),
+                });
+                updateRestaurantLevel(userState, reply.basic);
+                void refreshSceneInfo().catch(() => logWarn('场景', '场景状态暂不可用，沿用兼容模式'));
                 userState.ranchSceneBlockedAt = 0;
                 userState.goldBeanSynced = false;
                 userState.ranchGoldSynced = false;
@@ -1261,7 +1286,9 @@ function startHeartbeat() {
         }
 
         const body = types.HeartbeatRequest.encode(types.HeartbeatRequest.create({
-            gid: toLong(userState.gid),
+            gid: toLong(userState.visitingGid || userState.gid),
+            host_type: 0,
+            global_scene_id: userState.globalSceneId || 1,
             client_version: CONFIG.clientVersion,
         })).finish();
         sendMsgAsync('gamepb.userpb.UserService', 'Heartbeat', body).then(({ body: replyBody }) => {
@@ -1467,6 +1494,7 @@ module.exports = {
     connect, reconnect, cleanup, stopNetwork, getWs, isConnected,
     sendMsg, sendMsgAsync,
     getUserState,
+    refreshSceneInfo,
     refreshMallBalance: diamondBalance.refresh,
     loginGameScene,
     invalidateGameScene,

@@ -3473,6 +3473,7 @@ function syncStatus() {
     stats.preferredSeed = getPreferredSeed();
     stats.levelProgress = levelProgress;
     stats.ranchLevelProgress = ranchLevelProgress;
+    stats.sceneStatuses = { ...userState.sceneStatuses };
     stats.configRevision = appliedConfigRevision;
 
     const hash = JSON.stringify(stats);

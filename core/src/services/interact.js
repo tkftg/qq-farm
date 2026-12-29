@@ -14,7 +14,7 @@ const {
   getKnownPlantName,
 } = require('../config/gameConfig');
 const { getIntimacyItemMeta } = require('../config/intimacy-items');
-const { sendMsgAsync } = require('../utils/network');
+const { sendMsgAsync, getUserState } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { logWarn, toNum, toTimeSec, sleep } = require('../utils/utils');
 
@@ -34,7 +34,7 @@ const INTERACT_RECORDS_CACHE_MS = 60 * 1000;
 // 每个账号使用独立 worker。按场景隔离访客数据，推送后丢弃旧请求结果。
 const scenes = new Map();
 function invalidateInteractRecords(scene) {
-  if (scene === 1 || scene === 2) scenes.delete(scene);
+  if ([1, 2, 3].includes(scene)) scenes.delete(scene);
   else scenes.clear();
 }
 
@@ -56,6 +56,8 @@ const ACTION_LABELS = {
   '13': '偷取作物',
   '14': '密友帮收获',
   '15': '密友帮种植',
+  100: '餐厅蹭饭', 101: '蹭饭被保安抓住', 102: '偷学菜谱', 103: '打扫餐厅',
+  104: '丢垃圾', 105: '餐厅互动道具', 106: '偷师被主人逐出', 107: '偷师被举报逐出',
 };
 
 function getActionLabel(actionType) {
@@ -163,13 +165,13 @@ function resolveCropName(cropId) {
 /**
  * 标准化互动记录
  */
-function normalizeInteractRecord(raw, index = 0) {
+function normalizeInteractRecord(raw, index = 0, scene = 1) {
   const actionType = toNum(raw && raw.action_type);
   const visitorGid = toNum(raw && raw.visitor_gid);
   const cropId = toNum(raw && raw.crop_id);
   const cropCount = toNum(raw && raw.crop_count);
   const times = toNum(raw && raw.times);
-  const level = toNum(raw && raw.level);
+  const level = toNum(scene === 3 ? raw?.restaurant_level : scene === 2 ? raw?.big_farm_level : raw?.level);
   const serverTimeSec = toTimeSec(raw && raw.server_time);
   const putSocialItemId = toNum(raw && raw.put_social_item_id);
   const putSocialItemNum = toNum(raw && raw.put_social_item_num);
@@ -216,10 +218,50 @@ function normalizeInteractRecord(raw, index = 0) {
     strokeAnimalId,
     strokeTriggered,
     helpPlantCoinValue,
+    dishId: toNum(raw?.restaurant_dish_id),
+    studyStart: toNum(raw?.restaurant_study_start),
+    studyEnd: toNum(raw?.restaurant_study_end),
+    studyPhase: toNum(raw?.restaurant_study_phase),
   };
 
   record.actionDetail = buildActionDetail(record);
+  if (scene === 3 && actionType >= 100) {
+    const detail = [record.actionLabel];
+    if (record.dishId) detail.push(require('./restaurant-analyzer').getDishName(record.dishId));
+    if (socialItemName && putSocialItemId) detail.push(socialItemName);
+    if (times || putSocialItemNum) detail.push('×' + (times || putSocialItemNum));
+    record.actionDetail = detail.join(' · ');
+  }
   return record;
+}
+
+// 与 InteractRecordControl 一致，双发时仅用 V1，避免重复计数。
+// protobufjs 的 int64 map 键可能为 8 字节哈希，优先用资料本身的 gid 关联。
+function visitorRows(reply) {
+  if (!reply?.records_v1?.length) return reply?.records || [];
+  const operators = new Map(Object.entries(reply.operators || {}).map(([key, value]) =>
+    [Number(value.gid) ? String(value.gid) : /^\d+$/.test(key) ? key : require('protobufjs').util.longFromHash(key).toString(), value]));
+  return reply.records_v1.flatMap(row => {
+    const person = operators.get(String(row.operator_gid));
+    if (!person) return [];
+    const p = row.params || {};
+    const steal = p.steal_params || p.ranch_steal_params;
+    const social = p.put_social_item_params || p.restaurant_send_flower_params;
+    const study = p.restaurant_study_params || p.restaurant_study_learn_params;
+    const value = steal || social || p.feed_params || p.like_params || p.stroke_params
+      || p.help_harvest_params || study || p.default_params;
+    return [{
+      ...person, server_time: row.time, action_type: row.interact_type,
+      visitor_gid: row.operator_gid, nick: person.nickname, times: value?.count,
+      crop_id: steal?.item_id, crop_count: steal?.item_num,
+      put_social_item_id: social?.item_id, put_social_item_num: social?.item_num || social?.count,
+      feed_item_id: p.feed_params?.item_id, feed_item_num: p.feed_params?.item_num,
+      like_item_id: p.like_params?.item_id, stroke_animal_id: p.stroke_params?.animal_id,
+      stroke_triggered: p.stroke_params?.triggered, help_plant_coin_value: p.help_harvest_params?.coin_value,
+      restaurant_dish_id: study?.dish_id, restaurant_study_start: study?.start,
+      restaurant_study_end: study?.end, restaurant_study_phase: study?.phase,
+    }];
+  });
 }
 
 // ---- RPC 调用 ----
@@ -266,7 +308,8 @@ async function fetchInteractReply(scene) {
  * 按时间降序 → 访客ID降序 → 操作类型降序排列
  */
 async function getInteractRecords(scene = 1) {
-  if (scene !== 1 && scene !== 2) throw new Error('访客场景无效');
+  if (![1, 2, 3].includes(scene)) throw new Error('访客场景无效');
+  if (scene !== 1 && !require('./scene-state').canPlay(getUserState?.(), scene)) throw new Error('该场景未解锁或已关闭');
   if (!scenes.has(scene)) scenes.set(scene, {});
   const state = scenes.get(scene);
   const now = Date.now();
@@ -281,9 +324,9 @@ async function getInteractRecords(scene = 1) {
   const pending = (async () => {
     try {
       const reply = await fetchInteractReply(scene);
-      const records = Array.isArray(reply && reply.records) ? reply.records : [];
+      const records = visitorRows(reply);
       const normalized = records
-        .map((raw, idx) => normalizeInteractRecord(raw, idx))
+        .map((raw, idx) => normalizeInteractRecord(raw, idx, scene))
         .sort(
           (a, b) =>
             b.serverTimeSec - a.serverTimeSec ||
@@ -314,5 +357,6 @@ module.exports = {
   buildActionDetail,
   invalidateInteractRecords,
   normalizeInteractRecord,
+  visitorRows,
   getInteractRecords,
 };

@@ -1082,6 +1082,7 @@ async function enterFriendFarm(gid) {
     payload
   );
   const reply = types.VisitEnterReply.decode(body);
+  getUserState().visitingGid = toNum(gid);
 
   // Extract dog info (try both parsed field and raw bytes)
   const dogInfo = parseBriefDogInfoBytes(reply.brief_dog_info) ||
@@ -1110,6 +1111,9 @@ async function leaveFriendFarm(gid) {
     await sendMsgAsync('gamepb.visitpb.VisitService', 'Leave', payload);
   } catch {
     // Ignore leave errors
+  } finally {
+    const state = getUserState();
+    if (state.visitingGid === toNum(gid)) state.visitingGid = 0;
   }
 }
 

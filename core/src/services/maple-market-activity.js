@@ -383,9 +383,9 @@ function assertConnectionStable(deps, initialWs) {
 }
 
 async function fetchListRoot(deps) {
-  const req = types.ActivityListRequest.encode(types.ActivityListRequest.create({})).finish();
+  const req = types.ActivityListRequest.encode(types.ActivityListRequest.create({ game_scene_id: 1 })).finish();
   const { body } = await deps.sendMsgAsync('gamepb.activitypb.ActivityService', 'List', req);
-  const reply = types.ActivityListReply.decode(body);
+  const reply = require('./activity-scenes').filterActivityList(types.ActivityListReply.decode(body));
   const root = parseListRootNode(reply);
   if (!root) {
     // 保留固定短语「未由当前 ActivityService.List 下发」供路由识别下架状态

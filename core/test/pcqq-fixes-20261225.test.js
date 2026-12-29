@@ -14,9 +14,9 @@ function mockModule(relPath, exports) {
   };
 }
 
-test('默认客户端版本已同步至 PC QQ 1.18.3.29_20261223', () => {
+test('默认客户端版本已同步至 PC QQ 1.19.0.8_20261228', () => {
   const { getDefaultSystemConfig } = require(path.join(SRC, 'config', 'config'));
-  assert.equal(getDefaultSystemConfig().clientVersion, '1.18.3.29_20261223');
+  assert.equal(getDefaultSystemConfig().clientVersion, '1.19.0.8_20261228');
 });
 
 test('雪乡活动 ID 2026122204/2026122205 均纳入活动巡检已知 ID 列表', () => {

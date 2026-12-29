@@ -3,7 +3,7 @@ const process = require('node:process');
 // 默认系统配置
 const DEFAULT_SYSTEM_CONFIG = {
     serverUrl: 'wss://gate-obt.nqf.qq.com/prod/ws',
-    clientVersion: '1.18.3.29_20261223',
+    clientVersion: '1.19.0.8_20261228',
     platform: 'qq',
     os: 'iOS'
 };
