@@ -3,6 +3,7 @@ import type { RestaurantSubSection } from '@/stores/restaurant'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import RestaurantScenePreview from '@/components/restaurant/RestaurantScenePreview.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSwitch from '@/components/ui/BaseSwitch.vue'
 import { useAccountStore } from '@/stores/account'
@@ -168,6 +169,19 @@ async function runOp(op: string, label: string) {
   }
   else {
     toast.info(`${label}：当前无可处理项目`)
+  }
+}
+
+async function handleSceneUpgradeFurniture(instanceId: number, name: string) {
+  if (!currentAccountId.value || !instanceId)
+    return
+  const result = await restaurantStore.callPost(currentAccountId.value, '/api/restaurant/build/action', {
+    action: 'upgrade_furniture',
+    instanceId,
+  })
+  if (result) {
+    toast.success(`${name} 升级完成`)
+    await restaurantStore.fetchRestaurant(currentAccountId.value)
   }
 }
 
@@ -444,6 +458,17 @@ onMounted(() => {
 
     <!-- 1. 总览页 -->
     <template v-if="data && data.created && activeTab === 'overview'">
+      <!-- 2.5D 官方原版贴图餐厅实时互动预览 -->
+      <RestaurantScenePreview
+        :data="data"
+        :operating="operating"
+        @clean="runOp('clean', '清理垃圾与道具')"
+        @restock="runOp('restock', '一键补菜')"
+        @evict="runOp('evict', '驱逐偷师')"
+        @upgrade-furniture="handleSceneUpgradeFurniture"
+        @open-tab="tab => switchTab(tab)"
+      />
+
       <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">
@@ -619,6 +644,12 @@ onMounted(() => {
               class="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-xs dark:border-gray-700"
             >
               <div class="flex items-center gap-2">
+                <img
+                  v-if="slot.dishImage"
+                  :src="slot.dishImage"
+                  :alt="slot.dishName || '菜品'"
+                  class="h-6 w-6 rounded-full object-contain"
+                >
                 <span class="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
                   {{ slot.slotTypeLabel }} #{{ slot.slotId }}
                 </span>

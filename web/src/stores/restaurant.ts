@@ -17,11 +17,58 @@ export interface RestaurantDishSlotView {
   unlocked: boolean
   dishId: number
   dishName?: string
+  dishImage?: string
   remaining: number
   capacity: number
   ratio: number
   soldOut: boolean
   lowStock: boolean
+}
+
+export interface RestaurantPlacedFurnitureView {
+  instanceId: number
+  itemId: number
+  name: string
+  image?: string
+  level: number
+  placed?: boolean
+  zoneId: number
+  zoneName?: string
+  positionX: number
+  positionY: number
+  direction: number
+  skinId?: string
+  furnitureType?: string
+  placeLayer?: number
+  width?: number
+  height?: number
+  buffs?: Array<{
+    type: number
+    typeLabel: string
+    effectValue: number
+  }>
+}
+
+export interface RestaurantCoverView {
+  itemId: number
+  cellIds: number[]
+}
+
+export interface RestaurantTrashView {
+  trashId: number
+  placerGid: number
+  appearanceId: number
+}
+
+export interface RestaurantSocialItemView {
+  instanceId: number
+  itemId: number
+  name?: string
+  placerGid: number
+  expiresAtMs: number
+  x: number
+  y: number
+  placerAvatarUrl?: string
 }
 
 export interface RestaurantTaskView {
@@ -66,6 +113,18 @@ export interface RestaurantPanelData {
     decorLevel: number
     nextDecorLevelScore: number
   }
+  expansion?: {
+    x: number
+    y: number
+    count: number
+  }
+  layout?: {
+    layoutId: number
+    name: string
+    active: boolean
+    furnitures: RestaurantPlacedFurnitureView[]
+    covers: RestaurantCoverView[]
+  }
   forecast?: {
     sellOutAtMs: number
     coinPerHour: number
@@ -97,6 +156,8 @@ export interface RestaurantPanelData {
     trashCount: number
     socialItemCount: number
     canCleanTrash: boolean
+    trashes?: RestaurantTrashView[]
+    socialItems?: RestaurantSocialItemView[]
   }
   staffs?: Array<{
     staffId: number
@@ -380,7 +441,7 @@ export interface RestaurantBuildData {
   activeLayoutId: number
   layouts: Array<{ layoutId: number, name: string, active: boolean, hasSavedLayout: boolean }>
   layoutProducts: Array<{ layoutId: number, unlocked: boolean, buyCosts: RestaurantItemBrief[] }>
-  placedFurnitures: Array<{ instanceId: number, itemId: number, name: string, level: number, zoneId: number, zoneName?: string }>
+  placedFurnitures: RestaurantPlacedFurnitureView[]
   inventoryFurnitures: Array<{ instanceId: number, itemId: number, name: string, level: number }>
   furnitureGoods?: Array<{
     goodsId: number

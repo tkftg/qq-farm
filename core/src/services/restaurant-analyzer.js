@@ -9,6 +9,10 @@ const { toNum } = require('../utils/utils');
 const { getItemById, getItemImageById } = require('../config/gameConfig');
 const { types } = require('../utils/proto');
 const RESTAURANT_CATALOG = require('../gameConfig/RestaurantCatalog.json');
+let RESTAURANT_VISUAL_CATALOG = { map: null, furnitures: {}, skins: {}, dishes: {} };
+try {
+    RESTAURANT_VISUAL_CATALOG = require('../gameConfig/RestaurantVisualCatalog.json');
+} catch {}
 const {
     RESTAURANT_STATUS,
     RECIPE_STATE,
@@ -33,6 +37,77 @@ const LAYOUT_SCHEME_CATALOG = RESTAURANT_CATALOG.layoutSchemes || {};
 const ZONE_CATALOG = RESTAURANT_CATALOG.zones || {};
 const FURNITURE_TYPE_CATALOG = RESTAURANT_CATALOG.furnitureTypes || {};
 const TASK_CATALOG = RESTAURANT_CATALOG.tasks || {};
+const VISUAL_FURNITURES = RESTAURANT_VISUAL_CATALOG.furnitures || {};
+const VISUAL_SKINS = RESTAURANT_VISUAL_CATALOG.skins || {};
+const VISUAL_DISHES = RESTAURANT_VISUAL_CATALOG.dishes || {};
+
+function getDishImage(dishId) {
+    const id = toNum(dishId);
+    if (id <= 0) return '';
+    return VISUAL_DISHES[String(id)] || '';
+}
+
+function resolveFurnitureVisualMeta(itemId, level = 1, explicitSkinId = 0) {
+    const id = toNum(itemId);
+    const meta = VISUAL_FURNITURES[String(id)] || null;
+    const explicitKey = toNum(explicitSkinId) > 0 ? String(toNum(explicitSkinId)) : '';
+    let resolvedSkinId = '';
+    if (explicitKey && VISUAL_SKINS[explicitKey]) {
+        resolvedSkinId = explicitKey;
+    } else if (meta && Array.isArray(meta.defaultSkins) && meta.defaultSkins.length > 0) {
+        const idx = Math.max(0, Math.min(Math.max(1, toNum(level)) - 1, meta.defaultSkins.length - 1));
+        resolvedSkinId = String(meta.defaultSkins[idx] || meta.defaultSkins[0] || '');
+    } else if (id > 0) {
+        const fallback = `${id}0001`;
+        if (VISUAL_SKINS[fallback]) resolvedSkinId = fallback;
+    }
+    const skinMeta = resolvedSkinId ? VISUAL_SKINS[resolvedSkinId] : null;
+    const width = (skinMeta && Array.isArray(skinMeta.footprint) && toNum(skinMeta.footprint[0]))
+        || (meta && toNum(meta.width))
+        || 1;
+    const height = (skinMeta && Array.isArray(skinMeta.footprint) && toNum(skinMeta.footprint[1]))
+        || (meta && toNum(meta.height))
+        || 1;
+    return {
+        skinId: resolvedSkinId,
+        furnitureType: (meta && meta.type) || FURNITURE_TYPE_CATALOG[String(id)] || '',
+        placeLayer: (meta && toNum(meta.placeLayer)) || 1,
+        width,
+        height,
+    };
+}
+
+function normalizeFurnitureItem(f, placed) {
+    const itemId = toNum(f && f.item_id);
+    const level = toNum(f && f.level);
+    const placement = (f && f.placement) || {};
+    const zoneId = toNum(placement.zone_id);
+    const explicitSkinId = toNum(f && f.skin && f.skin.skin_id);
+    const visual = resolveFurnitureVisualMeta(itemId, level, explicitSkinId);
+    return {
+        instanceId: toNum(f && f.instance_id),
+        itemId,
+        name: getFurnitureName(itemId),
+        image: itemId > 0 ? (getItemImageById(itemId) || '') : '',
+        level,
+        placed,
+        zoneId,
+        zoneName: getZoneName(zoneId),
+        positionX: toNum(placement.position_x),
+        positionY: toNum(placement.position_y),
+        direction: toNum(placement.direction) || 1,
+        skinId: visual.skinId,
+        furnitureType: visual.furnitureType,
+        placeLayer: visual.placeLayer,
+        width: visual.width,
+        height: visual.height,
+        buffs: (Array.isArray(f && f.buffs) ? f.buffs : []).map(b => ({
+            type: toNum(b.type),
+            typeLabel: getBuffName(b.cfg_id, b.type),
+            effectValue: toNum(b.effect_value),
+        })),
+    };
+}
 
 function getCuisineName(cuisineId) {
     const id = toNum(cuisineId);
@@ -163,6 +238,7 @@ function normalizeDishSlot(slot, fallbackType) {
         unlocked,
         dishId,
         dishName: dishId > 0 ? getDishName(dishId) : '',
+        dishImage: dishId > 0 ? getDishImage(dishId) : '',
         remaining,
         capacity,
         ratio,
@@ -512,31 +588,11 @@ function buildDecorView(restaurant, layoutSetReply, inventoryReply, rewardsReply
         buyCosts: (Array.isArray(p.buy_costs) ? p.buy_costs : []).map(formatItemBrief).filter(i => i.id > 0),
     }));
 
-    const normalizeFurniture = (f, placed) => {
-        const itemId = toNum(f && f.item_id);
-        const zoneId = toNum(f && f.placement && f.placement.zone_id);
-        return {
-            instanceId: toNum(f && f.instance_id),
-            itemId,
-            name: getFurnitureName(itemId),
-            image: itemId > 0 ? (getItemImageById(itemId) || '') : '',
-            level: toNum(f && f.level),
-            placed,
-            zoneId,
-            zoneName: getZoneName(zoneId),
-            buffs: (Array.isArray(f && f.buffs) ? f.buffs : []).map(b => ({
-                type: toNum(b.type),
-                typeLabel: getBuffName(b.cfg_id, b.type),
-                effectValue: toNum(b.effect_value),
-            })),
-        };
-    };
-
     const placedFurnitures = (Array.isArray(layout.furnitures) ? layout.furnitures : [])
-        .map(f => normalizeFurniture(f, true))
+        .map(f => normalizeFurnitureItem(f, true))
         .filter(f => f.instanceId > 0);
     const inventoryFurnitures = (Array.isArray(inventoryReply && inventoryReply.furnitures) ? inventoryReply.furnitures : [])
-        .map(f => normalizeFurniture(f, false))
+        .map(f => normalizeFurnitureItem(f, false))
         .filter(f => f.instanceId > 0);
 
     const levelRewards = (Array.isArray(rewardsReply && rewardsReply.levels) ? rewardsReply.levels : []).map(lv => ({
@@ -820,13 +876,44 @@ function analyzeRestaurant(restaurant, extras = {}, nowMs = Date.now()) {
         }))
         .filter(t => t.trashId > 0);
     const socialItems = (Array.isArray(social.social_items) ? social.social_items : [])
-        .map(s => ({
-            instanceId: toNum(s.instance_id),
-            itemId: toNum(s.item_id),
-            placerGid: toNum(s.placer_gid),
-            expiresAtMs: normalizeMs(s.expires_at),
-        }))
+        .map(s => {
+            const itemId = toNum(s.item_id);
+            const itemMeta = itemId > 0 ? getItemById(itemId) : null;
+            return {
+                instanceId: toNum(s.instance_id),
+                itemId,
+                name: (itemMeta && itemMeta.name) || (itemId > 0 ? `道具 #${itemId}` : '社交道具'),
+                placerGid: toNum(s.placer_gid),
+                expiresAtMs: normalizeMs(s.expires_at),
+                x: toNum(s.x),
+                y: toNum(s.y),
+                placerAvatarUrl: String(s.placer_avatar_url || ''),
+            };
+        })
         .filter(s => s.instanceId > 0);
+
+    const rawExpansion = (restaurant && restaurant.expansion) || {};
+    const expansion = {
+        x: toNum(rawExpansion.x),
+        y: toNum(rawExpansion.y),
+        count: toNum(rawExpansion.count),
+    };
+
+    const rawLayout = (restaurant && restaurant.layout) || {};
+    const layout = {
+        layoutId: toNum(rawLayout.layout_id),
+        name: String(rawLayout.name || getLayoutSchemeName(rawLayout.layout_id)),
+        active: !!rawLayout.active,
+        furnitures: (Array.isArray(rawLayout.furnitures) ? rawLayout.furnitures : [])
+            .map(f => normalizeFurnitureItem(f, true))
+            .filter(f => f.instanceId > 0 || f.itemId > 0),
+        covers: (Array.isArray(rawLayout.covers) ? rawLayout.covers : [])
+            .map(c => ({
+                itemId: toNum(c && c.item_id),
+                cellIds: (Array.isArray(c && c.cell_ids) ? c.cell_ids : []).map(toNum),
+            }))
+            .filter(c => c.itemId > 0),
+    };
 
     const staffs = ((restaurant && Array.isArray(restaurant.staffs)) ? restaurant.staffs : []).map(s => {
         const job = toNum(s.job);
@@ -1056,6 +1143,8 @@ function analyzeRestaurant(restaurant, extras = {}, nowMs = Date.now()) {
             decorLevel: toNum(score.decor_level),
             nextDecorLevelScore: toNum(score.next_decor_level_score),
         },
+        expansion,
+        layout,
         forecast: {
             sellOutAtMs: normalizeMs(forecast.sell_out_at_ms),
             coinPerHour: toNum(forecast.coin_per_hour),
@@ -1146,6 +1235,8 @@ function buildPanelView(analysis, dailyState = null, meta = {}) {
         profile: analysis.profile,
         cuisine: analysis.cuisine,
         score: analysis.score,
+        expansion: analysis.expansion,
+        layout: analysis.layout,
         forecast: analysis.forecast,
         offlineSettlement: analysis.offlineSettlement,
         dishSlots: analysis.dishSlots,
@@ -1158,6 +1249,8 @@ function buildPanelView(analysis, dailyState = null, meta = {}) {
             trashCount: analysis.social.trashCount,
             socialItemCount: analysis.social.socialItemCount,
             canCleanTrash: analysis.social.canCleanTrash,
+            trashes: analysis.social.trashes || [],
+            socialItems: analysis.social.socialItems || [],
         },
         staffs: analysis.staffs,
         maxStaffs: analysis.maxStaffs,
@@ -1186,6 +1279,8 @@ module.exports = {
     getCuisineName,
     getDishMeta,
     getDishName,
+    getDishImage,
+    resolveFurnitureVisualMeta,
     getIngredientName,
     getItemTabName,
     getBuffName,
