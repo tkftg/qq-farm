@@ -55,6 +55,7 @@ interface AutomationSettings {
     restaurant_study_recall?: boolean
     restaurant_restock?: boolean
     restaurant_research?: boolean
+    restaurant_auto_decor?: boolean
     restaurant_evict_learner?: boolean
     restaurant_friend_clean?: boolean
     restaurant_friend_mooch?: boolean
@@ -333,6 +334,7 @@ const moduleSections: Array<{ key: AutomationModuleSection, label: string, icon:
           <BaseSwitch v-model="settings.automation.restaurant_study_recall" label="学艺学满自动召回" />
           <BaseSwitch v-model="settings.automation.restaurant_restock" label="自动一键补菜（花餐厅币）" />
           <BaseSwitch v-model="settings.automation.restaurant_research" label="自动菜谱研发（花餐厅币）" />
+          <BaseSwitch v-model="settings.automation.restaurant_auto_decor" label="金币足够时自动按模板升档重排" />
           <BaseSwitch v-model="settings.automation.restaurant_evict_learner" label="保护期后驱逐偷师收学费" />
           <BaseSwitch v-model="settings.automation.restaurant_friend_clean" label="帮好友清理餐厅垃圾" />
           <BaseSwitch v-model="settings.automation.restaurant_friend_mooch" label="去好友餐厅蹭饭" />

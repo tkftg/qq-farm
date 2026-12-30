@@ -64,6 +64,8 @@ interface HitBox {
 const props = defineProps<{
   data: RestaurantPanelData
   operating?: boolean
+  previewFurnitures?: RestaurantPlacedFurnitureView[] | null
+  previewLabel?: string
 }>()
 
 const emit = defineEmits<{
@@ -72,6 +74,7 @@ const emit = defineEmits<{
   evict: []
   upgradeFurniture: [instanceId: number, name: string]
   openTab: [tab: 'recipes' | 'staff' | 'build' | 'study']
+  exitPreview: []
 }>()
 
 // 默认逻辑画布尺寸（与农场画布同级清晰度，支持高分屏缩放）
@@ -155,7 +158,11 @@ const roomRect = computed(() => {
   }
 })
 
+const isPreviewMode = computed(() => Array.isArray(props.previewFurnitures) && props.previewFurnitures.length > 0)
+
 const placedFurnitures = computed<RestaurantPlacedFurnitureView[]>(() => {
+  if (isPreviewMode.value && props.previewFurnitures)
+    return props.previewFurnitures
   return Array.isArray(props.data?.layout?.furnitures) ? props.data.layout!.furnitures : []
 })
 
@@ -637,16 +644,18 @@ async function drawScene() {
       const isSelected = selectedFurniture.value?.instanceId === f.instanceId
       const isHovered = hoveredInstanceId.value === f.instanceId
 
-      // 选中/悬停底座高亮
-      if (isSelected || isHovered) {
+      // 选中/悬停/待购规划底座高亮
+      if (isSelected || isHovered || f.isPlannedPurchase) {
         drawIsoDiamond(
           ctx,
           f.positionX,
           f.positionY,
           spanX,
           spanY,
-          isSelected ? 'rgba(59, 130, 246, 0.28)' : 'rgba(245, 158, 11, 0.22)',
-          isSelected ? '#2563eb' : '#f59e0b',
+          isSelected
+            ? 'rgba(59, 130, 246, 0.28)'
+            : (f.isPlannedPurchase ? 'rgba(16, 185, 129, 0.30)' : 'rgba(245, 158, 11, 0.22)'),
+          isSelected ? '#2563eb' : (f.isPlannedPurchase ? '#059669' : '#f59e0b'),
           4,
         )
       }
@@ -953,7 +962,7 @@ function handleKeydown(ev: KeyboardEvent) {
 }
 
 watch(
-  [() => props.data, catalog, collapsed, showZones, zoom, panX, panY, hoveredInstanceId, selectedFurniture],
+  [() => props.data, () => props.previewFurnitures, catalog, collapsed, showZones, zoom, panX, panY, hoveredInstanceId, selectedFurniture],
   () => {
     drawScene()
   },
@@ -1062,8 +1071,24 @@ onUnmounted(() => {
         @pointerleave="handlePointerLeave"
       />
 
+      <!-- 方案预演横幅（仅预演模式显示） -->
+      <div
+        v-if="isPreviewMode"
+        class="absolute left-3 top-3 z-20 flex items-center gap-2 border border-amber-300 rounded-lg bg-amber-50/95 px-3 py-1.5 text-xs text-amber-900 shadow-md backdrop-blur-sm"
+      >
+        <span class="font-semibold">正在预览新方案：{{ previewLabel || '官方模板重排' }}</span>
+        <span class="text-[11px] text-emerald-700">（绿色高亮底框 = 待购新家具）</span>
+        <button
+          type="button"
+          class="rounded bg-amber-200/80 px-2 py-0.5 text-[11px] text-amber-900 font-medium hover:bg-amber-300"
+          @click="emit('exitPreview')"
+        >
+          关闭预览
+        </button>
+      </div>
+
       <!-- 实时营业气泡层 -->
-      <div v-if="showOverlays" class="pointer-events-none absolute inset-0 overflow-hidden">
+      <div v-if="showOverlays && !isPreviewMode" class="pointer-events-none absolute inset-0 overflow-hidden">
         <!-- 1. 出餐台菜品库存气泡 -->
         <button
           v-for="item in dishOverlays"

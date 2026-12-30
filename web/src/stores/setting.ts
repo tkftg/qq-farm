@@ -80,6 +80,7 @@ export interface AutomationConfig {
   restaurant_study_recall?: boolean
   restaurant_restock?: boolean
   restaurant_research?: boolean
+  restaurant_auto_decor?: boolean
   restaurant_evict_learner?: boolean
   restaurant_friend_clean?: boolean
   restaurant_friend_mooch?: boolean
@@ -173,6 +174,14 @@ export interface AutoCodeRefreshConfig {
   intervalMinutes: number
 }
 
+export interface RestaurantDecorConfig {
+  templateId: number
+  maxCoinSpend: number
+  reserveCoin: number
+  buySkins: boolean
+  buyFurnitures: boolean
+}
+
 export interface SettingsState {
   plantingStrategy: string
   preferredSeedId: number
@@ -198,6 +207,7 @@ export interface SettingsState {
   kickoutRelogin: KickoutReloginConfig
   automation: AutomationConfig
   autoCodeRefresh: AutoCodeRefreshConfig
+  restaurantDecorConfig?: RestaurantDecorConfig
   ui: UIConfig
   offlineReminder: OfflineConfig
   stealDelaySeconds: number
@@ -236,6 +246,16 @@ function createDefaultAutoCodeRefresh(): AutoCodeRefreshConfig {
   return {
     enabled: false,
     intervalMinutes: 60,
+  }
+}
+
+function createDefaultRestaurantDecorConfig(): RestaurantDecorConfig {
+  return {
+    templateId: 2,
+    maxCoinSpend: 0,
+    reserveCoin: 0,
+    buySkins: true,
+    buyFurnitures: true,
   }
 }
 
@@ -278,6 +298,7 @@ export const useSettingStore = defineStore('setting', () => {
     kickoutRelogin: createDefaultKickoutRelogin(),
     automation: {},
     autoCodeRefresh: createDefaultAutoCodeRefresh(),
+    restaurantDecorConfig: createDefaultRestaurantDecorConfig(),
     ui: {},
     offlineReminder: createDefaultOfflineReminder(),
     stealDelaySeconds: 0,
@@ -406,6 +427,10 @@ export const useSettingStore = defineStore('setting', () => {
         settings.value.petTravelAcceptInviteGids = Array.isArray(d.petTravelAcceptInviteGids) ? d.petTravelAcceptInviteGids : []
         settings.value.petTravelSendInviteGids = Array.isArray(d.petTravelSendInviteGids) ? d.petTravelSendInviteGids : []
         settings.value.closeFriendHelpPlantSeedId = d.closeFriendHelpPlantSeedId ?? 0
+        settings.value.restaurantDecorConfig = {
+          ...createDefaultRestaurantDecorConfig(),
+          ...(d.restaurantDecorConfig || {}),
+        }
       }
     }
     finally {
@@ -428,6 +453,7 @@ export const useSettingStore = defineStore('setting', () => {
         bagSeedFallbackStrategy: newSettings.bagSeedFallbackStrategy ?? 'level',
         autoAcceptFriendMinLevel: newSettings.autoAcceptFriendMinLevel ?? 0,
         autoCodeRefresh: newSettings.autoCodeRefresh,
+        ...(newSettings.restaurantDecorConfig ? { restaurantDecorConfig: newSettings.restaurantDecorConfig } : {}),
         intervals: newSettings.intervals,
         friendQuietHours: newSettings.friendQuietHours,
         kickoutRelogin: newSettings.kickoutRelogin,

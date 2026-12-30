@@ -745,6 +745,56 @@ message RenameLayoutReply {
     Layout layout = 1;
 }
 
+message PlacedFurniture {
+    int64 instance_id = 1;
+    int64 item_id = 2;
+    Placement placement = 3;
+    Skin skin = 4;
+}
+
+message CoverChange {
+    int64 item_id = 1;
+    repeated int64 cell_ids = 2;
+}
+
+message LayoutChange {
+    repeated PlacedFurniture added = 1;
+    repeated PlacedFurniture updated = 2;
+    repeated int64 removed_instance_ids = 3;
+    repeated CoverChange covers = 4;
+}
+
+message LayoutScorePreview {
+    int64 before_total = 1;
+    int64 after_total = 2;
+    int64 before_build_level = 3;
+    int64 after_build_level = 4;
+    repeated DecorBuff before_buffs = 5;
+    repeated DecorBuff after_buffs = 6;
+}
+
+message PreviewSaveLayoutRequest {
+    int64 layout_id = 1;
+    LayoutChange change = 2;
+}
+
+message PreviewSaveLayoutReply {
+    LayoutChange change = 1;
+    repeated corepb.Item costs = 2;
+    LayoutScorePreview score_preview = 3;
+}
+
+message SaveLayoutRequest {
+    int64 layout_id = 1;
+    LayoutChange change = 2;
+    optional string name = 3;
+}
+
+message SaveLayoutReply {
+    Layout layout = 1;
+    repeated corepb.Item costs = 2;
+}
+
 message ExpandLayoutRequest {
     int64 x_cells = 1;
     int64 y_cells = 2;

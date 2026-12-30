@@ -1,0 +1,3587 @@
+{
+  "version": 1,
+  "restaurantBase": {
+    "x": 3,
+    "y": 3,
+    "cols": 12,
+    "rows": 12
+  },
+  "typeNameToId": {
+    "桌椅": 1,
+    "灶台": 2,
+    "出餐台": 3,
+    "地板": 4,
+    "墙纸": 5,
+    "门": 6,
+    "学艺台": 7,
+    "地毯": 8,
+    "摆件": 9,
+    "墙饰": 10,
+    "招牌": 11
+  },
+  "zones": {
+    "101": {
+      "id": 101,
+      "name": "厨房",
+      "allowedTypeIds": [
+        2,
+        4,
+        8,
+        9
+      ],
+      "allowedDirectionMask": 15
+    },
+    "102": {
+      "id": 102,
+      "name": "大厅",
+      "allowedTypeIds": [
+        1,
+        4,
+        8,
+        9
+      ],
+      "allowedDirectionMask": 15
+    },
+    "103": {
+      "id": 103,
+      "name": "出餐区",
+      "allowedTypeIds": [
+        3,
+        4
+      ],
+      "allowedDirectionMask": 15
+    },
+    "104": {
+      "id": 104,
+      "name": "街区",
+      "allowedTypeIds": [],
+      "allowedDirectionMask": 15
+    },
+    "105": {
+      "id": 105,
+      "name": "东北墙",
+      "allowedTypeIds": [
+        5,
+        6,
+        10,
+        11
+      ],
+      "allowedDirectionMask": 5
+    },
+    "106": {
+      "id": 106,
+      "name": "西北墙",
+      "allowedTypeIds": [
+        5,
+        10,
+        11
+      ],
+      "allowedDirectionMask": 10
+    },
+    "107": {
+      "id": 107,
+      "name": "学艺区",
+      "allowedTypeIds": [
+        4,
+        7,
+        8
+      ],
+      "allowedDirectionMask": 15
+    }
+  },
+  "overlaps": {
+    "1": [
+      8
+    ],
+    "2": [
+      8
+    ],
+    "3": [],
+    "5": [
+      6,
+      10,
+      11
+    ],
+    "6": [
+      5
+    ],
+    "7": [
+      8
+    ],
+    "8": [
+      1,
+      2,
+      7,
+      9
+    ],
+    "9": [
+      8
+    ],
+    "10": [
+      5
+    ],
+    "11": [
+      5
+    ]
+  },
+  "furnitures": {
+    "18010001": {
+      "id": 18010001,
+      "typeId": 1,
+      "typeName": "桌椅",
+      "score": 56,
+      "width": 1,
+      "height": 2,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 15
+    },
+    "18020001": {
+      "id": 18020001,
+      "typeId": 2,
+      "typeName": "灶台",
+      "score": 44,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 6,
+      "directionMask": 15
+    },
+    "18030001": {
+      "id": 18030001,
+      "typeId": 3,
+      "typeName": "出餐台",
+      "score": 0,
+      "width": 1,
+      "height": 1,
+      "canDrag": false,
+      "placeLayer": 7,
+      "directionMask": 1
+    },
+    "18040001": {
+      "id": 18040001,
+      "typeId": 4,
+      "typeName": "地板",
+      "score": 0,
+      "width": 1,
+      "height": 1,
+      "canDrag": false,
+      "placeLayer": 4,
+      "directionMask": 1
+    },
+    "18050001": {
+      "id": 18050001,
+      "typeId": 5,
+      "typeName": "墙纸",
+      "score": 0,
+      "width": 1,
+      "height": 1,
+      "canDrag": false,
+      "placeLayer": 2,
+      "directionMask": 3
+    },
+    "18060001": {
+      "id": 18060001,
+      "typeId": 6,
+      "typeName": "门",
+      "score": 0,
+      "width": 2,
+      "height": 1,
+      "canDrag": false,
+      "placeLayer": 3,
+      "directionMask": 1
+    },
+    "18070001": {
+      "id": 18070001,
+      "typeId": 7,
+      "typeName": "学艺台",
+      "score": 0,
+      "width": 1,
+      "height": 1,
+      "canDrag": false,
+      "placeLayer": 6,
+      "directionMask": 1
+    },
+    "18080001": {
+      "id": 18080001,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 2,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080002": {
+      "id": 18080002,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 6,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080008": {
+      "id": 18080008,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 30,
+      "width": 3,
+      "height": 2,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080009": {
+      "id": 18080009,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 63,
+      "width": 3,
+      "height": 3,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080010": {
+      "id": 18080010,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 48,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080011": {
+      "id": 18080011,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 48,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080012": {
+      "id": 18080012,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 2,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080013": {
+      "id": 18080013,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 6,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080014": {
+      "id": 18080014,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 10,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080015": {
+      "id": 18080015,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 14,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080016": {
+      "id": 18080016,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 18,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080017": {
+      "id": 18080017,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 22,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080018": {
+      "id": 18080018,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 26,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080019": {
+      "id": 18080019,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 36,
+      "width": 2,
+      "height": 2,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080020": {
+      "id": 18080020,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 44,
+      "width": 2,
+      "height": 2,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080021": {
+      "id": 18080021,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 52,
+      "width": 2,
+      "height": 2,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080022": {
+      "id": 18080022,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 135,
+      "width": 3,
+      "height": 3,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 15
+    },
+    "18080023": {
+      "id": 18080023,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 102,
+      "width": 3,
+      "height": 2,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 15
+    },
+    "18080024": {
+      "id": 18080024,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 304,
+      "width": 4,
+      "height": 4,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18080025": {
+      "id": 18080025,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 16,
+      "width": 4,
+      "height": 4,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 15
+    },
+    "18080026": {
+      "id": 18080026,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 216,
+      "width": 3,
+      "height": 3,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 15
+    },
+    "18080027": {
+      "id": 18080027,
+      "typeId": 8,
+      "typeName": "地毯",
+      "score": 48,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 5,
+      "directionMask": 9
+    },
+    "18090003": {
+      "id": 18090003,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 1,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090004": {
+      "id": 18090004,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 6,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090005": {
+      "id": 18090005,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 5,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090006": {
+      "id": 18090006,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 14,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090007": {
+      "id": 18090007,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 18,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090008": {
+      "id": 18090008,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 22,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090012": {
+      "id": 18090012,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 96,
+      "width": 2,
+      "height": 2,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090013": {
+      "id": 18090013,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 48,
+      "width": 1,
+      "height": 2,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090014": {
+      "id": 18090014,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 24,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090015": {
+      "id": 18090015,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 1,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090016": {
+      "id": 18090016,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 3,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090017": {
+      "id": 18090017,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 5,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090018": {
+      "id": 18090018,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 7,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090019": {
+      "id": 18090019,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 11,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090020": {
+      "id": 18090020,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 13,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090021": {
+      "id": 18090021,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 15,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090022": {
+      "id": 18090022,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 17,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090023": {
+      "id": 18090023,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 19,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18090024": {
+      "id": 18090024,
+      "typeId": 9,
+      "typeName": "摆件",
+      "score": 10,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 1,
+      "directionMask": 9
+    },
+    "18100001": {
+      "id": 18100001,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 2,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100009": {
+      "id": 18100009,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 1,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100012": {
+      "id": 18100012,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 1,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100013": {
+      "id": 18100013,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 24,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100014": {
+      "id": 18100014,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 48,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100015": {
+      "id": 18100015,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 48,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100016": {
+      "id": 18100016,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 24,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100017": {
+      "id": 18100017,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 24,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100018": {
+      "id": 18100018,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 24,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100019": {
+      "id": 18100019,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 3,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100020": {
+      "id": 18100020,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 5,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100021": {
+      "id": 18100021,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 7,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100022": {
+      "id": 18100022,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 9,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100023": {
+      "id": 18100023,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 9,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100024": {
+      "id": 18100024,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 11,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100025": {
+      "id": 18100025,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 13,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100026": {
+      "id": 18100026,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 26,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100027": {
+      "id": 18100027,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 3,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100028": {
+      "id": 18100028,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 5,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100029": {
+      "id": 18100029,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 7,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100030": {
+      "id": 18100030,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 9,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100031": {
+      "id": 18100031,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 11,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18100032": {
+      "id": 18100032,
+      "typeId": 10,
+      "typeName": "墙饰",
+      "score": 13,
+      "width": 1,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 3
+    },
+    "18110001": {
+      "id": 18110001,
+      "typeId": 11,
+      "typeName": "招牌",
+      "score": 2,
+      "width": 2,
+      "height": 1,
+      "canDrag": true,
+      "placeLayer": 3,
+      "directionMask": 6
+    }
+  },
+  "skins": {
+    "180100010001": {
+      "id": 180100010001,
+      "furnitureId": 18010001,
+      "score": 0,
+      "disabled": false
+    },
+    "180100010002": {
+      "id": 180100010002,
+      "furnitureId": 18010001,
+      "score": 0,
+      "disabled": false
+    },
+    "180100010003": {
+      "id": 180100010003,
+      "furnitureId": 18010001,
+      "score": 0,
+      "disabled": false
+    },
+    "180100010004": {
+      "id": 180100010004,
+      "furnitureId": 18010001,
+      "score": 0,
+      "disabled": false
+    },
+    "180100010005": {
+      "id": 180100010005,
+      "furnitureId": 18010001,
+      "score": 0,
+      "disabled": false
+    },
+    "180100010009": {
+      "id": 180100010009,
+      "furnitureId": 18010001,
+      "score": 350,
+      "disabled": false
+    },
+    "180100010010": {
+      "id": 180100010010,
+      "furnitureId": 18010001,
+      "score": 350,
+      "disabled": false
+    },
+    "180100010011": {
+      "id": 180100010011,
+      "furnitureId": 18010001,
+      "score": 350,
+      "disabled": false
+    },
+    "180100010012": {
+      "id": 180100010012,
+      "furnitureId": 18010001,
+      "score": 350,
+      "disabled": false
+    },
+    "180100010013": {
+      "id": 180100010013,
+      "furnitureId": 18010001,
+      "score": 350,
+      "disabled": false
+    },
+    "180100010014": {
+      "id": 180100010014,
+      "furnitureId": 18010001,
+      "score": 350,
+      "disabled": false
+    },
+    "180100010015": {
+      "id": 180100010015,
+      "furnitureId": 18010001,
+      "score": 350,
+      "disabled": false
+    },
+    "180100010016": {
+      "id": 180100010016,
+      "furnitureId": 18010001,
+      "score": 840,
+      "disabled": false
+    },
+    "180100010017": {
+      "id": 180100010017,
+      "furnitureId": 18010001,
+      "score": 840,
+      "disabled": false
+    },
+    "180100010018": {
+      "id": 180100010018,
+      "furnitureId": 18010001,
+      "score": 840,
+      "disabled": false
+    },
+    "180200010001": {
+      "id": 180200010001,
+      "furnitureId": 18020001,
+      "score": 0,
+      "disabled": false
+    },
+    "180200010002": {
+      "id": 180200010002,
+      "furnitureId": 18020001,
+      "score": 0,
+      "disabled": false
+    },
+    "180200010003": {
+      "id": 180200010003,
+      "furnitureId": 18020001,
+      "score": 0,
+      "disabled": false
+    },
+    "180200010004": {
+      "id": 180200010004,
+      "furnitureId": 18020001,
+      "score": 0,
+      "disabled": false
+    },
+    "180200010005": {
+      "id": 180200010005,
+      "furnitureId": 18020001,
+      "score": 0,
+      "disabled": false
+    },
+    "180200010011": {
+      "id": 180200010011,
+      "furnitureId": 18020001,
+      "score": 275,
+      "disabled": false
+    },
+    "180200010016": {
+      "id": 180200010016,
+      "furnitureId": 18020001,
+      "score": 275,
+      "disabled": false
+    },
+    "180200010017": {
+      "id": 180200010017,
+      "furnitureId": 18020001,
+      "score": 275,
+      "disabled": false
+    },
+    "180200010018": {
+      "id": 180200010018,
+      "furnitureId": 18020001,
+      "score": 275,
+      "disabled": false
+    },
+    "180200010019": {
+      "id": 180200010019,
+      "furnitureId": 18020001,
+      "score": 275,
+      "disabled": false
+    },
+    "180200010020": {
+      "id": 180200010020,
+      "furnitureId": 18020001,
+      "score": 275,
+      "disabled": false
+    },
+    "180200010021": {
+      "id": 180200010021,
+      "furnitureId": 18020001,
+      "score": 275,
+      "disabled": false
+    },
+    "180200010022": {
+      "id": 180200010022,
+      "furnitureId": 18020001,
+      "score": 660,
+      "disabled": false
+    },
+    "180200010023": {
+      "id": 180200010023,
+      "furnitureId": 18020001,
+      "score": 660,
+      "disabled": false
+    },
+    "180200010024": {
+      "id": 180200010024,
+      "furnitureId": 18020001,
+      "score": 660,
+      "disabled": false
+    },
+    "180300010001": {
+      "id": 180300010001,
+      "furnitureId": 18030001,
+      "score": 56,
+      "disabled": false
+    },
+    "180300010009": {
+      "id": 180300010009,
+      "furnitureId": 18030001,
+      "score": 350,
+      "disabled": false
+    },
+    "180300010010": {
+      "id": 180300010010,
+      "furnitureId": 18030001,
+      "score": 350,
+      "disabled": false
+    },
+    "180300010011": {
+      "id": 180300010011,
+      "furnitureId": 18030001,
+      "score": 350,
+      "disabled": false
+    },
+    "180300010012": {
+      "id": 180300010012,
+      "furnitureId": 18030001,
+      "score": 350,
+      "disabled": false
+    },
+    "180300010013": {
+      "id": 180300010013,
+      "furnitureId": 18030001,
+      "score": 350,
+      "disabled": false
+    },
+    "180300010014": {
+      "id": 180300010014,
+      "furnitureId": 18030001,
+      "score": 350,
+      "disabled": false
+    },
+    "180300010015": {
+      "id": 180300010015,
+      "furnitureId": 18030001,
+      "score": 350,
+      "disabled": false
+    },
+    "180300010016": {
+      "id": 180300010016,
+      "furnitureId": 18030001,
+      "score": 840,
+      "disabled": false
+    },
+    "180300010017": {
+      "id": 180300010017,
+      "furnitureId": 18030001,
+      "score": 840,
+      "disabled": false
+    },
+    "180300010018": {
+      "id": 180300010018,
+      "furnitureId": 18030001,
+      "score": 840,
+      "disabled": false
+    },
+    "180400010001": {
+      "id": 180400010001,
+      "furnitureId": 18040001,
+      "score": 68,
+      "disabled": false
+    },
+    "180400010002": {
+      "id": 180400010002,
+      "furnitureId": 18040001,
+      "score": 68,
+      "disabled": false
+    },
+    "180400010003": {
+      "id": 180400010003,
+      "furnitureId": 18040001,
+      "score": 425,
+      "disabled": false
+    },
+    "180400010004": {
+      "id": 180400010004,
+      "furnitureId": 18040001,
+      "score": 425,
+      "disabled": false
+    },
+    "180400010005": {
+      "id": 180400010005,
+      "furnitureId": 18040001,
+      "score": 425,
+      "disabled": false
+    },
+    "180400010006": {
+      "id": 180400010006,
+      "furnitureId": 18040001,
+      "score": 425,
+      "disabled": false
+    },
+    "180400010009": {
+      "id": 180400010009,
+      "furnitureId": 18040001,
+      "score": 1020,
+      "disabled": false
+    },
+    "180400010010": {
+      "id": 180400010010,
+      "furnitureId": 18040001,
+      "score": 1020,
+      "disabled": false
+    },
+    "180400010011": {
+      "id": 180400010011,
+      "furnitureId": 18040001,
+      "score": 1020,
+      "disabled": false
+    },
+    "180500010001": {
+      "id": 180500010001,
+      "furnitureId": 18050001,
+      "score": 68,
+      "disabled": false
+    },
+    "180500010005": {
+      "id": 180500010005,
+      "furnitureId": 18050001,
+      "score": 1020,
+      "disabled": false
+    },
+    "180500010006": {
+      "id": 180500010006,
+      "furnitureId": 18050001,
+      "score": 1020,
+      "disabled": false
+    },
+    "180500010007": {
+      "id": 180500010007,
+      "furnitureId": 18050001,
+      "score": 1020,
+      "disabled": false
+    },
+    "180500010008": {
+      "id": 180500010008,
+      "furnitureId": 18050001,
+      "score": 425,
+      "disabled": false
+    },
+    "180500010009": {
+      "id": 180500010009,
+      "furnitureId": 18050001,
+      "score": 425,
+      "disabled": false
+    },
+    "180500010010": {
+      "id": 180500010010,
+      "furnitureId": 18050001,
+      "score": 425,
+      "disabled": false
+    },
+    "180500010011": {
+      "id": 180500010011,
+      "furnitureId": 18050001,
+      "score": 425,
+      "disabled": false
+    },
+    "180600010001": {
+      "id": 180600010001,
+      "furnitureId": 18060001,
+      "score": 32,
+      "disabled": false
+    },
+    "180600010002": {
+      "id": 180600010002,
+      "furnitureId": 18060001,
+      "score": 200,
+      "disabled": false
+    },
+    "180600010003": {
+      "id": 180600010003,
+      "furnitureId": 18060001,
+      "score": 200,
+      "disabled": false
+    },
+    "180600010004": {
+      "id": 180600010004,
+      "furnitureId": 18060001,
+      "score": 200,
+      "disabled": false
+    },
+    "180600010005": {
+      "id": 180600010005,
+      "furnitureId": 18060001,
+      "score": 200,
+      "disabled": false
+    },
+    "180600010006": {
+      "id": 180600010006,
+      "furnitureId": 18060001,
+      "score": 200,
+      "disabled": false
+    },
+    "180600010007": {
+      "id": 180600010007,
+      "furnitureId": 18060001,
+      "score": 200,
+      "disabled": false
+    },
+    "180600010008": {
+      "id": 180600010008,
+      "furnitureId": 18060001,
+      "score": 200,
+      "disabled": false
+    },
+    "180600010009": {
+      "id": 180600010009,
+      "furnitureId": 18060001,
+      "score": 480,
+      "disabled": false
+    },
+    "180600010010": {
+      "id": 180600010010,
+      "furnitureId": 18060001,
+      "score": 480,
+      "disabled": false
+    },
+    "180600010011": {
+      "id": 180600010011,
+      "furnitureId": 18060001,
+      "score": 480,
+      "disabled": false
+    },
+    "180700010001": {
+      "id": 180700010001,
+      "furnitureId": 18070001,
+      "score": 44,
+      "disabled": false
+    },
+    "180700010006": {
+      "id": 180700010006,
+      "furnitureId": 18070001,
+      "score": 275,
+      "disabled": false
+    },
+    "180700010007": {
+      "id": 180700010007,
+      "furnitureId": 18070001,
+      "score": 275,
+      "disabled": false
+    },
+    "180700010008": {
+      "id": 180700010008,
+      "furnitureId": 18070001,
+      "score": 275,
+      "disabled": false
+    },
+    "180700010009": {
+      "id": 180700010009,
+      "furnitureId": 18070001,
+      "score": 275,
+      "disabled": false
+    },
+    "180700010010": {
+      "id": 180700010010,
+      "furnitureId": 18070001,
+      "score": 275,
+      "disabled": false
+    },
+    "180700010011": {
+      "id": 180700010011,
+      "furnitureId": 18070001,
+      "score": 275,
+      "disabled": false
+    },
+    "180700010012": {
+      "id": 180700010012,
+      "furnitureId": 18070001,
+      "score": 275,
+      "disabled": false
+    },
+    "180700010013": {
+      "id": 180700010013,
+      "furnitureId": 18070001,
+      "score": 660,
+      "disabled": false
+    },
+    "180700010014": {
+      "id": 180700010014,
+      "furnitureId": 18070001,
+      "score": 660,
+      "disabled": false
+    },
+    "180700010015": {
+      "id": 180700010015,
+      "furnitureId": 18070001,
+      "score": 660,
+      "disabled": false
+    },
+    "180800010001": {
+      "id": 180800010001,
+      "furnitureId": 18080001,
+      "score": 0,
+      "disabled": false
+    },
+    "180800020001": {
+      "id": 180800020001,
+      "furnitureId": 18080002,
+      "score": 0,
+      "disabled": false
+    },
+    "180800080001": {
+      "id": 180800080001,
+      "furnitureId": 18080008,
+      "score": 0,
+      "disabled": false
+    },
+    "180800090001": {
+      "id": 180800090001,
+      "furnitureId": 18080009,
+      "score": 0,
+      "disabled": false
+    },
+    "180800100001": {
+      "id": 180800100001,
+      "furnitureId": 18080010,
+      "score": 0,
+      "disabled": false
+    },
+    "180800110001": {
+      "id": 180800110001,
+      "furnitureId": 18080011,
+      "score": 0,
+      "disabled": false
+    },
+    "180800120001": {
+      "id": 180800120001,
+      "furnitureId": 18080012,
+      "score": 0,
+      "disabled": false
+    },
+    "180800130001": {
+      "id": 180800130001,
+      "furnitureId": 18080013,
+      "score": 0,
+      "disabled": false
+    },
+    "180800140001": {
+      "id": 180800140001,
+      "furnitureId": 18080014,
+      "score": 0,
+      "disabled": false
+    },
+    "180800150001": {
+      "id": 180800150001,
+      "furnitureId": 18080015,
+      "score": 0,
+      "disabled": false
+    },
+    "180800160001": {
+      "id": 180800160001,
+      "furnitureId": 18080016,
+      "score": 0,
+      "disabled": false
+    },
+    "180800170001": {
+      "id": 180800170001,
+      "furnitureId": 18080017,
+      "score": 0,
+      "disabled": false
+    },
+    "180800180001": {
+      "id": 180800180001,
+      "furnitureId": 18080018,
+      "score": 0,
+      "disabled": false
+    },
+    "180800190001": {
+      "id": 180800190001,
+      "furnitureId": 18080019,
+      "score": 0,
+      "disabled": false
+    },
+    "180800200001": {
+      "id": 180800200001,
+      "furnitureId": 18080020,
+      "score": 0,
+      "disabled": false
+    },
+    "180800210001": {
+      "id": 180800210001,
+      "furnitureId": 18080021,
+      "score": 0,
+      "disabled": false
+    },
+    "180800220001": {
+      "id": 180800220001,
+      "furnitureId": 18080022,
+      "score": 0,
+      "disabled": false
+    },
+    "180800230001": {
+      "id": 180800230001,
+      "furnitureId": 18080023,
+      "score": 0,
+      "disabled": false
+    },
+    "180800240001": {
+      "id": 180800240001,
+      "furnitureId": 18080024,
+      "score": 0,
+      "disabled": false
+    },
+    "180800250001": {
+      "id": 180800250001,
+      "furnitureId": 18080025,
+      "score": 0,
+      "disabled": false
+    },
+    "180800260001": {
+      "id": 180800260001,
+      "furnitureId": 18080026,
+      "score": 0,
+      "disabled": false
+    },
+    "180800270001": {
+      "id": 180800270001,
+      "furnitureId": 18080027,
+      "score": 0,
+      "disabled": false
+    },
+    "180900030001": {
+      "id": 180900030001,
+      "furnitureId": 18090003,
+      "score": 0,
+      "disabled": false
+    },
+    "180900040001": {
+      "id": 180900040001,
+      "furnitureId": 18090004,
+      "score": 0,
+      "disabled": false
+    },
+    "180900050001": {
+      "id": 180900050001,
+      "furnitureId": 18090005,
+      "score": 0,
+      "disabled": false
+    },
+    "180900060001": {
+      "id": 180900060001,
+      "furnitureId": 18090006,
+      "score": 0,
+      "disabled": false
+    },
+    "180900070001": {
+      "id": 180900070001,
+      "furnitureId": 18090007,
+      "score": 0,
+      "disabled": false
+    },
+    "180900080001": {
+      "id": 180900080001,
+      "furnitureId": 18090008,
+      "score": 0,
+      "disabled": false
+    },
+    "180900120001": {
+      "id": 180900120001,
+      "furnitureId": 18090012,
+      "score": 0,
+      "disabled": false
+    },
+    "180900130001": {
+      "id": 180900130001,
+      "furnitureId": 18090013,
+      "score": 0,
+      "disabled": false
+    },
+    "180900140001": {
+      "id": 180900140001,
+      "furnitureId": 18090014,
+      "score": 0,
+      "disabled": false
+    },
+    "180900150001": {
+      "id": 180900150001,
+      "furnitureId": 18090015,
+      "score": 0,
+      "disabled": false
+    },
+    "180900160001": {
+      "id": 180900160001,
+      "furnitureId": 18090016,
+      "score": 0,
+      "disabled": false
+    },
+    "180900170001": {
+      "id": 180900170001,
+      "furnitureId": 18090017,
+      "score": 0,
+      "disabled": false
+    },
+    "180900180001": {
+      "id": 180900180001,
+      "furnitureId": 18090018,
+      "score": 0,
+      "disabled": false
+    },
+    "180900190001": {
+      "id": 180900190001,
+      "furnitureId": 18090019,
+      "score": 0,
+      "disabled": false
+    },
+    "180900200001": {
+      "id": 180900200001,
+      "furnitureId": 18090020,
+      "score": 0,
+      "disabled": false
+    },
+    "180900210001": {
+      "id": 180900210001,
+      "furnitureId": 18090021,
+      "score": 0,
+      "disabled": false
+    },
+    "180900220001": {
+      "id": 180900220001,
+      "furnitureId": 18090022,
+      "score": 0,
+      "disabled": false
+    },
+    "180900230001": {
+      "id": 180900230001,
+      "furnitureId": 18090023,
+      "score": 0,
+      "disabled": false
+    },
+    "180900240001": {
+      "id": 180900240001,
+      "furnitureId": 18090024,
+      "score": 0,
+      "disabled": false
+    },
+    "181000010001": {
+      "id": 181000010001,
+      "furnitureId": 18100001,
+      "score": 0,
+      "disabled": false
+    },
+    "181000090001": {
+      "id": 181000090001,
+      "furnitureId": 18100009,
+      "score": 0,
+      "disabled": false
+    },
+    "181000120001": {
+      "id": 181000120001,
+      "furnitureId": 18100012,
+      "score": 0,
+      "disabled": false
+    },
+    "181000130001": {
+      "id": 181000130001,
+      "furnitureId": 18100013,
+      "score": 0,
+      "disabled": false
+    },
+    "181000140001": {
+      "id": 181000140001,
+      "furnitureId": 18100014,
+      "score": 0,
+      "disabled": false
+    },
+    "181000150001": {
+      "id": 181000150001,
+      "furnitureId": 18100015,
+      "score": 0,
+      "disabled": false
+    },
+    "181000160001": {
+      "id": 181000160001,
+      "furnitureId": 18100016,
+      "score": 0,
+      "disabled": false
+    },
+    "181000170001": {
+      "id": 181000170001,
+      "furnitureId": 18100017,
+      "score": 0,
+      "disabled": false
+    },
+    "181000180001": {
+      "id": 181000180001,
+      "furnitureId": 18100018,
+      "score": 0,
+      "disabled": false
+    },
+    "181000190001": {
+      "id": 181000190001,
+      "furnitureId": 18100019,
+      "score": 0,
+      "disabled": false
+    },
+    "181000200001": {
+      "id": 181000200001,
+      "furnitureId": 18100020,
+      "score": 0,
+      "disabled": false
+    },
+    "181000210001": {
+      "id": 181000210001,
+      "furnitureId": 18100021,
+      "score": 0,
+      "disabled": false
+    },
+    "181000220001": {
+      "id": 181000220001,
+      "furnitureId": 18100022,
+      "score": 0,
+      "disabled": false
+    },
+    "181000230001": {
+      "id": 181000230001,
+      "furnitureId": 18100023,
+      "score": 0,
+      "disabled": false
+    },
+    "181000240001": {
+      "id": 181000240001,
+      "furnitureId": 18100024,
+      "score": 0,
+      "disabled": false
+    },
+    "181000250001": {
+      "id": 181000250001,
+      "furnitureId": 18100025,
+      "score": 0,
+      "disabled": false
+    },
+    "181000260001": {
+      "id": 181000260001,
+      "furnitureId": 18100026,
+      "score": 0,
+      "disabled": false
+    },
+    "181000270001": {
+      "id": 181000270001,
+      "furnitureId": 18100027,
+      "score": 0,
+      "disabled": false
+    },
+    "181000280001": {
+      "id": 181000280001,
+      "furnitureId": 18100028,
+      "score": 0,
+      "disabled": false
+    },
+    "181000290001": {
+      "id": 181000290001,
+      "furnitureId": 18100029,
+      "score": 0,
+      "disabled": false
+    },
+    "181000300001": {
+      "id": 181000300001,
+      "furnitureId": 18100030,
+      "score": 0,
+      "disabled": false
+    },
+    "181000310001": {
+      "id": 181000310001,
+      "furnitureId": 18100031,
+      "score": 0,
+      "disabled": false
+    },
+    "181000320001": {
+      "id": 181000320001,
+      "furnitureId": 18100032,
+      "score": 0,
+      "disabled": false
+    },
+    "181100010001": {
+      "id": 181100010001,
+      "furnitureId": 18110001,
+      "score": 0,
+      "disabled": false
+    },
+    "181100010002": {
+      "id": 181100010002,
+      "furnitureId": 18110001,
+      "score": 0,
+      "disabled": false
+    }
+  },
+  "schemes": [
+    {
+      "id": 1,
+      "name": "单桌布局",
+      "slots": [
+        {
+          "typeId": 10,
+          "x": 4,
+          "y": 2,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 5,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 7,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 9,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 11,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 13,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 15,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 17,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 19,
+          "direction": 1
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 7,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 9,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 11,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 13,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 15,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 17,
+          "direction": 2
+        },
+        {
+          "typeId": 10,
+          "x": 11,
+          "y": 2,
+          "direction": 1
+        },
+        {
+          "typeId": 1,
+          "x": 11,
+          "y": 7,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 11,
+          "y": 9,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 11,
+          "y": 11,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 11,
+          "y": 13,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 11,
+          "y": 15,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 11,
+          "y": 17,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 14,
+          "y": 7,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 14,
+          "y": 9,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 14,
+          "y": 11,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 14,
+          "y": 13,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 14,
+          "y": 15,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 14,
+          "y": 17,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 17,
+          "y": 7,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 17,
+          "y": 9,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 17,
+          "y": 11,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 17,
+          "y": 13,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 17,
+          "y": 15,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 17,
+          "y": 17,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 20,
+          "y": 7,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 20,
+          "y": 9,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 20,
+          "y": 11,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 20,
+          "y": 13,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 20,
+          "y": 15,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 20,
+          "y": 17,
+          "direction": 2
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "对桌布局",
+      "slots": [
+        {
+          "typeId": 10,
+          "x": 4,
+          "y": 2,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 5,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 7,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 9,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 11,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 13,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 15,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 17,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 19,
+          "direction": 1
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 7,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 9,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 11,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 13,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 15,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 7,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 9,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 11,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 13,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 15,
+          "direction": 4
+        },
+        {
+          "typeId": 10,
+          "x": 11,
+          "y": 2,
+          "direction": 1
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 7,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 9,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 11,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 13,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 15,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 7,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 9,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 11,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 13,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 15,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 18,
+          "y": 7,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 18,
+          "y": 9,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 18,
+          "y": 11,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 18,
+          "y": 13,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 18,
+          "y": 15,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 20,
+          "y": 7,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 20,
+          "y": 9,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 20,
+          "y": 11,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 20,
+          "y": 13,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 20,
+          "y": 15,
+          "direction": 4
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "双桌布局",
+      "slots": [
+        {
+          "typeId": 10,
+          "x": 4,
+          "y": 2,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 5,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 7,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 9,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 11,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 13,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 15,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 17,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 19,
+          "direction": 1
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 7,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 8,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 10,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 11,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 13,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 14,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 16,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 17,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 7,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 8,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 10,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 11,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 13,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 14,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 16,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 17,
+          "direction": 4
+        },
+        {
+          "typeId": 10,
+          "x": 11,
+          "y": 2,
+          "direction": 1
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 7,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 8,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 10,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 11,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 13,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 14,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 16,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 7,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 8,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 10,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 11,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 13,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 14,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 16,
+          "direction": 4
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "大桌布局",
+      "slots": [
+        {
+          "typeId": 10,
+          "x": 4,
+          "y": 2,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 5,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 7,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 9,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 11,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 13,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 15,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 17,
+          "direction": 1
+        },
+        {
+          "typeId": 2,
+          "x": 5,
+          "y": 19,
+          "direction": 1
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 5,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 6,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 7,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 9,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 10,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 12,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 13,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 8,
+          "y": 14,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 5,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 6,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 7,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 9,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 10,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 12,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 13,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 10,
+          "y": 14,
+          "direction": 4
+        },
+        {
+          "typeId": 10,
+          "x": 11,
+          "y": 2,
+          "direction": 1
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 6,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 7,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 9,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 10,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 12,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 13,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 13,
+          "y": 14,
+          "direction": 2
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 6,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 7,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 9,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 10,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 12,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 13,
+          "direction": 4
+        },
+        {
+          "typeId": 1,
+          "x": 15,
+          "y": 14,
+          "direction": 4
+        }
+      ]
+    }
+  ],
+  "expansions": [
+    {
+      "times": 1,
+      "size": 1,
+      "conds": "餐厅等级:12;餐厅装修等级:1",
+      "items": "1034:100000",
+      "score": 0
+    },
+    {
+      "times": 2,
+      "size": 1,
+      "conds": "餐厅等级:22;餐厅装修等级:2",
+      "items": "1034:300000",
+      "score": 0
+    },
+    {
+      "times": 3,
+      "size": 1,
+      "conds": "餐厅等级:32;餐厅装修等级:3",
+      "items": "1034:900000",
+      "score": 0
+    },
+    {
+      "times": 4,
+      "size": 1,
+      "conds": "餐厅等级:42;餐厅装修等级:4",
+      "items": "1034:2800000",
+      "score": 0
+    },
+    {
+      "times": 5,
+      "size": 1,
+      "conds": "餐厅等级:52;餐厅装修等级:5",
+      "items": "1034:6700000",
+      "score": 0
+    },
+    {
+      "times": 6,
+      "size": 1,
+      "conds": "餐厅等级:62;餐厅装修等级:6",
+      "items": "1034:16100000",
+      "score": 0
+    },
+    {
+      "times": 7,
+      "size": 1,
+      "conds": "餐厅等级:72;餐厅装修等级:7",
+      "items": "1034:33500000",
+      "score": 0
+    },
+    {
+      "times": 8,
+      "size": 1,
+      "conds": "餐厅等级:82;餐厅装修等级:8",
+      "items": "1034:66600000",
+      "score": 0
+    },
+    {
+      "times": 9,
+      "size": 1,
+      "conds": "餐厅等级:92;餐厅装修等级:9",
+      "items": "1034:118300000",
+      "score": 0
+    },
+    {
+      "times": 10,
+      "size": 1,
+      "conds": "餐厅等级:100;餐厅装修等级:10",
+      "items": "1034:185500000",
+      "score": 0
+    }
+  ],
+  "shopGoods": {
+    "40001": {
+      "goodsId": 40001,
+      "shopId": 9,
+      "itemId": 18080012,
+      "priceId": 1034,
+      "priceCount": 320,
+      "limitCount": 99
+    },
+    "40002": {
+      "goodsId": 40002,
+      "shopId": 9,
+      "itemId": 18080013,
+      "priceId": 1034,
+      "priceCount": 1200,
+      "limitCount": 99
+    },
+    "40003": {
+      "goodsId": 40003,
+      "shopId": 9,
+      "itemId": 18080014,
+      "priceId": 1034,
+      "priceCount": 9200,
+      "limitCount": 99
+    },
+    "40004": {
+      "goodsId": 40004,
+      "shopId": 9,
+      "itemId": 18080015,
+      "priceId": 1034,
+      "priceCount": 16000,
+      "limitCount": 99
+    },
+    "40005": {
+      "goodsId": 40005,
+      "shopId": 9,
+      "itemId": 18080016,
+      "priceId": 1034,
+      "priceCount": 66000,
+      "limitCount": 99
+    },
+    "40006": {
+      "goodsId": 40006,
+      "shopId": 9,
+      "itemId": 18080017,
+      "priceId": 1034,
+      "priceCount": 126000,
+      "limitCount": 99
+    },
+    "40007": {
+      "goodsId": 40007,
+      "shopId": 9,
+      "itemId": 18080018,
+      "priceId": 1034,
+      "priceCount": 200000,
+      "limitCount": 99
+    },
+    "40008": {
+      "goodsId": 40008,
+      "shopId": 9,
+      "itemId": 18080001,
+      "priceId": 1034,
+      "priceCount": 320,
+      "limitCount": 99
+    },
+    "40009": {
+      "goodsId": 40009,
+      "shopId": 9,
+      "itemId": 18080002,
+      "priceId": 1034,
+      "priceCount": 1200,
+      "limitCount": 99
+    },
+    "40010": {
+      "goodsId": 40010,
+      "shopId": 9,
+      "itemId": 18080008,
+      "priceId": 1034,
+      "priceCount": 27600,
+      "limitCount": 99
+    },
+    "40011": {
+      "goodsId": 40011,
+      "shopId": 9,
+      "itemId": 18080009,
+      "priceId": 1034,
+      "priceCount": 72000,
+      "limitCount": 99
+    },
+    "40012": {
+      "goodsId": 40012,
+      "shopId": 9,
+      "itemId": 18080019,
+      "priceId": 1034,
+      "priceCount": 132000,
+      "limitCount": 99
+    },
+    "40013": {
+      "goodsId": 40013,
+      "shopId": 9,
+      "itemId": 18080020,
+      "priceId": 1034,
+      "priceCount": 252000,
+      "limitCount": 99
+    },
+    "40014": {
+      "goodsId": 40014,
+      "shopId": 9,
+      "itemId": 18080021,
+      "priceId": 1034,
+      "priceCount": 400000,
+      "limitCount": 99
+    },
+    "40015": {
+      "goodsId": 40015,
+      "shopId": 9,
+      "itemId": 18080022,
+      "priceId": 1034,
+      "priceCount": 1710000,
+      "limitCount": 99
+    },
+    "40016": {
+      "goodsId": 40016,
+      "shopId": 9,
+      "itemId": 18080023,
+      "priceId": 1034,
+      "priceCount": 1860000,
+      "limitCount": 99
+    },
+    "40017": {
+      "goodsId": 40017,
+      "shopId": 9,
+      "itemId": 18080024,
+      "priceId": 1034,
+      "priceCount": 7840000,
+      "limitCount": 99
+    },
+    "40018": {
+      "goodsId": 40018,
+      "shopId": 9,
+      "itemId": 18090015,
+      "priceId": 1034,
+      "priceCount": 160,
+      "limitCount": 99
+    },
+    "40019": {
+      "goodsId": 40019,
+      "shopId": 9,
+      "itemId": 18090016,
+      "priceId": 1034,
+      "priceCount": 600,
+      "limitCount": 99
+    },
+    "40020": {
+      "goodsId": 40020,
+      "shopId": 9,
+      "itemId": 18090017,
+      "priceId": 1034,
+      "priceCount": 4600,
+      "limitCount": 99
+    },
+    "40021": {
+      "goodsId": 40021,
+      "shopId": 9,
+      "itemId": 18090018,
+      "priceId": 1034,
+      "priceCount": 8000,
+      "limitCount": 99
+    },
+    "40022": {
+      "goodsId": 40022,
+      "shopId": 9,
+      "itemId": 18090019,
+      "priceId": 1034,
+      "priceCount": 63000,
+      "limitCount": 99
+    },
+    "40023": {
+      "goodsId": 40023,
+      "shopId": 9,
+      "itemId": 18090003,
+      "priceId": 1034,
+      "priceCount": 160,
+      "limitCount": 99
+    },
+    "40024": {
+      "goodsId": 40024,
+      "shopId": 9,
+      "itemId": 18090004,
+      "priceId": 1034,
+      "priceCount": 1200,
+      "limitCount": 99
+    },
+    "40025": {
+      "goodsId": 40025,
+      "shopId": 9,
+      "itemId": 18090005,
+      "priceId": 1034,
+      "priceCount": 4600,
+      "limitCount": 99
+    },
+    "40026": {
+      "goodsId": 40026,
+      "shopId": 9,
+      "itemId": 18090006,
+      "priceId": 1034,
+      "priceCount": 16000,
+      "limitCount": 99
+    },
+    "40027": {
+      "goodsId": 40027,
+      "shopId": 9,
+      "itemId": 18090007,
+      "priceId": 1034,
+      "priceCount": 66000,
+      "limitCount": 99
+    },
+    "40028": {
+      "goodsId": 40028,
+      "shopId": 9,
+      "itemId": 18090008,
+      "priceId": 1034,
+      "priceCount": 126000,
+      "limitCount": 99
+    },
+    "40029": {
+      "goodsId": 40029,
+      "shopId": 9,
+      "itemId": 18090020,
+      "priceId": 1034,
+      "priceCount": 100000,
+      "limitCount": 99
+    },
+    "40030": {
+      "goodsId": 40030,
+      "shopId": 9,
+      "itemId": 18090021,
+      "priceId": 1034,
+      "priceCount": 190000,
+      "limitCount": 99
+    },
+    "40031": {
+      "goodsId": 40031,
+      "shopId": 9,
+      "itemId": 18090022,
+      "priceId": 1034,
+      "priceCount": 310000,
+      "limitCount": 99
+    },
+    "40032": {
+      "goodsId": 40032,
+      "shopId": 9,
+      "itemId": 18090023,
+      "priceId": 1034,
+      "priceCount": 490000,
+      "limitCount": 99
+    },
+    "40033": {
+      "goodsId": 40033,
+      "shopId": 9,
+      "itemId": 18100012,
+      "priceId": 1034,
+      "priceCount": 160,
+      "limitCount": 99
+    },
+    "40034": {
+      "goodsId": 40034,
+      "shopId": 9,
+      "itemId": 18100019,
+      "priceId": 1034,
+      "priceCount": 600,
+      "limitCount": 99
+    },
+    "40035": {
+      "goodsId": 40035,
+      "shopId": 9,
+      "itemId": 18100020,
+      "priceId": 1034,
+      "priceCount": 4600,
+      "limitCount": 99
+    },
+    "40036": {
+      "goodsId": 40036,
+      "shopId": 9,
+      "itemId": 18100021,
+      "priceId": 1034,
+      "priceCount": 8000,
+      "limitCount": 99
+    },
+    "40037": {
+      "goodsId": 40037,
+      "shopId": 9,
+      "itemId": 18100022,
+      "priceId": 1034,
+      "priceCount": 33000,
+      "limitCount": 99
+    },
+    "40038": {
+      "goodsId": 40038,
+      "shopId": 9,
+      "itemId": 18100023,
+      "priceId": 1034,
+      "priceCount": 33000,
+      "limitCount": 99
+    },
+    "40039": {
+      "goodsId": 40039,
+      "shopId": 9,
+      "itemId": 18100024,
+      "priceId": 1034,
+      "priceCount": 63000,
+      "limitCount": 99
+    },
+    "40040": {
+      "goodsId": 40040,
+      "shopId": 9,
+      "itemId": 18100025,
+      "priceId": 1034,
+      "priceCount": 100000,
+      "limitCount": 99
+    },
+    "40041": {
+      "goodsId": 40041,
+      "shopId": 9,
+      "itemId": 18100026,
+      "priceId": 1034,
+      "priceCount": 200000,
+      "limitCount": 99
+    },
+    "40042": {
+      "goodsId": 40042,
+      "shopId": 9,
+      "itemId": 18100009,
+      "priceId": 1034,
+      "priceCount": 160,
+      "limitCount": 99
+    },
+    "40043": {
+      "goodsId": 40043,
+      "shopId": 9,
+      "itemId": 18100027,
+      "priceId": 1034,
+      "priceCount": 600,
+      "limitCount": 99
+    },
+    "40044": {
+      "goodsId": 40044,
+      "shopId": 9,
+      "itemId": 18100028,
+      "priceId": 1034,
+      "priceCount": 4600,
+      "limitCount": 99
+    },
+    "40045": {
+      "goodsId": 40045,
+      "shopId": 9,
+      "itemId": 18100029,
+      "priceId": 1034,
+      "priceCount": 8000,
+      "limitCount": 99
+    },
+    "40046": {
+      "goodsId": 40046,
+      "shopId": 9,
+      "itemId": 18100030,
+      "priceId": 1034,
+      "priceCount": 33000,
+      "limitCount": 99
+    },
+    "40047": {
+      "goodsId": 40047,
+      "shopId": 9,
+      "itemId": 18100031,
+      "priceId": 1034,
+      "priceCount": 63000,
+      "limitCount": 99
+    },
+    "40048": {
+      "goodsId": 40048,
+      "shopId": 9,
+      "itemId": 18100032,
+      "priceId": 1034,
+      "priceCount": 100000,
+      "limitCount": 99
+    },
+    "50001": {
+      "goodsId": 50001,
+      "shopId": 10,
+      "itemId": 180100010009,
+      "priceId": 1034,
+      "priceCount": 5500,
+      "limitCount": 1
+    },
+    "50002": {
+      "goodsId": 50002,
+      "shopId": 10,
+      "itemId": 180100010010,
+      "priceId": 1034,
+      "priceCount": 20000,
+      "limitCount": 1
+    },
+    "50003": {
+      "goodsId": 50003,
+      "shopId": 10,
+      "itemId": 180100010011,
+      "priceId": 1034,
+      "priceCount": 160000,
+      "limitCount": 1
+    },
+    "50004": {
+      "goodsId": 50004,
+      "shopId": 10,
+      "itemId": 180100010012,
+      "priceId": 1034,
+      "priceCount": 290000,
+      "limitCount": 1
+    },
+    "50005": {
+      "goodsId": 50005,
+      "shopId": 10,
+      "itemId": 180100010013,
+      "priceId": 1034,
+      "priceCount": 1140000,
+      "limitCount": 1
+    },
+    "50006": {
+      "goodsId": 50006,
+      "shopId": 10,
+      "itemId": 180100010014,
+      "priceId": 1034,
+      "priceCount": 2200000,
+      "limitCount": 1
+    },
+    "50007": {
+      "goodsId": 50007,
+      "shopId": 10,
+      "itemId": 180100010015,
+      "priceId": 1034,
+      "priceCount": 3600000,
+      "limitCount": 1
+    },
+    "50008": {
+      "goodsId": 50008,
+      "shopId": 10,
+      "itemId": 180200010011,
+      "priceId": 1034,
+      "priceCount": 4300,
+      "limitCount": 1
+    },
+    "50009": {
+      "goodsId": 50009,
+      "shopId": 10,
+      "itemId": 180200010016,
+      "priceId": 1034,
+      "priceCount": 16000,
+      "limitCount": 1
+    },
+    "50010": {
+      "goodsId": 50010,
+      "shopId": 10,
+      "itemId": 180200010017,
+      "priceId": 1034,
+      "priceCount": 126000,
+      "limitCount": 1
+    },
+    "50011": {
+      "goodsId": 50011,
+      "shopId": 10,
+      "itemId": 180200010018,
+      "priceId": 1034,
+      "priceCount": 230000,
+      "limitCount": 1
+    },
+    "50012": {
+      "goodsId": 50012,
+      "shopId": 10,
+      "itemId": 180200010019,
+      "priceId": 1034,
+      "priceCount": 900000,
+      "limitCount": 1
+    },
+    "50013": {
+      "goodsId": 50013,
+      "shopId": 10,
+      "itemId": 180200010020,
+      "priceId": 1034,
+      "priceCount": 1730000,
+      "limitCount": 1
+    },
+    "50014": {
+      "goodsId": 50014,
+      "shopId": 10,
+      "itemId": 180200010021,
+      "priceId": 1034,
+      "priceCount": 2800000,
+      "limitCount": 1
+    },
+    "50015": {
+      "goodsId": 50015,
+      "shopId": 10,
+      "itemId": 180300010010,
+      "priceId": 1034,
+      "priceCount": 5500,
+      "limitCount": 1
+    },
+    "50016": {
+      "goodsId": 50016,
+      "shopId": 10,
+      "itemId": 180300010009,
+      "priceId": 1034,
+      "priceCount": 20000,
+      "limitCount": 1
+    },
+    "50017": {
+      "goodsId": 50017,
+      "shopId": 10,
+      "itemId": 180300010011,
+      "priceId": 1034,
+      "priceCount": 160000,
+      "limitCount": 1
+    },
+    "50018": {
+      "goodsId": 50018,
+      "shopId": 10,
+      "itemId": 180300010012,
+      "priceId": 1034,
+      "priceCount": 290000,
+      "limitCount": 1
+    },
+    "50019": {
+      "goodsId": 50019,
+      "shopId": 10,
+      "itemId": 180300010013,
+      "priceId": 1034,
+      "priceCount": 1140000,
+      "limitCount": 1
+    },
+    "50020": {
+      "goodsId": 50020,
+      "shopId": 10,
+      "itemId": 180300010014,
+      "priceId": 1034,
+      "priceCount": 2200000,
+      "limitCount": 1
+    },
+    "50021": {
+      "goodsId": 50021,
+      "shopId": 10,
+      "itemId": 180300010015,
+      "priceId": 1034,
+      "priceCount": 3600000,
+      "limitCount": 1
+    },
+    "50022": {
+      "goodsId": 50022,
+      "shopId": 10,
+      "itemId": 180400010003,
+      "priceId": 1034,
+      "priceCount": 6700,
+      "limitCount": 1
+    },
+    "50023": {
+      "goodsId": 50023,
+      "shopId": 10,
+      "itemId": 180400010004,
+      "priceId": 1034,
+      "priceCount": 350000,
+      "limitCount": 1
+    },
+    "50024": {
+      "goodsId": 50024,
+      "shopId": 10,
+      "itemId": 180400010005,
+      "priceId": 1034,
+      "priceCount": 4400000,
+      "limitCount": 1
+    },
+    "50025": {
+      "goodsId": 50025,
+      "shopId": 10,
+      "itemId": 180400010006,
+      "priceId": 1034,
+      "priceCount": 13300000,
+      "limitCount": 1
+    },
+    "50026": {
+      "goodsId": 50026,
+      "shopId": 10,
+      "itemId": 180500010008,
+      "priceId": 1034,
+      "priceCount": 24000,
+      "limitCount": 1
+    },
+    "50027": {
+      "goodsId": 50027,
+      "shopId": 10,
+      "itemId": 180500010009,
+      "priceId": 1034,
+      "priceCount": 350000,
+      "limitCount": 1
+    },
+    "50028": {
+      "goodsId": 50028,
+      "shopId": 10,
+      "itemId": 180500010010,
+      "priceId": 1034,
+      "priceCount": 4400000,
+      "limitCount": 1
+    },
+    "50029": {
+      "goodsId": 50029,
+      "shopId": 10,
+      "itemId": 180500010011,
+      "priceId": 1034,
+      "priceCount": 13300000,
+      "limitCount": 1
+    },
+    "50030": {
+      "goodsId": 50030,
+      "shopId": 10,
+      "itemId": 180600010004,
+      "priceId": 1034,
+      "priceCount": 3200,
+      "limitCount": 1
+    },
+    "50031": {
+      "goodsId": 50031,
+      "shopId": 10,
+      "itemId": 180600010005,
+      "priceId": 1034,
+      "priceCount": 11000,
+      "limitCount": 1
+    },
+    "50032": {
+      "goodsId": 50032,
+      "shopId": 10,
+      "itemId": 180600010003,
+      "priceId": 1034,
+      "priceCount": 91000,
+      "limitCount": 1
+    },
+    "50033": {
+      "goodsId": 50033,
+      "shopId": 10,
+      "itemId": 180600010006,
+      "priceId": 1034,
+      "priceCount": 170000,
+      "limitCount": 1
+    },
+    "50034": {
+      "goodsId": 50034,
+      "shopId": 10,
+      "itemId": 180600010007,
+      "priceId": 1034,
+      "priceCount": 650000,
+      "limitCount": 1
+    },
+    "50035": {
+      "goodsId": 50035,
+      "shopId": 10,
+      "itemId": 180600010002,
+      "priceId": 1034,
+      "priceCount": 1260000,
+      "limitCount": 1
+    },
+    "50036": {
+      "goodsId": 50036,
+      "shopId": 10,
+      "itemId": 180600010008,
+      "priceId": 1034,
+      "priceCount": 2100000,
+      "limitCount": 1
+    },
+    "50037": {
+      "goodsId": 50037,
+      "shopId": 10,
+      "itemId": 180700010006,
+      "priceId": 1034,
+      "priceCount": 4300,
+      "limitCount": 1
+    },
+    "50038": {
+      "goodsId": 50038,
+      "shopId": 10,
+      "itemId": 180700010007,
+      "priceId": 1034,
+      "priceCount": 16000,
+      "limitCount": 1
+    },
+    "50039": {
+      "goodsId": 50039,
+      "shopId": 10,
+      "itemId": 180700010008,
+      "priceId": 1034,
+      "priceCount": 126000,
+      "limitCount": 1
+    },
+    "50040": {
+      "goodsId": 50040,
+      "shopId": 10,
+      "itemId": 180700010009,
+      "priceId": 1034,
+      "priceCount": 230000,
+      "limitCount": 1
+    },
+    "50041": {
+      "goodsId": 50041,
+      "shopId": 10,
+      "itemId": 180700010010,
+      "priceId": 1034,
+      "priceCount": 900000,
+      "limitCount": 1
+    },
+    "50042": {
+      "goodsId": 50042,
+      "shopId": 10,
+      "itemId": 180700010011,
+      "priceId": 1034,
+      "priceCount": 1730000,
+      "limitCount": 1
+    },
+    "50043": {
+      "goodsId": 50043,
+      "shopId": 10,
+      "itemId": 180700010012,
+      "priceId": 1034,
+      "priceCount": 2800000,
+      "limitCount": 1
+    }
+  }
+}

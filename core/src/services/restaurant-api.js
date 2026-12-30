@@ -376,6 +376,65 @@ async function renameLayout(layoutId, name, options = {}) {
     );
 }
 
+function encodePlacedFurniturePayload(item) {
+    const out = {
+        instance_id: toLong(item.instance_id || item.instanceId || 0),
+        item_id: toLong(item.item_id || item.itemId || 0),
+    };
+    const p = item.placement || {};
+    out.placement = {
+        zone_id: toLong(p.zone_id ?? item.zoneId ?? 0),
+        position_x: toLong(p.position_x ?? item.positionX ?? 0),
+        position_y: toLong(p.position_y ?? item.positionY ?? 0),
+        direction: Number(p.direction ?? item.direction ?? 1) || 1,
+    };
+    const skinId = Number((item.skin && item.skin.skin_id) ?? item.skinId ?? 0) || 0;
+    if (skinId > 0) {
+        out.skin = { skin_id: toLong(skinId) };
+    }
+    return out;
+}
+
+function encodeLayoutChangePayload(change = {}) {
+    return {
+        added: (Array.isArray(change.added) ? change.added : []).map(encodePlacedFurniturePayload),
+        updated: (Array.isArray(change.updated) ? change.updated : []).map(encodePlacedFurniturePayload),
+        removed_instance_ids: (Array.isArray(change.removed_instance_ids) ? change.removed_instance_ids : []).map(id => toLong(id)),
+        covers: (Array.isArray(change.covers) ? change.covers : []).map(c => ({
+            item_id: toLong(c.item_id || c.itemId || 0),
+            cell_ids: (Array.isArray(c.cell_ids || c.cellIds) ? (c.cell_ids || c.cellIds) : []).map(id => toLong(id)),
+        })),
+    };
+}
+
+async function previewSaveLayout(layoutId, change = {}, options = {}) {
+    return sendRestaurantRequest(
+        RESTAURANT_BUILD_SERVICE, 'PreviewSaveLayout',
+        types.RestaurantPreviewSaveLayoutRequest, types.RestaurantPreviewSaveLayoutReply,
+        {
+            layout_id: toLong(layoutId),
+            change: encodeLayoutChangePayload(change),
+        },
+        options
+    );
+}
+
+async function saveLayout(layoutId, change = {}, name = '', options = {}) {
+    const payload = {
+        layout_id: toLong(layoutId),
+        change: encodeLayoutChangePayload(change),
+    };
+    if (name && String(name).trim()) {
+        payload.name = String(name).trim();
+    }
+    return sendRestaurantRequest(
+        RESTAURANT_BUILD_SERVICE, 'SaveLayout',
+        types.RestaurantSaveLayoutRequest, types.RestaurantSaveLayoutReply,
+        payload,
+        options
+    );
+}
+
 async function buyRestaurantShopGoods(goodsId, num = 1, price = 0, options = {}) {
     return sendRestaurantRequest(
         SHOP_SERVICE, 'BuyGoods',
@@ -920,6 +979,8 @@ module.exports = {
     buyLayout,
     switchLayout,
     renameLayout,
+    previewSaveLayout,
+    saveLayout,
     buyRestaurantShopGoods,
     expandLayout,
     upgradeFurniture,

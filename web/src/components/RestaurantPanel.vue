@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import RestaurantScenePreview from '@/components/restaurant/RestaurantScenePreview.vue'
+import RestaurantSmartDecorCard from '@/components/restaurant/RestaurantSmartDecorCard.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSwitch from '@/components/ui/BaseSwitch.vue'
 import { useAccountStore } from '@/stores/account'
@@ -170,6 +171,65 @@ async function runOp(op: string, label: string) {
   else {
     toast.info(`${label}：当前无可处理项目`)
   }
+}
+
+const currentDecorConfig = computed(() => {
+  const cfg = settings.value?.restaurantDecorConfig
+  return {
+    templateId: cfg?.templateId || 2,
+    maxCoinSpend: cfg?.maxCoinSpend || 0,
+    reserveCoin: cfg?.reserveCoin || 0,
+    buySkins: cfg?.buySkins !== false,
+    buyFurnitures: cfg?.buyFurnitures !== false,
+  }
+})
+
+async function handlePreviewSmartDecor(payload: Record<string, any>) {
+  if (!currentAccountId.value)
+    return null
+  return restaurantStore.callPost(currentAccountId.value, '/api/restaurant/build/action', {
+    action: 'preview_smart_decor',
+    ...payload,
+  })
+}
+
+async function handleApplySmartDecor(payload: Record<string, any>) {
+  if (!currentAccountId.value)
+    return null
+  const result = await restaurantStore.callPost(currentAccountId.value, '/api/restaurant/build/action', {
+    action: 'apply_smart_decor',
+    ...payload,
+  })
+  if (result) {
+    if (result.applied)
+      toast.success(`升档布局已按「${result.templateName || '官方模板'}」应用生效`)
+    await Promise.all([
+      restaurantStore.fetchRestaurant(currentAccountId.value),
+      restaurantStore.fetchSubPanel(currentAccountId.value, 'build'),
+    ])
+  }
+  return result
+}
+
+async function handleSaveDecorConfig(config: {
+  templateId: number
+  maxCoinSpend: number
+  reserveCoin: number
+  buySkins: boolean
+  buyFurnitures: boolean
+}) {
+  if (!currentAccountId.value)
+    return false
+  const res = await settingStore.saveSettings(String(currentAccountId.value), {
+    ...settings.value,
+    restaurantDecorConfig: config,
+  })
+  if (res.ok) {
+    toast.success('餐厅升档模板与金币预算上限已保存')
+    return true
+  }
+  toast.error(res.error || '保存餐厅升档配置失败')
+  return false
 }
 
 async function handleSceneUpgradeFurniture(instanceId: number, name: string) {
@@ -477,9 +537,9 @@ onMounted(() => {
             </div>
             <div class="mt-1 text-base text-gray-900 font-semibold dark:text-gray-100">
               Lv.{{ data.profile?.level || 0 }} · {{ data.cuisine?.name || '未选' }}
-                <span v-if="data.profile?.progress" class="block text-xs text-gray-500 font-normal">
-                  经验 {{ data.profile.progress.current.toLocaleString() }} / {{ data.profile.progress.max ? 'MAX' : data.profile.progress.needed.toLocaleString() }}
-                </span>
+              <span v-if="data.profile?.progress" class="block text-xs text-gray-500 font-normal">
+                经验 {{ data.profile.progress.current.toLocaleString() }} / {{ data.profile.progress.max ? 'MAX' : data.profile.progress.needed.toLocaleString() }}
+              </span>
             </div>
           </div>
           <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">
@@ -751,6 +811,7 @@ onMounted(() => {
           <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <BaseSwitch :model-value="isAutoOn('restaurant_restock', false)" label="自动一键补菜（花餐厅币）" @update:model-value="v => toggleRestaurantAuto('restaurant_restock', v)" />
             <BaseSwitch :model-value="isAutoOn('restaurant_research', false)" label="自动菜谱研发（花餐厅币）" @update:model-value="v => toggleRestaurantAuto('restaurant_research', v)" />
+            <BaseSwitch :model-value="isAutoOn('restaurant_auto_decor', false)" label="金币足够时自动按模板升档重排" @update:model-value="v => toggleRestaurantAuto('restaurant_auto_decor', v)" />
           </div>
         </div>
 
@@ -1227,6 +1288,18 @@ onMounted(() => {
     <!-- 6. 装修与布局页 -->
     <template v-else-if="data && data.created && activeTab === 'build'">
       <div class="space-y-4">
+        <RestaurantSmartDecorCard
+          :panel-data="data"
+          :build-data="build"
+          :decor-config="currentDecorConfig"
+          :auto-decor-enabled="isAutoOn('restaurant_auto_decor', false)"
+          :operating="operating"
+          :on-preview="handlePreviewSmartDecor"
+          :on-apply="handleApplySmartDecor"
+          :on-save-config="handleSaveDecorConfig"
+          :on-toggle-auto="v => toggleRestaurantAuto('restaurant_auto_decor', v)"
+        />
+
         <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">

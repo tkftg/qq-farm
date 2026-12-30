@@ -42,6 +42,7 @@ export interface RestaurantPlacedFurnitureView {
   placeLayer?: number
   width?: number
   height?: number
+  isPlannedPurchase?: boolean
   buffs?: Array<{
     type: number
     typeLabel: string

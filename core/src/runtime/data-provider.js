@@ -367,6 +367,7 @@ function createDataProvider(deps) {
                 friendQuietHours: s.friendQuietHours,
                 kickoutRelogin: s.kickoutRelogin,
                 autoCodeRefresh: s.autoCodeRefresh,
+                restaurantDecorConfig: s.restaurantDecorConfig,
                 stealDelaySeconds: s.stealDelaySeconds,
                 stealDelayMaxSeconds: s.stealDelayMaxSeconds,
                 plantOrderRandom: s.plantOrderRandom,
@@ -408,6 +409,9 @@ function createDataProvider(deps) {
                 friendQuietHours: store.getFriendQuietHours(id),
                 kickoutRelogin: store.getKickoutRelogin(id),
                 autoCodeRefresh: store.getAutoCodeRefresh(id),
+                restaurantDecorConfig: typeof store.getRestaurantDecorConfig === 'function'
+                    ? store.getRestaurantDecorConfig(id)
+                    : { templateId: 2, maxCoinSpend: 0, reserveCoin: 0, buySkins: true, buyFurnitures: true },
                 stealDelaySeconds: store.getStealDelaySeconds(id),
                 stealDelayMaxSeconds: typeof store.getStealDelayMaxSeconds === 'function'
                     ? store.getStealDelayMaxSeconds(id)

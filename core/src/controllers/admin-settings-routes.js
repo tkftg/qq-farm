@@ -141,6 +141,10 @@ function buildSettingsPayload(store, accountId, currentUser) {
       accountId && typeof store.getAutoCodeRefresh === "function"
         ? store.getAutoCodeRefresh(accountId)
         : { enabled: false, intervalMinutes: 60 },
+    restaurantDecorConfig:
+      accountId && typeof store.getRestaurantDecorConfig === "function"
+        ? store.getRestaurantDecorConfig(accountId)
+        : { templateId: 2, maxCoinSpend: 0, reserveCoin: 0, buySkins: true, buyFurnitures: true },
     stealDelaySeconds:
       accountId && typeof store.getStealDelaySeconds === "function"
         ? store.getStealDelaySeconds(accountId)

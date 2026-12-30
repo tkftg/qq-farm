@@ -16,7 +16,7 @@
 
 const { toNum, log, logWarn } = require('../utils/utils');
 const { isConnected, getUserState } = require('../utils/network');
-const { getAutomation, isAutomationOn } = require('../models/store');
+const { getAutomation, isAutomationOn, getRestaurantDecorConfig } = require('../models/store');
 const { types } = require('../utils/proto');
 const { recordEvent } = require('./daily-events');
 const { getItemById } = require('../config/gameConfig');
@@ -40,6 +40,10 @@ const {
     getLayoutSchemeName,
 } = require('./restaurant-analyzer');
 const { checkFriendRestaurants, resetRestaurantVisitForTests } = require('./restaurant-visit');
+const {
+    RESTAURANT_COIN_ID,
+    planRestaurantDecorUpgrade,
+} = require('./restaurant-layout-planner');
 const {
     fetchRestaurantActivitiesPanel,
     claimOpeningSignin,
@@ -855,6 +859,232 @@ async function performStudyAndLearners(options = {}) {
  * 执行一轮餐厅第一阶段操作。
  * @param {'all'|'orders'|'clean'|'wage'|'benefit'|'share'|'task'} opType
  */
+const AUTO_DECOR_COOLDOWN_MS = 30 * 60_000;
+let lastAutoDecorAttemptAt = 0;
+
+function extractCoinBalanceFromBag(bagReply) {
+    const virtuals = Array.isArray(bagReply && bagReply.virtual_items) ? bagReply.virtual_items : [];
+    for (const v of virtuals) {
+        if (toNum(v && v.id) === RESTAURANT_COIN_ID) return Math.max(0, toNum(v.count));
+    }
+    const items = Array.isArray(bagReply && bagReply.item_bag && bagReply.item_bag.items)
+        ? bagReply.item_bag.items
+        : [];
+    for (const it of items) {
+        if (toNum(it && it.id) === RESTAURANT_COIN_ID) return Math.max(0, toNum(it.count));
+    }
+    return 0;
+}
+
+async function readRestaurantCoinBalance() {
+    try {
+        const bagReply = await api.getRestaurantBag(0);
+        return extractCoinBalanceFromBag(bagReply);
+    } catch {
+        return 0;
+    }
+}
+
+function mergeDecorPlanOptions(payload = {}) {
+    const saved = typeof getRestaurantDecorConfig === 'function' ? getRestaurantDecorConfig() : {};
+    const src = payload && typeof payload === 'object' ? payload : {};
+    return {
+        templateId: src.templateId !== undefined ? Number(src.templateId) : (saved.templateId || 2),
+        targetDecorLevel: toNum(src.targetDecorLevel),
+        targetScore: toNum(src.targetScore),
+        maxCoinSpend: src.maxCoinSpend !== undefined ? Math.max(0, toNum(src.maxCoinSpend)) : Math.max(0, toNum(saved.maxCoinSpend)),
+        reserveCoin: src.reserveCoin !== undefined ? Math.max(0, toNum(src.reserveCoin)) : Math.max(0, toNum(saved.reserveCoin)),
+        buySkins: src.buySkins !== undefined ? src.buySkins !== false : saved.buySkins !== false,
+        buyFurnitures: src.buyFurnitures !== undefined ? src.buyFurnitures !== false : saved.buyFurnitures !== false,
+    };
+}
+
+async function previewSmartDecorPlan(payload = {}) {
+    const options = mergeDecorPlanOptions(payload);
+    const [restRes, invRes, rewRes, coinBalance] = await Promise.all([
+        api.getRestaurant(),
+        api.getBuildInventory(),
+        api.getDecorLevelRewards().catch(() => null),
+        readRestaurantCoinBalance(),
+    ]);
+    const restaurant = restRes && restRes.restaurant;
+    if (!restaurant) throw new Error('尚未获取到餐厅数据');
+
+    const plan = planRestaurantDecorUpgrade({
+        restaurant,
+        inventoryReply: invRes,
+        rewardsReply: rewRes,
+        availableCoin: coinBalance,
+        options,
+    });
+
+    let serverPreview = null;
+    let serverPreviewError = '';
+    if (plan.summary.hasLayoutDelta) {
+        try {
+            const reply = await api.previewSaveLayout(plan.layoutId, plan.ownedLayoutChange);
+            const sp = (reply && reply.score_preview) || null;
+            serverPreview = {
+                verified: true,
+                beforeTotal: sp ? toNum(sp.before_total) : plan.summary.currentScore,
+                afterTotal: sp ? toNum(sp.after_total) : plan.summary.projectedScore,
+                beforeBuildLevel: sp ? toNum(sp.before_build_level) : plan.summary.currentLevel,
+                afterBuildLevel: sp ? toNum(sp.after_build_level) : plan.summary.currentLevel,
+                costs: (Array.isArray(reply && reply.costs) ? reply.costs : []).map(c => ({
+                    id: toNum(c && c.id),
+                    count: toNum(c && c.count),
+                })).filter(c => c.id > 0 && c.count > 0),
+            };
+        } catch (err) {
+            serverPreviewError = err && err.message ? err.message : '官方服务端预演校验未通过';
+        }
+    }
+
+    return {
+        plan,
+        options,
+        serverPreview,
+        serverPreviewError,
+    };
+}
+
+async function applySmartDecorPlan(payload = {}, { auto = false } = {}) {
+    const options = mergeDecorPlanOptions(payload);
+    const [restRes, invRes, rewRes, coinBalance] = await Promise.all([
+        api.getRestaurant(),
+        api.getBuildInventory(),
+        api.getDecorLevelRewards().catch(() => null),
+        readRestaurantCoinBalance(),
+    ]);
+    const restaurant = restRes && restRes.restaurant;
+    if (!restaurant) throw new Error('尚未获取到餐厅数据');
+
+    const plan = planRestaurantDecorUpgrade({
+        restaurant,
+        inventoryReply: invRes,
+        rewardsReply: rewRes,
+        availableCoin: coinBalance,
+        options,
+    });
+
+    if (!plan.summary.canApply) {
+        return {
+            applied: false,
+            reason: '当前布局与装扮已达最优或无可变更项',
+            plan,
+        };
+    }
+
+    // 自动模式下仅当“可达到下一升档目标”或“有免费库存家具可摆上”时才出手，避免零散乱买
+    if (auto && !plan.summary.targetReached && plan.summary.addedFromInventoryCount <= 0) {
+        return {
+            applied: false,
+            reason: '当前可用美食金币尚不足以达成下一升档目标，暂不自动采购',
+            plan,
+        };
+    }
+
+    // 第 1 步：按规划清单购买美食金币家具/皮肤
+    let boughtCount = 0;
+    let totalCoinSpent = 0;
+    const buyErrors = [];
+    for (const item of plan.purchasePlan) {
+        try {
+            await api.buyRestaurantShopGoods(item.goodsId, item.count, item.unitPrice);
+            boughtCount += item.count;
+            totalCoinSpent += item.totalPrice;
+        } catch (err) {
+            buyErrors.push(`${item.name}: ${err.message}`);
+            break;
+        }
+    }
+
+    // 第 2 步：重新拉取最新餐厅与库存，使刚购入的家具获得服务端真实 instance_id，并按同一官方模板排布
+    const [freshRestRes, freshInvRes] = boughtCount > 0
+        ? await Promise.all([api.getRestaurant(), api.getBuildInventory()])
+        : [restRes, invRes];
+    const freshRestaurant = freshRestRes && freshRestRes.restaurant;
+    const finalPlan = planRestaurantDecorUpgrade({
+        restaurant: freshRestaurant,
+        inventoryReply: freshInvRes,
+        rewardsReply: rewRes,
+        availableCoin: Math.max(0, coinBalance - totalCoinSpent),
+        options: {
+            ...options,
+            buyFurnitures: false,
+            buySkins: false,
+        },
+    });
+
+    let layoutSaved = false;
+    let saveError = '';
+    if (finalPlan.summary.hasLayoutDelta) {
+        try {
+            await api.previewSaveLayout(finalPlan.layoutId, finalPlan.ownedLayoutChange);
+            await api.saveLayout(finalPlan.layoutId, finalPlan.ownedLayoutChange);
+            layoutSaved = true;
+        } catch (err) {
+            saveError = err && err.message ? err.message : '保存布局失败';
+        }
+    }
+
+    // 第 3 步：刷新最新装扮分回报结果
+    const afterRestRes = (boughtCount > 0 || layoutSaved)
+        ? await api.getRestaurant().catch(() => null)
+        : null;
+    const afterScoreObj = (afterRestRes && afterRestRes.restaurant && afterRestRes.restaurant.score) || {};
+    const afterScore = toNum(afterScoreObj.total_score) || finalPlan.summary.projectedScore;
+    const afterDecorLevel = toNum(afterScoreObj.decor_level) || finalPlan.summary.currentLevel;
+
+    const summaryText = `${auto ? '自动' : '手动'}按「${plan.template.name}」应用升档布局：`
+        + `采购 ${boughtCount} 件（消耗 ${totalCoinSpent} 美食金币），`
+        + `新增摆放 ${finalPlan.summary.addedFromInventoryCount} 件、重排 ${finalPlan.summary.movedCount} 件，`
+        + `装扮分 ${plan.summary.currentScore} → ${afterScore}（Lv.${afterDecorLevel}）`;
+    logRestaurant(summaryText, {
+        event: '餐厅升档布局',
+        templateId: plan.template.id,
+        boughtCount,
+        totalCoinSpent,
+        layoutSaved,
+    });
+
+    return {
+        applied: boughtCount > 0 || layoutSaved,
+        boughtCount,
+        totalCoinSpent,
+        layoutSaved,
+        buyErrors,
+        saveError,
+        templateId: plan.template.id,
+        templateName: plan.template.name,
+        beforeScore: plan.summary.currentScore,
+        afterScore,
+        beforeDecorLevel: plan.summary.currentLevel,
+        afterDecorLevel,
+        addedFromInventoryCount: finalPlan.summary.addedFromInventoryCount,
+        movedCount: finalPlan.summary.movedCount,
+    };
+}
+
+async function performAutoDecorUpgrade(analysis, { force = false } = {}) {
+    const now = Date.now();
+    if (!force && now - lastAutoDecorAttemptAt < AUTO_DECOR_COOLDOWN_MS) return 0;
+    const curScore = toNum(analysis && analysis.score && analysis.score.totalScore);
+    const nextScore = toNum(analysis && analysis.score && analysis.score.nextDecorLevelScore);
+    if (!force && (nextScore <= 0 || curScore >= nextScore)) return 0;
+
+    lastAutoDecorAttemptAt = now;
+    try {
+        const res = await applySmartDecorPlan({}, { auto: !force });
+        return res && res.applied ? 1 : 0;
+    } catch (err) {
+        if (!isTransientNetworkError(err)) {
+            logWarn('餐厅', `自动升档布局失败: ${err.message}`);
+        }
+        return 0;
+    }
+}
+
 async function runRestaurantOperation(opType = 'all', options = {}) {
     const nowMs = Date.now();
     if (!options.force && opType === 'all' && nowMs < notReadyUntilMs) {
@@ -920,6 +1150,11 @@ async function runRestaurantOperation(opType = 'all', options = {}) {
     if (want('research', 'restaurant_research', false)) {
         const n = await performRecipeResearch({ force: !!options.force || opType === 'research' });
         if (n > 0) actions.push('recipe_research');
+    }
+
+    if (want('decor', 'restaurant_auto_decor', false)) {
+        const n = await performAutoDecorUpgrade(analysis, { force: !!options.force || opType === 'decor' });
+        if (n > 0) actions.push('auto_decor');
     }
 
     if (want('trust_check', 'restaurant_trust_check', true) && analysis.pendingTrustChecks.length > 0) {
@@ -1467,6 +1702,12 @@ async function doRestaurantSubAction(section, action, payload = {}) {
                 const reply = await api.buyRestaurantShopGoods(goodsId, num, price);
                 logRestaurant(`购买餐厅装修商品 #${goodsId} x${num}`);
                 return { goods: reply && reply.goods, getItems: (reply && reply.get_items) || [], costItems: (reply && reply.cost_items) || [] };
+            }
+            if (action === 'preview_smart_decor') {
+                return previewSmartDecorPlan(payload);
+            }
+            if (action === 'apply_smart_decor') {
+                return applySmartDecorPlan(payload, { auto: false });
             }
             throw new Error(`不支持的装修操作: ${action}`);
         }

@@ -1,0 +1,756 @@
+/**
+ * 餐厅官方模板重排与按预算自动升档规划引擎（纯函数，无网络副作用）
+ *
+ * 严格遵循官方配表（RestaurantBuildRules.json）：
+ *   - 4 套官方布局模板（1=单桌布局, 2=对桌布局, 3=双桌布局, 4=大桌布局）
+ *   - 区域边界与允许家具/朝向（厨房 101 / 大厅 102 / 出餐区 103 / 东北墙 105 / 西北墙 106 / 学艺区 107）
+ *   - 重叠规则（桌椅与灶台可叠地毯，墙纸可叠门/墙饰/招牌）
+ *   - 仅采购美食金币（ID 1034）商品，严禁自动花费钻石，并严格遵循用户配置的金币上限与保留余额
+ */
+
+const { toNum } = require('../utils/utils');
+const { getFurnitureName, getZoneName, resolveFurnitureVisualMeta } = require('./restaurant-analyzer');
+const BUILD_RULES = require('../gameConfig/RestaurantBuildRules.json');
+
+const RESTAURANT_COIN_ID = 1034;
+
+const FIXED_TYPE_IDS = new Set([3, 4, 5, 6, 7, 11]); // 出餐台、地板、墙纸、门、学艺台、招牌
+
+function listOfficialTemplates() {
+    return (Array.isArray(BUILD_RULES.schemes) ? BUILD_RULES.schemes : []).map(s => ({
+        id: Number(s.id),
+        name: String(s.name || `模板 #${s.id}`),
+        slotCount: Array.isArray(s.slots) ? s.slots.length : 0,
+    }));
+}
+
+function getOfficialTemplate(templateId) {
+    const id = Number(templateId) || 2;
+    const schemes = Array.isArray(BUILD_RULES.schemes) ? BUILD_RULES.schemes : [];
+    return schemes.find(s => Number(s.id) === id) || schemes[0] || { id: 1, name: '单桌布局', slots: [] };
+}
+
+function getFurnitureRule(itemId) {
+    const id = toNum(itemId);
+    const meta = (BUILD_RULES.furnitures && BUILD_RULES.furnitures[String(id)]) || null;
+    if (meta) return meta;
+    // 按 4 位前缀回退推导家具大类
+    const prefix = Math.floor(id / 10000);
+    const prefixTypeMap = {
+        1801: 1, 1802: 2, 1803: 3, 1804: 4, 1805: 5,
+        1806: 6, 1807: 7, 1808: 8, 1809: 9, 1810: 10, 1811: 11,
+    };
+    const typeId = prefixTypeMap[prefix] || 9;
+    return {
+        id,
+        typeId,
+        typeName: '',
+        score: 0,
+        width: typeId === 1 ? 1 : (typeId === 6 || typeId === 11 ? 2 : 1),
+        height: typeId === 1 ? 2 : 1,
+        canDrag: !FIXED_TYPE_IDS.has(typeId),
+        placeLayer: typeId === 8 ? 5 : (typeId === 10 || typeId === 6 || typeId === 11 ? 3 : 1),
+        directionMask: 15,
+    };
+}
+
+function getSkinRule(skinId) {
+    const id = toNum(skinId);
+    return (BUILD_RULES.skins && BUILD_RULES.skins[String(id)]) || null;
+}
+
+function getShopGoodRule(goodsId) {
+    const id = toNum(goodsId);
+    return (BUILD_RULES.shopGoods && BUILD_RULES.shopGoods[String(id)]) || null;
+}
+
+function getRotatedSpan(width, height, direction) {
+    const w = Math.max(1, Number(width) || 1);
+    const h = Math.max(1, Number(height) || 1);
+    if (direction === 2 || direction === 4) return [h, w];
+    return [w, h];
+}
+
+function getRoomBounds(expansion = {}) {
+    const base = BUILD_RULES.restaurantBase || { x: 3, y: 3, cols: 12, rows: 12 };
+    const expX = Math.max(0, Math.min(10, toNum(expansion.x)));
+    const expY = Math.max(0, Math.min(10, toNum(expansion.y)));
+    return {
+        x: Number(base.x) || 3,
+        y: Number(base.y) || 3,
+        cols: (Number(base.cols) || 12) + expX,
+        rows: (Number(base.rows) || 12) + expY,
+    };
+}
+
+function getZoneIdAtCell(gx, gy, room) {
+    const maxX = room.x + room.cols - 1;
+    const maxY = room.y + room.rows - 1;
+    if (gy === room.y - 1 && gx >= room.x && gx <= maxX) return 105; // 东北墙
+    if (gx === room.x - 1 && gy >= room.y && gy <= maxY) return 106; // 西北墙
+    if (gx < room.x || gx > maxX || gy < room.y || gy > maxY) return 0;
+    if (gx <= room.x + 2 && gy <= room.y + 1) return 107; // 学艺区
+    if (gx <= room.x + 2 && gy >= room.y + 2) return 101; // 厨房
+    if (gx === room.x + 3) return 103; // 出餐区
+    return 102; // 大厅
+}
+
+function isTypeAllowedInZone(typeId, zoneId, direction) {
+    const zoneRule = BUILD_RULES.zones && BUILD_RULES.zones[String(zoneId)];
+    if (!zoneRule) return false;
+    if (!Array.isArray(zoneRule.allowedTypeIds) || !zoneRule.allowedTypeIds.includes(typeId)) return false;
+    const dirBit = 1 << ((Number(direction) || 1) - 1);
+    if ((zoneRule.allowedDirectionMask & dirBit) === 0) return false;
+    return true;
+}
+
+class OccupancyBoard {
+    constructor(room) {
+        this.room = room;
+        this.floorCells = new Set();
+        this.rugCells = new Set();
+        this.wallCells = new Set();
+        this.blockedFloorCells = new Set();
+    }
+
+    cellKey(x, y) {
+        return `${x},${y}`;
+    }
+
+    reserveDoorClearance(doorX, doorY, spanX) {
+        // 保持门正前方 2 格室内入口畅通，避免堵门导致寻路校验失败
+        for (let dx = 0; dx < spanX; dx += 1) {
+            this.blockedFloorCells.add(this.cellKey(doorX + dx, doorY + 1));
+            this.blockedFloorCells.add(this.cellKey(doorX + dx, doorY + 2));
+        }
+    }
+
+    getLayerSet(typeId) {
+        if (typeId === 8) return this.rugCells;
+        if (typeId === 6 || typeId === 10 || typeId === 11) return this.wallCells;
+        return this.floorCells;
+    }
+
+    canPlace(rule, x, y, direction, { respectDoorClearance = true } = {}) {
+        const dirBit = 1 << ((Number(direction) || 1) - 1);
+        if (rule.directionMask && (rule.directionMask & dirBit) === 0) return false;
+
+        const [spanX, spanY] = getRotatedSpan(rule.width, rule.height, direction);
+        const layerSet = this.getLayerSet(rule.typeId);
+        let anchorZoneId = 0;
+
+        for (let dx = 0; dx < spanX; dx += 1) {
+            for (let dy = 0; dy < spanY; dy += 1) {
+                const cx = x + dx;
+                const cy = y + dy;
+                const zoneId = getZoneIdAtCell(cx, cy, this.room);
+                if (!zoneId) return false;
+                if (!isTypeAllowedInZone(rule.typeId, zoneId, direction)) return false;
+                if (dx === 0 && dy === 0) anchorZoneId = zoneId;
+                else if (zoneId !== anchorZoneId) return false;
+
+                const key = this.cellKey(cx, cy);
+                if (layerSet.has(key)) return false;
+                if (respectDoorClearance && layerSet === this.floorCells && this.blockedFloorCells.has(key)) {
+                    return false;
+                }
+            }
+        }
+        return anchorZoneId > 0 ? anchorZoneId : false;
+    }
+
+    markOccupied(rule, x, y, direction) {
+        const [spanX, spanY] = getRotatedSpan(rule.width, rule.height, direction);
+        const layerSet = this.getLayerSet(rule.typeId);
+        for (let dx = 0; dx < spanX; dx += 1) {
+            for (let dy = 0; dy < spanY; dy += 1) {
+                layerSet.add(this.cellKey(x + dx, y + dy));
+            }
+        }
+        if (rule.typeId === 6) {
+            this.reserveDoorClearance(x, y, spanX);
+        }
+    }
+}
+
+function buildFallbackCandidatesForType(typeId, room) {
+    const candidates = [];
+    const maxX = room.x + room.cols - 1;
+    const maxY = room.y + room.rows - 1;
+
+    if (typeId === 1) {
+        // 大厅桌椅兜底位（优先跳过 x=7 出餐过道）
+        for (let x = room.x + 5; x <= maxX; x += 2) {
+            for (let y = room.y + 2; y <= maxY; y += 2) {
+                candidates.push({ x, y, direction: 2 });
+                candidates.push({ x, y, direction: 1 });
+            }
+        }
+        for (let x = room.x + 4; x <= maxX; x += 1) {
+            for (let y = room.y; y <= maxY; y += 1) {
+                candidates.push({ x, y, direction: 1 });
+                candidates.push({ x, y, direction: 2 });
+            }
+        }
+    } else if (typeId === 2) {
+        // 厨房灶台兜底位（优先沿 x=5 靠近出餐台，其次 x=3 靠墙）
+        for (let y = room.y + 2; y <= maxY; y += 1) {
+            candidates.push({ x: room.x + 2, y, direction: 1 });
+        }
+        for (let y = room.y + 2; y <= maxY; y += 1) {
+            candidates.push({ x: room.x, y, direction: 1 });
+            candidates.push({ x: room.x + 1, y, direction: 1 });
+        }
+    } else if (typeId === 10) {
+        // 东北墙 (y=2, dir=1) + 西北墙 (x=2, dir=2)
+        for (let x = room.x; x <= maxX; x += 1) {
+            candidates.push({ x, y: room.y - 1, direction: 1 });
+        }
+        for (let y = room.y; y <= maxY; y += 1) {
+            candidates.push({ x: room.x - 1, y, direction: 2 });
+        }
+    } else if (typeId === 8) {
+        // 地毯：先铺大厅，再铺厨房和学艺区（允许与桌椅/灶台重叠）
+        for (let y = room.y; y <= maxY; y += 1) {
+            for (let x = room.x + 4; x <= maxX; x += 1) {
+                candidates.push({ x, y, direction: 1 });
+                candidates.push({ x, y, direction: 4 });
+            }
+        }
+        for (let y = room.y + 2; y <= maxY; y += 1) {
+            for (let x = room.x; x <= room.x + 2; x += 1) {
+                candidates.push({ x, y, direction: 1 });
+                candidates.push({ x, y, direction: 4 });
+            }
+        }
+        for (let y = room.y; y <= room.y + 1; y += 1) {
+            for (let x = room.x; x <= room.x + 2; x += 1) {
+                candidates.push({ x, y, direction: 1 });
+                candidates.push({ x, y, direction: 4 });
+            }
+        }
+    } else if (typeId === 9) {
+        // 摆件：优先贴墙边、大厅四周边缘和角落，尽量不占 x=7 过道
+        for (let x = room.x + 5; x <= maxX; x += 1) {
+            candidates.push({ x, y: room.y, direction: 1 });
+            candidates.push({ x, y: maxY, direction: 1 });
+        }
+        for (let y = room.y; y <= maxY; y += 1) {
+            candidates.push({ x: maxX, y, direction: 4 });
+            candidates.push({ x: room.x, y, direction: 1 });
+        }
+        for (let y = room.y; y <= maxY; y += 1) {
+            for (let x = room.x + 4; x <= maxX; x += 1) {
+                candidates.push({ x, y, direction: 1 });
+                candidates.push({ x, y, direction: 4 });
+            }
+        }
+        for (let y = room.y + 2; y <= maxY; y += 1) {
+            for (let x = room.x; x <= room.x + 2; x += 1) {
+                candidates.push({ x, y, direction: 1 });
+            }
+        }
+    }
+
+    return candidates;
+}
+
+function findPlacementSlot(board, rule, templateSlotsByType, fallbackCache) {
+    const primary = templateSlotsByType.get(rule.typeId) || [];
+    for (const slot of primary) {
+        const zoneId = board.canPlace(rule, slot.x, slot.y, slot.direction);
+        if (zoneId) return { zoneId, x: slot.x, y: slot.y, direction: slot.direction, fromTemplate: true };
+    }
+    if (!fallbackCache.has(rule.typeId)) {
+        fallbackCache.set(rule.typeId, buildFallbackCandidatesForType(rule.typeId, board.room));
+    }
+    for (const slot of fallbackCache.get(rule.typeId)) {
+        const zoneId = board.canPlace(rule, slot.x, slot.y, slot.direction);
+        if (zoneId) return { zoneId, x: slot.x, y: slot.y, direction: slot.direction, fromTemplate: false };
+    }
+    return null;
+}
+
+function normalizeRawFurniture(f, placed) {
+    const itemId = toNum(f && (f.item_id ?? f.itemId));
+    const instanceId = toNum(f && (f.instance_id ?? f.instanceId));
+    const level = Math.max(1, toNum(f && f.level) || 1);
+    const placement = (f && f.placement) || {};
+    const zoneId = toNum(placement.zone_id ?? f.zoneId);
+    const positionX = toNum(placement.position_x ?? f.positionX);
+    const positionY = toNum(placement.position_y ?? f.positionY);
+    const direction = toNum(placement.direction ?? f.direction) || 1;
+    const rawSkinId = toNum((f && f.skin && f.skin.skin_id) ?? f.skinId);
+    const rule = getFurnitureRule(itemId);
+    return {
+        instanceId,
+        itemId,
+        level,
+        placed,
+        zoneId,
+        positionX,
+        positionY,
+        direction,
+        rawSkinId,
+        rule,
+        score: Number(rule.score) || 0,
+    };
+}
+
+function toPreviewFurnitureView(entry, isVirtualPurchase = false) {
+    const visual = resolveFurnitureVisualMeta(entry.itemId, entry.level || 1, entry.rawSkinId || 0);
+    return {
+        instanceId: entry.instanceId,
+        itemId: entry.itemId,
+        name: getFurnitureName(entry.itemId),
+        level: entry.level || 1,
+        placed: true,
+        zoneId: entry.zoneId,
+        zoneName: getZoneName(entry.zoneId),
+        positionX: entry.positionX,
+        positionY: entry.positionY,
+        direction: entry.direction || 1,
+        skinId: visual.skinId,
+        furnitureType: visual.furnitureType || entry.rule.typeName,
+        placeLayer: visual.placeLayer || entry.rule.placeLayer,
+        width: visual.width || entry.rule.width,
+        height: visual.height || entry.rule.height,
+        isPlannedPurchase: isVirtualPurchase,
+        buffs: [],
+    };
+}
+
+/**
+ * 对齐官方 diffLayoutChange(nextPlacedList, baselineMap) 构造 LayoutChange。
+ */
+function buildLayoutChange(baselineList, nextPlacedList) {
+    const baselineById = new Map();
+    for (const item of baselineList) {
+        if (item.instanceId > 0) baselineById.set(item.instanceId, item);
+    }
+
+    const added = [];
+    const updated = [];
+    const keptIds = new Set();
+
+    const toProtoPlaced = (item) => {
+        const obj = {
+            instance_id: item.instanceId,
+            item_id: item.itemId,
+            placement: {
+                zone_id: item.zoneId,
+                position_x: item.positionX,
+                position_y: item.positionY,
+                direction: item.direction || 1,
+            },
+        };
+        if (item.rawSkinId > 0) {
+            obj.skin = { skin_id: item.rawSkinId };
+        }
+        return obj;
+    };
+
+    for (const next of nextPlacedList) {
+        if (next.instanceId <= 0) continue;
+        keptIds.add(next.instanceId);
+        const prev = baselineById.get(next.instanceId);
+        if (!prev) {
+            added.push(toProtoPlaced(next));
+            continue;
+        }
+        const changed = prev.itemId !== next.itemId
+            || prev.zoneId !== next.zoneId
+            || prev.positionX !== next.positionX
+            || prev.positionY !== next.positionY
+            || (prev.direction || 1) !== (next.direction || 1)
+            || (prev.rawSkinId || 0) !== (next.rawSkinId || 0);
+        if (changed) {
+            updated.push(toProtoPlaced(next));
+        }
+    }
+
+    const removed_instance_ids = [];
+    for (const prev of baselineList) {
+        if (prev.instanceId > 0 && !keptIds.has(prev.instanceId)) {
+            removed_instance_ids.push(prev.instanceId);
+        }
+    }
+
+    return {
+        added,
+        updated,
+        removed_instance_ids,
+        covers: [],
+    };
+}
+
+function resolveTargetDecorScore(score, rewardsReply, options = {}) {
+    const currentScore = toNum(score && score.total_score);
+    const currentLevel = toNum(score && score.decor_level);
+    const explicitScore = toNum(options.targetScore);
+    if (explicitScore > 0) {
+        return {
+            currentScore,
+            currentLevel,
+            targetDecorLevel: toNum(options.targetDecorLevel) || currentLevel + 1,
+            targetScore: explicitScore,
+        };
+    }
+
+    const levels = Array.isArray(rewardsReply && rewardsReply.levels)
+        ? rewardsReply.levels
+            .map(lv => ({ level: toNum(lv.level), requiredScore: toNum(lv.required_score) }))
+            .filter(lv => lv.level > 0 && lv.requiredScore > 0)
+            .sort((a, b) => a.level - b.level)
+        : [];
+
+    const requestedLevel = toNum(options.targetDecorLevel);
+    if (requestedLevel > 0) {
+        const hit = levels.find(lv => lv.level === requestedLevel);
+        if (hit) {
+            return { currentScore, currentLevel, targetDecorLevel: hit.level, targetScore: hit.requiredScore };
+        }
+    }
+
+    const nextFromScore = toNum(score && score.next_decor_level_score);
+    if (nextFromScore > currentScore) {
+        return { currentScore, currentLevel, targetDecorLevel: currentLevel + 1, targetScore: nextFromScore };
+    }
+
+    const nextReward = levels.find(lv => lv.level > currentLevel && lv.requiredScore > currentScore)
+        || levels.find(lv => lv.requiredScore > currentScore);
+    if (nextReward) {
+        return { currentScore, currentLevel, targetDecorLevel: nextReward.level, targetScore: nextReward.requiredScore };
+    }
+
+    return {
+        currentScore,
+        currentLevel,
+        targetDecorLevel: currentLevel,
+        targetScore: Math.max(currentScore, nextFromScore),
+    };
+}
+
+/**
+ * 规划官方模板重排 + 按配置上限自动升档方案。
+ */
+function planRestaurantDecorUpgrade({
+    restaurant,
+    inventoryReply = null,
+    rewardsReply = null,
+    availableCoin = 0,
+    options = {},
+}) {
+    const score = (restaurant && restaurant.score) || {};
+    const layout = (restaurant && restaurant.layout) || {};
+    const expansion = (restaurant && restaurant.expansion) || {};
+    const room = getRoomBounds(expansion);
+    const template = getOfficialTemplate(options.templateId || 2);
+
+    const maxCoinSpend = Math.max(0, toNum(options.maxCoinSpend));
+    const reserveCoin = Math.max(0, toNum(options.reserveCoin));
+    const buySkins = options.buySkins !== false;
+    const buyFurnitures = options.buyFurnitures !== false;
+
+    const targetInfo = resolveTargetDecorScore(score, rewardsReply, options);
+    const baselinePlaced = (Array.isArray(layout.furnitures) ? layout.furnitures : [])
+        .map(f => normalizeRawFurniture(f, true))
+        .filter(f => f.instanceId > 0 || f.itemId > 0);
+    const inventoryList = (Array.isArray(inventoryReply && inventoryReply.furnitures) ? inventoryReply.furnitures : [])
+        .map(f => normalizeRawFurniture(f, false))
+        .filter(f => f.instanceId > 0);
+
+    // 1. 建立官方模板槽位索引与占用网格
+    const board = new OccupancyBoard(room);
+    const templateSlotsByType = new Map();
+    for (const slot of Array.isArray(template.slots) ? template.slots : []) {
+        if (!templateSlotsByType.has(slot.typeId)) templateSlotsByType.set(slot.typeId, []);
+        templateSlotsByType.get(slot.typeId).push(slot);
+    }
+    const fallbackCache = new Map();
+
+    const nextPlacedOwned = [];
+    const unplacedOwned = [];
+
+    // 2. 固定基础设施原位保留（出餐台/地板/墙纸/门/学艺台/招牌）
+    const movableOwned = [];
+    for (const item of baselinePlaced) {
+        if (!item.rule.canDrag || FIXED_TYPE_IDS.has(item.rule.typeId)) {
+            nextPlacedOwned.push({ ...item });
+            if (item.rule.typeId !== 4 && item.rule.typeId !== 5) {
+                board.markOccupied(item.rule, item.positionX, item.positionY, item.direction || 1);
+            }
+        } else {
+            movableOwned.push(item);
+        }
+    }
+
+    // 合并库存中的可摆放家具一起参与官方模板整齐排布
+    for (const item of inventoryList) {
+        if (item.rule.canDrag && !FIXED_TYPE_IDS.has(item.rule.typeId)) {
+            movableOwned.push(item);
+        }
+    }
+
+    // 按放置优先级排序：先核心桌椅(1)和灶台(2)，再墙饰(10)，再摆件(9)，最后地毯(8)（地毯可垫在桌椅/灶台下方）
+    const TYPE_ORDER = { 1: 1, 2: 2, 10: 3, 9: 4, 8: 5 };
+    movableOwned.sort((a, b) => {
+        const oa = TYPE_ORDER[a.rule.typeId] || 9;
+        const ob = TYPE_ORDER[b.rule.typeId] || 9;
+        if (oa !== ob) return oa - ob;
+        if (b.level !== a.level) return b.level - a.level;
+        if (b.score !== a.score) return b.score - a.score;
+        if (a.placed !== b.placed) return a.placed ? -1 : 1;
+        return a.instanceId - b.instanceId;
+    });
+
+    let addedFromInventoryCount = 0;
+    let inventoryScoreGain = 0;
+    let removedScoreLoss = 0;
+
+    for (const item of movableOwned) {
+        const slot = findPlacementSlot(board, item.rule, templateSlotsByType, fallbackCache);
+        if (slot) {
+            board.markOccupied(item.rule, slot.x, slot.y, slot.direction);
+            nextPlacedOwned.push({
+                ...item,
+                zoneId: slot.zoneId,
+                positionX: slot.x,
+                positionY: slot.y,
+                direction: slot.direction,
+            });
+            if (!item.placed) {
+                addedFromInventoryCount += 1;
+                inventoryScoreGain += item.score;
+            }
+        } else if (item.placed) {
+            // 如果房间实在摆不下原已摆的家具，先尝试保留原位（仅当不冲突），否则才收回
+            const keepZone = board.canPlace(item.rule, item.positionX, item.positionY, item.direction || 1, { respectDoorClearance: false });
+            if (keepZone) {
+                board.markOccupied(item.rule, item.positionX, item.positionY, item.direction || 1);
+                nextPlacedOwned.push({ ...item, zoneId: keepZone });
+            } else {
+                unplacedOwned.push(item);
+                removedScoreLoss += item.score;
+            }
+        } else {
+            unplacedOwned.push(item);
+        }
+    }
+
+    // 3. 测算放完所有已有家具后的分差，并在金币上限内按性价比挑选待购商品
+    const scoreAfterOwned = Math.max(0, targetInfo.currentScore + inventoryScoreGain - removedScoreLoss);
+    let remainingGap = Math.max(0, targetInfo.targetScore - scoreAfterOwned);
+
+    const safeBalance = Math.max(0, toNum(availableCoin));
+    const spendableByReserve = Math.max(0, safeBalance - reserveCoin);
+    const usableCoin = maxCoinSpend > 0 ? Math.min(spendableByReserve, maxCoinSpend) : spendableByReserve;
+    let remainingBudget = usableCoin;
+
+    const purchaseCandidates = [];
+    const limitByType = (inventoryReply && inventoryReply.limit_by_furniture_type) || {};
+    const ownedByType = (inventoryReply && inventoryReply.owned_by_furniture_type) || {};
+    const remainingQuotaByType = new Map();
+    for (const [k, lim] of Object.entries(limitByType)) {
+        const typeKey = String(k);
+        const owned = toNum(ownedByType[typeKey]);
+        remainingQuotaByType.set(typeKey, Math.max(0, toNum(lim) - owned));
+    }
+
+    const pushGoodsCandidates = (rawList, kind) => {
+        for (const g of Array.isArray(rawList) ? rawList : []) {
+            const goodsId = toNum(g && g.id);
+            const itemId = toNum(g && g.item_id);
+            if (goodsId <= 0 || itemId <= 0) continue;
+            if (!(g && g.unlocked)) continue;
+            if (kind === 'skin' && g && g.owned) continue;
+
+            // 严格校验货币：必须是美食金币 (1034)，绝不误花钻石
+            const shopMeta = getShopGoodRule(goodsId);
+            if (shopMeta && shopMeta.priceId !== RESTAURANT_COIN_ID) continue;
+
+            const boughtNum = toNum(g && g.bought_num);
+            const limitCount = toNum(g && g.limit_count);
+            const remainBuy = limitCount > 0 ? Math.max(0, limitCount - boughtNum) : 99;
+            if (remainBuy <= 0) continue;
+
+            const price = toNum(g && g.price);
+            const discountPrice = toNum(g && g.discount_price);
+            const unitPrice = discountPrice > 0 && discountPrice < price ? discountPrice : price;
+            if (unitPrice <= 0) continue;
+
+            let scorePerUnit = 0;
+            let rule = null;
+            if (kind === 'skin') {
+                const skinMeta = getSkinRule(itemId);
+                scorePerUnit = skinMeta ? Number(skinMeta.score) || 0 : 0;
+            } else {
+                rule = getFurnitureRule(itemId);
+                if (!rule.canDrag || FIXED_TYPE_IDS.has(rule.typeId)) continue;
+                scorePerUnit = Number(rule.score) || 0;
+            }
+            if (scorePerUnit <= 0) continue;
+
+            purchaseCandidates.push({
+                goodsId,
+                itemId,
+                kind,
+                name: kind === 'skin' ? `皮肤 #${itemId}` : getFurnitureName(itemId),
+                unitPrice,
+                scorePerUnit,
+                ratio: scorePerUnit / unitPrice,
+                remainBuy: kind === 'skin' ? 1 : remainBuy,
+                rule,
+            });
+        }
+    };
+
+    if (buyFurnitures) pushGoodsCandidates(inventoryReply && inventoryReply.furniture_goods, 'furniture');
+    if (buySkins) pushGoodsCandidates(inventoryReply && inventoryReply.skin_goods, 'skin');
+
+    // 按「每美食金币装扮分」降序，同性价比按单价更低优先
+    purchaseCandidates.sort((a, b) => {
+        if (Math.abs(b.ratio - a.ratio) > 1e-9) return b.ratio - a.ratio;
+        if (a.unitPrice !== b.unitPrice) return a.unitPrice - b.unitPrice;
+        return b.scorePerUnit - a.scorePerUnit;
+    });
+
+    const purchasePlanMap = new Map();
+    const plannedVirtualFurnitures = [];
+    let purchaseScoreGain = 0;
+    let totalCoinCost = 0;
+    let virtualIdSeq = -1;
+
+    if (remainingGap > 0 && remainingBudget > 0) {
+        let progressed = true;
+        while (remainingGap > 0 && progressed) {
+            progressed = false;
+            for (const cand of purchaseCandidates) {
+                if (remainingGap <= 0) break;
+                if (cand.remainBuy <= 0) continue;
+                if (cand.unitPrice > remainingBudget) continue;
+
+                if (cand.kind === 'furniture') {
+                    const typeKey = String(cand.rule.typeId);
+                    if (remainingQuotaByType.has(typeKey) && remainingQuotaByType.get(typeKey) <= 0) {
+                        continue;
+                    }
+                    const slot = findPlacementSlot(board, cand.rule, templateSlotsByType, fallbackCache);
+                    if (!slot) continue;
+
+                    board.markOccupied(cand.rule, slot.x, slot.y, slot.direction);
+                    if (remainingQuotaByType.has(typeKey)) {
+                        remainingQuotaByType.set(typeKey, remainingQuotaByType.get(typeKey) - 1);
+                    }
+                    plannedVirtualFurnitures.push({
+                        instanceId: virtualIdSeq--,
+                        itemId: cand.itemId,
+                        level: 1,
+                        placed: false,
+                        zoneId: slot.zoneId,
+                        positionX: slot.x,
+                        positionY: slot.y,
+                        direction: slot.direction,
+                        rawSkinId: 0,
+                        rule: cand.rule,
+                        score: cand.scorePerUnit,
+                    });
+                }
+
+                cand.remainBuy -= 1;
+                remainingBudget -= cand.unitPrice;
+                totalCoinCost += cand.unitPrice;
+                purchaseScoreGain += cand.scorePerUnit;
+                remainingGap = Math.max(0, remainingGap - cand.scorePerUnit);
+                progressed = true;
+
+                const existing = purchasePlanMap.get(cand.goodsId);
+                if (existing) {
+                    existing.count += 1;
+                    existing.totalPrice += cand.unitPrice;
+                    existing.totalScoreGain += cand.scorePerUnit;
+                } else {
+                    purchasePlanMap.set(cand.goodsId, {
+                        goodsId: cand.goodsId,
+                        itemId: cand.itemId,
+                        kind: cand.kind,
+                        name: cand.name,
+                        count: 1,
+                        unitPrice: cand.unitPrice,
+                        totalPrice: cand.unitPrice,
+                        scorePerUnit: cand.scorePerUnit,
+                        totalScoreGain: cand.scorePerUnit,
+                    });
+                }
+                // 每次买完一件重新从最高性价比扫起，确保组合尽量最优
+                break;
+            }
+        }
+    }
+
+    const purchasePlan = [...purchasePlanMap.values()];
+    const ownedLayoutChange = buildLayoutChange(baselinePlaced, nextPlacedOwned);
+    const projectedScore = scoreAfterOwned + purchaseScoreGain;
+    const targetReached = targetInfo.targetScore <= 0 || projectedScore >= targetInfo.targetScore;
+    const hasLayoutDelta = ownedLayoutChange.added.length > 0
+        || ownedLayoutChange.updated.length > 0
+        || ownedLayoutChange.removed_instance_ids.length > 0;
+
+    const previewFurnitures = [
+        ...nextPlacedOwned.map(item => toPreviewFurnitureView(item, false)),
+        ...plannedVirtualFurnitures.map(item => toPreviewFurnitureView(item, true)),
+    ];
+
+    return {
+        layoutId: toNum(layout.layout_id) || 1,
+        template: {
+            id: template.id,
+            name: template.name,
+        },
+        availableTemplates: listOfficialTemplates(),
+        budget: {
+            availableCoin: safeBalance,
+            reserveCoin,
+            maxCoinSpend,
+            usableCoin,
+            totalCoinCost,
+            remainingCoinAfter: Math.max(0, safeBalance - totalCoinCost),
+        },
+        summary: {
+            currentLevel: targetInfo.currentLevel,
+            targetDecorLevel: targetInfo.targetDecorLevel,
+            currentScore: targetInfo.currentScore,
+            targetScore: targetInfo.targetScore,
+            gapBefore: Math.max(0, targetInfo.targetScore - targetInfo.currentScore),
+            inventoryScoreGain,
+            purchaseScoreGain,
+            projectedScore,
+            remainingGap: Math.max(0, targetInfo.targetScore - projectedScore),
+            targetReached,
+            placedCount: previewFurnitures.length,
+            addedFromInventoryCount,
+            movedCount: ownedLayoutChange.updated.length,
+            removedCount: ownedLayoutChange.removed_instance_ids.length,
+            buyCount: purchasePlan.reduce((sum, p) => sum + p.count, 0),
+            hasLayoutDelta,
+            canApply: hasLayoutDelta || purchasePlan.length > 0,
+        },
+        purchasePlan,
+        ownedLayoutChange,
+        previewFurnitures,
+        unplacedOwnedCount: unplacedOwned.length,
+    };
+}
+
+module.exports = {
+    RESTAURANT_COIN_ID,
+    listOfficialTemplates,
+    getOfficialTemplate,
+    getFurnitureRule,
+    getSkinRule,
+    getShopGoodRule,
+    getRoomBounds,
+    getZoneIdAtCell,
+    buildLayoutChange,
+    planRestaurantDecorUpgrade,
+};
