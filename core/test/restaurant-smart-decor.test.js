@@ -8,8 +8,10 @@ const {
     listOfficialTemplates,
     planRestaurantDecorUpgrade,
     buildLayoutChange,
+    getRoomBounds,
 } = require('../src/services/restaurant-layout-planner');
 const { SUB_ACTION_WHITELIST, RESTAURANT_OPS } = require('../src/controllers/admin-restaurant-routes');
+const { canRunAutoRestockNow } = require('../src/services/restaurant-orchestrator');
 const store = require('../src/models/store');
 
 const WEB_SRC = path.resolve(__dirname, '../../web/src');
@@ -177,4 +179,84 @@ test('PreviewSaveLayout / SaveLayout Protobuf 编解码与路由白名单、配�
     assert.match(panelSrc, /RestaurantSmartDecorCard/);
     assert.match(panelSrc, /restaurant_auto_decor/);
     assert.match(cardSrc, /单桌布局[\s\S]*对桌布局[\s\S]*双桌布局[\s\S]*大桌布局/);
+});
+
+test('官方 Expansion.x/y 最大坐标格式（14/14 未扩建、15/15 扩建2次）严格限制所有家具不越界', () => {
+    const unexpanded = getRoomBounds({ x: 14, y: 14, count: 0 });
+    assert.deepEqual(unexpanded, { x: 3, y: 3, cols: 12, rows: 12 });
+
+    const expanded2 = getRoomBounds({ x: 15, y: 15, count: 2 });
+    assert.deepEqual(expanded2, { x: 3, y: 3, cols: 13, rows: 13 });
+
+    const walls = [];
+    for (let i = 3; i <= 15; i += 1) {
+        walls.push({ instance_id: 100 + i, item_id: 18050001, level: 1, placement: { zone_id: 105, position_x: i, position_y: 2, direction: 1 } });
+        walls.push({ instance_id: 200 + i, item_id: 18050001, level: 1, placement: { zone_id: 106, position_x: 2, position_y: i, direction: 2 } });
+    }
+    const manyInventory = [];
+    for (let i = 1; i <= 40; i += 1) {
+        manyInventory.push({ instance_id: 500 + i, item_id: 18100028, level: 1 });
+        manyInventory.push({ instance_id: 600 + i, item_id: 18090017, level: 1 });
+    }
+
+    const plan = planRestaurantDecorUpgrade({
+        restaurant: {
+            status: 1,
+            score: { total_score: 8633, decor_level: 2, next_decor_level_score: 12000 },
+            expansion: { x: 15, y: 15, count: 2 },
+            layout: {
+                layout_id: 1,
+                furnitures: [
+                    ...walls,
+                    { instance_id: 1, item_id: 18060001, level: 1, placement: { zone_id: 105, position_x: 8, position_y: 2, direction: 1 } },
+                    { instance_id: 2, item_id: 18110001, level: 1, placement: { zone_id: 105, position_x: 5, position_y: 2, direction: 3 } },
+                ],
+            },
+        },
+        inventoryReply: { furnitures: manyInventory, furniture_goods: [], skin_goods: [] },
+        availableCoin: 0,
+        options: { templateId: 2 },
+    });
+
+    for (const f of plan.previewFurnitures) {
+        if (f.zoneId === 105) {
+            assert.ok(f.positionX >= 3 && f.positionX <= 15 && f.positionY === 2, `东北墙越界: ${JSON.stringify(f)}`);
+        } else if (f.zoneId === 106) {
+            assert.ok(f.positionY >= 3 && f.positionY <= 15 && f.positionX === 2, `西北墙越界: ${JSON.stringify(f)}`);
+        } else {
+            assert.ok(f.positionX >= 3 && f.positionX <= 15 && f.positionY >= 3 && f.positionY <= 15, `室内家具越界: ${JSON.stringify(f)}`);
+        }
+    }
+});
+
+test('餐厅自动补菜支持巡查间隔冷却与北京时间起止时段控制（含跨午夜）', () => {
+    const bjTs = (h, m) => Date.UTC(2026, 11, 31, h - 8, m, 0);
+
+    // 1. 默认关闭限制 -> 随时允许
+    assert.equal(canRunAutoRestockNow(store.DEFAULT_RESTAURANT_RESTOCK_CONFIG, bjTs(10, 0), bjTs(10, 1)).allowed, true);
+
+    // 2. 间隔 30 分钟冷却
+    const cfgInterval = { intervalMinutes: 30, windowEnabled: false, windowStart: '08:00', windowEnd: '23:00' };
+    const blockedByCd = canRunAutoRestockNow(cfgInterval, bjTs(10, 0), bjTs(10, 20));
+    assert.equal(blockedByCd.allowed, false);
+    assert.equal(blockedByCd.reason, 'interval_cooldown');
+    assert.equal(canRunAutoRestockNow(cfgInterval, bjTs(10, 0), bjTs(10, 30)).allowed, true);
+
+    // 3. 日间时段 08:00 - 23:00
+    const cfgDay = { intervalMinutes: 0, windowEnabled: true, windowStart: '08:00', windowEnd: '23:00' };
+    assert.equal(canRunAutoRestockNow(cfgDay, 0, bjTs(12, 0)).allowed, true);
+    const outDay = canRunAutoRestockNow(cfgDay, 0, bjTs(3, 30));
+    assert.equal(outDay.allowed, false);
+    assert.equal(outDay.reason, 'outside_window');
+
+    // 4. 跨午夜时段 22:00 - 06:00
+    const cfgNight = { intervalMinutes: 0, windowEnabled: true, windowStart: '22:00', windowEnd: '06:00' };
+    assert.equal(canRunAutoRestockNow(cfgNight, 0, bjTs(23, 30)).allowed, true);
+    assert.equal(canRunAutoRestockNow(cfgNight, 0, bjTs(2, 15)).allowed, true);
+    assert.equal(canRunAutoRestockNow(cfgNight, 0, bjTs(14, 0)).allowed, false);
+
+    assert.equal(typeof store.getRestaurantRestockConfig, 'function');
+    const panelSrc = fs.readFileSync(path.join(WEB_SRC, 'components/RestaurantPanel.vue'), 'utf8');
+    assert.match(panelSrc, /restaurantRestockConfig/);
+    assert.match(panelSrc, /保存补菜节奏/);
 });

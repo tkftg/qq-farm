@@ -145,6 +145,10 @@ function buildSettingsPayload(store, accountId, currentUser) {
       accountId && typeof store.getRestaurantDecorConfig === "function"
         ? store.getRestaurantDecorConfig(accountId)
         : { templateId: 2, maxCoinSpend: 0, reserveCoin: 0, buySkins: true, buyFurnitures: true },
+    restaurantRestockConfig:
+      accountId && typeof store.getRestaurantRestockConfig === "function"
+        ? store.getRestaurantRestockConfig(accountId)
+        : { intervalMinutes: 0, windowEnabled: false, windowStart: "08:00", windowEnd: "23:00" },
     stealDelaySeconds:
       accountId && typeof store.getStealDelaySeconds === "function"
         ? store.getStealDelaySeconds(accountId)

@@ -182,6 +182,13 @@ export interface RestaurantDecorConfig {
   buyFurnitures: boolean
 }
 
+export interface RestaurantRestockConfig {
+  intervalMinutes: number
+  windowEnabled: boolean
+  windowStart: string
+  windowEnd: string
+}
+
 export interface SettingsState {
   plantingStrategy: string
   preferredSeedId: number
@@ -208,6 +215,7 @@ export interface SettingsState {
   automation: AutomationConfig
   autoCodeRefresh: AutoCodeRefreshConfig
   restaurantDecorConfig?: RestaurantDecorConfig
+  restaurantRestockConfig?: RestaurantRestockConfig
   ui: UIConfig
   offlineReminder: OfflineConfig
   stealDelaySeconds: number
@@ -259,6 +267,15 @@ function createDefaultRestaurantDecorConfig(): RestaurantDecorConfig {
   }
 }
 
+function createDefaultRestaurantRestockConfig(): RestaurantRestockConfig {
+  return {
+    intervalMinutes: 0,
+    windowEnabled: false,
+    windowStart: '08:00',
+    windowEnd: '23:00',
+  }
+}
+
 function createDefaultKickoutRelogin(): KickoutReloginConfig {
   return {
     delayMinutes: 0,
@@ -299,6 +316,7 @@ export const useSettingStore = defineStore('setting', () => {
     automation: {},
     autoCodeRefresh: createDefaultAutoCodeRefresh(),
     restaurantDecorConfig: createDefaultRestaurantDecorConfig(),
+    restaurantRestockConfig: createDefaultRestaurantRestockConfig(),
     ui: {},
     offlineReminder: createDefaultOfflineReminder(),
     stealDelaySeconds: 0,
@@ -431,6 +449,10 @@ export const useSettingStore = defineStore('setting', () => {
           ...createDefaultRestaurantDecorConfig(),
           ...(d.restaurantDecorConfig || {}),
         }
+        settings.value.restaurantRestockConfig = {
+          ...createDefaultRestaurantRestockConfig(),
+          ...(d.restaurantRestockConfig || {}),
+        }
       }
     }
     finally {
@@ -454,6 +476,7 @@ export const useSettingStore = defineStore('setting', () => {
         autoAcceptFriendMinLevel: newSettings.autoAcceptFriendMinLevel ?? 0,
         autoCodeRefresh: newSettings.autoCodeRefresh,
         ...(newSettings.restaurantDecorConfig ? { restaurantDecorConfig: newSettings.restaurantDecorConfig } : {}),
+        ...(newSettings.restaurantRestockConfig ? { restaurantRestockConfig: newSettings.restaurantRestockConfig } : {}),
         intervals: newSettings.intervals,
         friendQuietHours: newSettings.friendQuietHours,
         kickoutRelogin: newSettings.kickoutRelogin,

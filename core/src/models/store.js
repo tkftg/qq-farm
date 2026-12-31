@@ -508,6 +508,36 @@ const DEFAULT_RESTAURANT_DECOR_CONFIG = {
     buyFurnitures: true,
 };
 
+const DEFAULT_RESTAURANT_RESTOCK_CONFIG = {
+    intervalMinutes: 0,
+    windowEnabled: false,
+    windowStart: '08:00',
+    windowEnd: '23:00',
+};
+
+function normalizeClockHHMM(raw, fallback) {
+    const match = String(raw || '').trim().match(/^(\d{1,2}):(\d{1,2})$/);
+    if (!match) return fallback;
+    const h = Number.parseInt(match[1], 10);
+    const m = Number.parseInt(match[2], 10);
+    if (!Number.isFinite(h) || !Number.isFinite(m) || h < 0 || h > 23 || m < 0 || m > 59) return fallback;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function normalizeRestaurantRestockConfig(raw, fallback = DEFAULT_RESTAURANT_RESTOCK_CONFIG) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const base = fallback && typeof fallback === 'object' ? fallback : DEFAULT_RESTAURANT_RESTOCK_CONFIG;
+    const intervalMinutes = src.intervalMinutes !== undefined && src.intervalMinutes !== null
+        ? Math.max(0, Math.min(1440, Math.floor(Number(src.intervalMinutes) || 0)))
+        : Math.max(0, Math.min(1440, Math.floor(Number(base.intervalMinutes) || 0)));
+    return {
+        intervalMinutes,
+        windowEnabled: src.windowEnabled !== undefined ? src.windowEnabled === true : base.windowEnabled === true,
+        windowStart: normalizeClockHHMM(src.windowStart, base.windowStart || '08:00'),
+        windowEnd: normalizeClockHHMM(src.windowEnd, base.windowEnd || '23:00'),
+    };
+}
+
 function normalizeRestaurantDecorConfig(raw, fallback = DEFAULT_RESTAURANT_DECOR_CONFIG) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const base = fallback && typeof fallback === 'object' ? fallback : DEFAULT_RESTAURANT_DECOR_CONFIG;
@@ -535,6 +565,7 @@ const DEFAULT_ACCOUNT_CONFIG = {
         intervalMinutes: 60
     },
     restaurantDecorConfig: { ...DEFAULT_RESTAURANT_DECOR_CONFIG },
+    restaurantRestockConfig: { ...DEFAULT_RESTAURANT_RESTOCK_CONFIG },
     plantingStrategy: 'max_exp',
     preferredSeedId: 0,
     prioritize2x2Crops: false,
@@ -829,6 +860,7 @@ function cloneAccountConfig(config = DEFAULT_ACCOUNT_CONFIG) {
             intervalMinutes: Math.max(1, Math.min(1440, Number(config.autoCodeRefresh && config.autoCodeRefresh.intervalMinutes) || 60))
         },
         restaurantDecorConfig: normalizeRestaurantDecorConfig(config.restaurantDecorConfig, DEFAULT_RESTAURANT_DECOR_CONFIG),
+        restaurantRestockConfig: normalizeRestaurantRestockConfig(config.restaurantRestockConfig, DEFAULT_RESTAURANT_RESTOCK_CONFIG),
         intervals: { ...config.intervals || DEFAULT_ACCOUNT_CONFIG.intervals },
         friendQuietHours: { ...config.friendQuietHours || DEFAULT_ACCOUNT_CONFIG.friendQuietHours },
         kickoutRelogin: { ...config.kickoutRelogin || DEFAULT_ACCOUNT_CONFIG.kickoutRelogin },
@@ -988,6 +1020,10 @@ function normalizeAccountConfig(raw, fallbackConfig = accountFallbackConfig) {
 
     if (input.restaurantDecorConfig && typeof input.restaurantDecorConfig === 'object') {
         cfg.restaurantDecorConfig = normalizeRestaurantDecorConfig(input.restaurantDecorConfig, cfg.restaurantDecorConfig);
+    }
+
+    if (input.restaurantRestockConfig && typeof input.restaurantRestockConfig === 'object') {
+        cfg.restaurantRestockConfig = normalizeRestaurantRestockConfig(input.restaurantRestockConfig, cfg.restaurantRestockConfig);
     }
 
     // 种植策略
@@ -1177,6 +1213,7 @@ function pickDefaultPlanConfig(raw) {
         automation: { ...cfg.automation },
         autoCodeRefresh: { ...cfg.autoCodeRefresh },
         restaurantDecorConfig: normalizeRestaurantDecorConfig(cfg.restaurantDecorConfig),
+        restaurantRestockConfig: normalizeRestaurantRestockConfig(cfg.restaurantRestockConfig),
         plantingStrategy: cfg.plantingStrategy,
         preferredSeedId: cfg.preferredSeedId,
         pastureBuyStrategy: cfg.pastureBuyStrategy,
@@ -1617,7 +1654,7 @@ function sanitizeGlobalConfigBeforeSave() {
 // 线程回写时如果带着自己启动时的旧值，会把主进程刚保存的偷菜延迟盖回 0。
 const PANEL_OWNED_FIELDS = [
     'stealDelaySeconds', 'stealDelayMaxSeconds', 'plantOrderRandom', 'plantDelaySeconds', 'intervals',
-    'plantingStrategy', 'preferredSeedId', 'prioritize2x2Crops', 'autoCodeRefresh', 'restaurantDecorConfig',
+    'plantingStrategy', 'preferredSeedId', 'prioritize2x2Crops', 'autoCodeRefresh', 'restaurantDecorConfig', 'restaurantRestockConfig',
     'pastureBuyStrategy', 'pasturePreferredAnimal', 'pastureStealWhitelist',
     'petTravelDogStrategy', 'petTravelPreferredDog', 'petTravelFoodStrategy', 'petTravelPreferredFood', 'petTravelPreferredFoodLevel',
     'petTravelAcceptInviteGids', 'petTravelSendInviteGids',
@@ -1722,6 +1759,7 @@ function getConfigSnapshot(accountId) {
         automation: auto,
         autoCodeRefresh: { ...cfg.autoCodeRefresh },
         restaurantDecorConfig: normalizeRestaurantDecorConfig(cfg.restaurantDecorConfig),
+        restaurantRestockConfig: normalizeRestaurantRestockConfig(cfg.restaurantRestockConfig),
         plantingStrategy: cfg.plantingStrategy,
         preferredSeedId: cfg.preferredSeedId,
         pastureBuyStrategy: cfg.pastureBuyStrategy,
@@ -1798,6 +1836,10 @@ function applyConfigSnapshot(patch = {}, opts = {}) {
 
     if (patch.restaurantDecorConfig && typeof patch.restaurantDecorConfig === 'object') {
         cfg.restaurantDecorConfig = normalizeRestaurantDecorConfig(patch.restaurantDecorConfig, cfg.restaurantDecorConfig);
+    }
+
+    if (patch.restaurantRestockConfig && typeof patch.restaurantRestockConfig === 'object') {
+        cfg.restaurantRestockConfig = normalizeRestaurantRestockConfig(patch.restaurantRestockConfig, cfg.restaurantRestockConfig);
     }
 
     if (patch.plantingStrategy && ALLOWED_PLANTING_STRATEGIES.includes(patch.plantingStrategy)) {
@@ -1974,6 +2016,20 @@ function setRestaurantDecorConfig(accountId, config) {
         restaurantDecorConfig: normalizeRestaurantDecorConfig(config, getRestaurantDecorConfig(accountId))
     }, { accountId });
     return result.restaurantDecorConfig;
+}
+
+function getRestaurantRestockConfig(accountId) {
+    return normalizeRestaurantRestockConfig(
+        getAccountConfigSnapshot(accountId).restaurantRestockConfig,
+        DEFAULT_RESTAURANT_RESTOCK_CONFIG
+    );
+}
+
+function setRestaurantRestockConfig(accountId, config) {
+    const result = applyConfigSnapshot({
+        restaurantRestockConfig: normalizeRestaurantRestockConfig(config, getRestaurantRestockConfig(accountId))
+    }, { accountId });
+    return result.restaurantRestockConfig;
 }
 
 function setAutoCodeRefresh(accountId, config) {
@@ -3016,6 +3072,9 @@ module.exports = {
     getRestaurantDecorConfig,
     setRestaurantDecorConfig,
     DEFAULT_RESTAURANT_DECOR_CONFIG,
+    getRestaurantRestockConfig,
+    setRestaurantRestockConfig,
+    DEFAULT_RESTAURANT_RESTOCK_CONFIG,
     setStealWhitelist,
     getDefaultAccountConfig,
     getAnnouncement,

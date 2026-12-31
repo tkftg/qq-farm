@@ -71,15 +71,44 @@ function getRotatedSpan(width, height, direction) {
     return [w, h];
 }
 
-function getRoomBounds(expansion = {}) {
+function getRoomBounds(expansion = {}, baselinePlaced = []) {
     const base = BUILD_RULES.restaurantBase || { x: 3, y: 3, cols: 12, rows: 12 };
-    const expX = Math.max(0, Math.min(10, toNum(expansion.x)));
-    const expY = Math.max(0, Math.min(10, toNum(expansion.y)));
+    const startX = Number(base.x) || 3;
+    const startY = Number(base.y) || 3;
+    const baseCols = Number(base.cols) || 12;
+    const baseRows = Number(base.rows) || 12;
+    const baseMaxX = startX + baseCols - 1; // 14
+    const baseMaxY = startY + baseRows - 1; // 14
+
+    // 官方 Expansion.x / y 是室内区域最大网格坐标（未扩建为 14/14，扩建 +1 后为 15/15），
+    // 而非扩建增量；若单测传入小值增量（0..10）则按增量兼容。
+    const rawX = toNum(expansion && expansion.x);
+    const rawY = toNum(expansion && expansion.y);
+    let cols = rawX >= baseMaxX
+        ? (rawX - startX + 1)
+        : (baseCols + Math.max(0, Math.min(10, rawX)));
+    let rows = rawY >= baseMaxY
+        ? (rawY - startY + 1)
+        : (baseRows + Math.max(0, Math.min(10, rawY)));
+
+    // 若当前布局已含官方墙纸（18050001），以真实墙体最大坐标做二次校准，杜绝越界
+    if (Array.isArray(baselinePlaced) && baselinePlaced.length > 0) {
+        let wallMaxX = 0;
+        let wallMaxY = 0;
+        for (const item of baselinePlaced) {
+            if (item.itemId !== 18050001 && item.rule?.typeId !== 5) continue;
+            if (item.zoneId === 105 && item.positionX > wallMaxX) wallMaxX = item.positionX;
+            if (item.zoneId === 106 && item.positionY > wallMaxY) wallMaxY = item.positionY;
+        }
+        if (wallMaxX >= baseMaxX) cols = wallMaxX - startX + 1;
+        if (wallMaxY >= baseMaxY) rows = wallMaxY - startY + 1;
+    }
+
     return {
-        x: Number(base.x) || 3,
-        y: Number(base.y) || 3,
-        cols: (Number(base.cols) || 12) + expX,
-        rows: (Number(base.rows) || 12) + expY,
+        x: startX,
+        y: startY,
+        cols: Math.max(baseCols, Math.min(baseCols + 10, cols)),
+        rows: Math.max(baseRows, Math.min(baseRows + 10, rows)),
     };
 }
 
@@ -118,10 +147,32 @@ class OccupancyBoard {
     }
 
     reserveDoorClearance(doorX, doorY, spanX) {
-        // 保持门正前方 2 格室内入口畅通，避免堵门导致寻路校验失败
+        // 保持门正前方入口通道畅通，避免堵门导致寻路校验失败
         for (let dx = 0; dx < spanX; dx += 1) {
             this.blockedFloorCells.add(this.cellKey(doorX + dx, doorY + 1));
             this.blockedFloorCells.add(this.cellKey(doorX + dx, doorY + 2));
+            this.blockedFloorCells.add(this.cellKey(doorX + dx, doorY + 3));
+        }
+        // 保持门前与出餐通道 (x = room.x + 4) 的横向联通通道畅通
+        const aisleX = this.room.x + 4;
+        const fromX = Math.min(aisleX, doorX);
+        const toX = Math.max(aisleX, doorX + spanX - 1);
+        for (let x = fromX; x <= toX; x += 1) {
+            this.blockedFloorCells.add(this.cellKey(x, doorY + 2));
+        }
+    }
+
+    reserveServiceAisles() {
+        const maxY = this.room.y + this.room.rows - 1;
+        // 厨房厨师操作通道 (x = 4, y >= 5)：确保每台灶台 (x=5) 左侧交互位畅通
+        const kitchenAisleX = this.room.x + 1;
+        for (let y = this.room.y + 2; y <= maxY; y += 1) {
+            this.blockedFloorCells.add(this.cellKey(kitchenAisleX, y));
+        }
+        // 大厅出餐服务员主通道 (x = 7, y >= 3)：确保所有出餐台 (x=6) 右侧畅通
+        const hallAisleX = this.room.x + 4;
+        for (let y = this.room.y; y <= maxY; y += 1) {
+            this.blockedFloorCells.add(this.cellKey(hallAisleX, y));
         }
     }
 
@@ -147,12 +198,13 @@ class OccupancyBoard {
                 if (!zoneId) return false;
                 if (!isTypeAllowedInZone(rule.typeId, zoneId, direction)) return false;
                 if (dx === 0 && dy === 0) anchorZoneId = zoneId;
-                else if (zoneId !== anchorZoneId) return false;
+                else if (zoneId !== anchorZoneId && rule.typeId !== 8) return false;
 
                 const key = this.cellKey(cx, cy);
                 if (layerSet.has(key)) return false;
+                // 桌椅/灶台按官方模板位摆放，摆件则严禁堵住门前及厨师/服务员通道
                 if (respectDoorClearance && layerSet === this.floorCells && this.blockedFloorCells.has(key)) {
-                    return false;
+                    if (rule.typeId === 9 || rule.typeId === 1 || rule.typeId === 2) return false;
                 }
             }
         }
@@ -230,25 +282,25 @@ function buildFallbackCandidatesForType(typeId, room) {
             }
         }
     } else if (typeId === 9) {
-        // 摆件：优先贴墙边、大厅四周边缘和角落，尽量不占 x=7 过道
+        // 摆件：仅沿墙边、外围边缘与厨房靠背墙 (x=3) 整齐摆放，绝不塞满大厅中间过道
+        // 1) 大厅东北内墙边 (y=3, x=8..maxX) 与西南外底边 (y=maxY, x=8..maxX)
         for (let x = room.x + 5; x <= maxX; x += 1) {
             candidates.push({ x, y: room.y, direction: 1 });
             candidates.push({ x, y: maxY, direction: 1 });
         }
+        // 2) 大厅东南外侧边 (x=maxX, y=3..maxY)
         for (let y = room.y; y <= maxY; y += 1) {
             candidates.push({ x: maxX, y, direction: 4 });
+            candidates.push({ x: maxX, y, direction: 1 });
+        }
+        // 3) 厨房西北靠墙边 (x=3, y=5..maxY)
+        for (let y = room.y + 2; y <= maxY; y += 1) {
+            candidates.push({ x: room.x, y, direction: 4 });
             candidates.push({ x: room.x, y, direction: 1 });
         }
-        for (let y = room.y; y <= maxY; y += 1) {
-            for (let x = room.x + 4; x <= maxX; x += 1) {
-                candidates.push({ x, y, direction: 1 });
-                candidates.push({ x, y, direction: 4 });
-            }
-        }
-        for (let y = room.y + 2; y <= maxY; y += 1) {
-            for (let x = room.x; x <= room.x + 2; x += 1) {
-                candidates.push({ x, y, direction: 1 });
-            }
+        // 4) 大厅次外圈靠边空位 (y=4 避开门前过道，x=maxX-1 仅在不占桌椅时)
+        for (let x = room.x + 5; x <= maxX - 1; x += 1) {
+            candidates.push({ x, y: room.y + 1, direction: 1 });
         }
     }
 
@@ -444,7 +496,6 @@ function planRestaurantDecorUpgrade({
     const score = (restaurant && restaurant.score) || {};
     const layout = (restaurant && restaurant.layout) || {};
     const expansion = (restaurant && restaurant.expansion) || {};
-    const room = getRoomBounds(expansion);
     const template = getOfficialTemplate(options.templateId || 2);
 
     const maxCoinSpend = Math.max(0, toNum(options.maxCoinSpend));
@@ -456,12 +507,14 @@ function planRestaurantDecorUpgrade({
     const baselinePlaced = (Array.isArray(layout.furnitures) ? layout.furnitures : [])
         .map(f => normalizeRawFurniture(f, true))
         .filter(f => f.instanceId > 0 || f.itemId > 0);
+    const room = getRoomBounds(expansion, baselinePlaced);
     const inventoryList = (Array.isArray(inventoryReply && inventoryReply.furnitures) ? inventoryReply.furnitures : [])
         .map(f => normalizeRawFurniture(f, false))
         .filter(f => f.instanceId > 0);
 
-    // 1. 建立官方模板槽位索引与占用网格
+    // 1. 建立官方模板槽位索引与占用网格（预留厨师/出餐主通道，防止摆件堵路）
     const board = new OccupancyBoard(room);
+    board.reserveServiceAisles();
     const templateSlotsByType = new Map();
     for (const slot of Array.isArray(template.slots) ? template.slots : []) {
         if (!templateSlotsByType.has(slot.typeId)) templateSlotsByType.set(slot.typeId, []);
@@ -492,13 +545,21 @@ function planRestaurantDecorUpgrade({
         }
     }
 
-    // 按放置优先级排序：先核心桌椅(1)和灶台(2)，再墙饰(10)，再摆件(9)，最后地毯(8)（地毯可垫在桌椅/灶台下方）
+    // 按放置优先级排序：先核心桌椅(1)和灶台(2)，再墙饰(10)，再摆件(9)，最后地毯(8)；
+    // 同类家具优先按「单格装扮分密度」与总分从高到低排，避免 1 分小摆件挤占高分家具位置
     const TYPE_ORDER = { 1: 1, 2: 2, 10: 3, 9: 4, 8: 5 };
+    const scoreDensity = (item) => {
+        const cells = Math.max(1, (item.rule.width || 1) * (item.rule.height || 1));
+        return (item.score || 0) / cells;
+    };
     movableOwned.sort((a, b) => {
         const oa = TYPE_ORDER[a.rule.typeId] || 9;
         const ob = TYPE_ORDER[b.rule.typeId] || 9;
         if (oa !== ob) return oa - ob;
         if (b.level !== a.level) return b.level - a.level;
+        const da = scoreDensity(a);
+        const db = scoreDensity(b);
+        if (Math.abs(db - da) > 1e-6) return db - da;
         if (b.score !== a.score) return b.score - a.score;
         if (a.placed !== b.placed) return a.placed ? -1 : 1;
         return a.instanceId - b.instanceId;
@@ -591,14 +652,27 @@ function planRestaurantDecorUpgrade({
             }
             if (scorePerUnit <= 0) continue;
 
+            const cells = kind === 'skin' ? 0 : Math.max(1, (rule.width || 1) * (rule.height || 1));
+            const density = kind === 'skin' ? 999 : (scorePerUnit / cells);
+            const rawName = getFurnitureName(itemId);
+            const displayName = rawName && !rawName.startsWith('家具 #')
+                ? rawName
+                : (kind === 'skin' ? `皮肤 #${itemId}` : rawName);
+
             purchaseCandidates.push({
                 goodsId,
                 itemId,
                 kind,
-                name: kind === 'skin' ? `皮肤 #${itemId}` : getFurnitureName(itemId),
+                name: displayName,
                 unitPrice,
                 scorePerUnit,
+                cells,
+                density,
                 ratio: scorePerUnit / unitPrice,
+                // 0占位皮肤无面积损耗；占地家具结合单格分值密度加权，避免大量抢购 1 分杂物占满房间
+                effectiveScore: kind === 'skin'
+                    ? (scorePerUnit / unitPrice) * 1.35
+                    : (scorePerUnit / unitPrice) * Math.min(1.2, Math.max(0.12, density / 10)),
                 remainBuy: kind === 'skin' ? 1 : remainBuy,
                 rule,
             });
@@ -608,8 +682,9 @@ function planRestaurantDecorUpgrade({
     if (buyFurnitures) pushGoodsCandidates(inventoryReply && inventoryReply.furniture_goods, 'furniture');
     if (buySkins) pushGoodsCandidates(inventoryReply && inventoryReply.skin_goods, 'skin');
 
-    // 按「每美食金币装扮分」降序，同性价比按单价更低优先
+    // 按综合性价比（兼顾每金币分值与单格面积效率）降序，同档按单价更低优先
     purchaseCandidates.sort((a, b) => {
+        if (Math.abs(b.effectiveScore - a.effectiveScore) > 1e-9) return b.effectiveScore - a.effectiveScore;
         if (Math.abs(b.ratio - a.ratio) > 1e-9) return b.ratio - a.ratio;
         if (a.unitPrice !== b.unitPrice) return a.unitPrice - b.unitPrice;
         return b.scorePerUnit - a.scorePerUnit;

@@ -368,6 +368,7 @@ function createDataProvider(deps) {
                 kickoutRelogin: s.kickoutRelogin,
                 autoCodeRefresh: s.autoCodeRefresh,
                 restaurantDecorConfig: s.restaurantDecorConfig,
+                restaurantRestockConfig: s.restaurantRestockConfig,
                 stealDelaySeconds: s.stealDelaySeconds,
                 stealDelayMaxSeconds: s.stealDelayMaxSeconds,
                 plantOrderRandom: s.plantOrderRandom,
@@ -412,6 +413,9 @@ function createDataProvider(deps) {
                 restaurantDecorConfig: typeof store.getRestaurantDecorConfig === 'function'
                     ? store.getRestaurantDecorConfig(id)
                     : { templateId: 2, maxCoinSpend: 0, reserveCoin: 0, buySkins: true, buyFurnitures: true },
+                restaurantRestockConfig: typeof store.getRestaurantRestockConfig === 'function'
+                    ? store.getRestaurantRestockConfig(id)
+                    : { intervalMinutes: 0, windowEnabled: false, windowStart: '08:00', windowEnd: '23:00' },
                 stealDelaySeconds: store.getStealDelaySeconds(id),
                 stealDelayMaxSeconds: typeof store.getStealDelayMaxSeconds === 'function'
                     ? store.getStealDelayMaxSeconds(id)

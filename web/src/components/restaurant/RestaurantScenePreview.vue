@@ -148,13 +148,22 @@ const tileH = computed(() => catalog.value?.map?.tileHeight || 108)
 
 const roomRect = computed(() => {
   const base = catalog.value?.map?.restaurant || { x: 3, y: 3, cols: 12, rows: 12 }
-  const expX = Math.max(0, Math.min(10, Number(props.data?.expansion?.x) || 0))
-  const expY = Math.max(0, Math.min(10, Number(props.data?.expansion?.y) || 0))
+  const baseMaxX = base.x + base.cols - 1
+  const baseMaxY = base.y + base.rows - 1
+  const rawX = Number(props.data?.expansion?.x) || 0
+  const rawY = Number(props.data?.expansion?.y) || 0
+  // 官方 Expansion.x / y 是最大网格坐标（未扩建 14/14，扩建 +1 后 15/15）
+  const cols = rawX >= baseMaxX
+    ? (rawX - base.x + 1)
+    : (base.cols + Math.max(0, Math.min(10, rawX)))
+  const rows = rawY >= baseMaxY
+    ? (rawY - base.y + 1)
+    : (base.rows + Math.max(0, Math.min(10, rawY)))
   return {
     x: base.x,
     y: base.y,
-    cols: base.cols + expX,
-    rows: base.rows + expY,
+    cols: Math.max(base.cols, Math.min(base.cols + 10, cols)),
+    rows: Math.max(base.rows, Math.min(base.rows + 10, rows)),
   }
 })
 
@@ -221,18 +230,30 @@ function gridToPercent(gx: number, gy: number, worldDy = 0) {
   }
 }
 
+function skinHasImage(skin?: VisualSkinEntry | null): boolean {
+  if (!skin?.variants?.length)
+    return false
+  return skin.variants.some(v =>
+    Boolean(v.body?.url) || Boolean(v.parts?.some(p => Boolean(p.url))),
+  )
+}
+
 function resolveSkinId(f: RestaurantPlacedFurnitureView): string {
-  if (f.skinId && catalog.value?.skins?.[f.skinId])
+  if (f.skinId && skinHasImage(catalog.value?.skins?.[f.skinId]))
     return f.skinId
   const meta = catalog.value?.furnitures?.[String(f.itemId)]
   if (meta?.defaultSkins?.length) {
     const idx = Math.max(0, Math.min((f.level || 1) - 1, meta.defaultSkins.length - 1))
-    const sid = meta.defaultSkins[idx] || meta.defaultSkins[0]
-    if (sid && catalog.value?.skins?.[sid])
-      return sid
+    const preferred = meta.defaultSkins[idx]
+    if (preferred && skinHasImage(catalog.value?.skins?.[preferred]))
+      return preferred
+    for (const sid of meta.defaultSkins) {
+      if (sid && skinHasImage(catalog.value?.skins?.[sid]))
+        return sid
+    }
   }
   const fallback = `${f.itemId}0001`
-  return catalog.value?.skins?.[fallback] ? fallback : ''
+  return skinHasImage(catalog.value?.skins?.[fallback]) ? fallback : ''
 }
 
 function pickSkinVariant(skin: VisualSkinEntry, dir: number): VisualSkinVariant | null {

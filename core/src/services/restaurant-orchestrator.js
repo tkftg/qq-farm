@@ -16,7 +16,7 @@
 
 const { toNum, log, logWarn } = require('../utils/utils');
 const { isConnected, getUserState } = require('../utils/network');
-const { getAutomation, isAutomationOn, getRestaurantDecorConfig } = require('../models/store');
+const { getAutomation, isAutomationOn, getRestaurantDecorConfig, getRestaurantRestockConfig } = require('../models/store');
 const { types } = require('../utils/proto');
 const { recordEvent } = require('./daily-events');
 const { getItemById } = require('../config/gameConfig');
@@ -76,6 +76,7 @@ let lastWageCheckAtMs = 0;
 let staffLockedUntilMs = 0;
 let lastTaskCheckAtMs = 0;
 let restockNoCoinUntilMs = 0;
+let lastRestockAtMs = 0;
 let lastResearchCheckAtMs = 0;
 let lastStudyCheckAtMs = 0;
 let studyLockedUntilMs = 0;
@@ -477,10 +478,56 @@ async function performClaimTasks(options = {}) {
 
 // ─── 第二阶段：自动补菜 / 菜谱研发 / 信任抽检 / 学艺与驱逐 ───
 
+function parseClockMinutes(clockStr) {
+    const m = String(clockStr || '').trim().match(/^(\d{1,2}):(\d{1,2})$/);
+    if (!m) return null;
+    const h = Number.parseInt(m[1], 10);
+    const min = Number.parseInt(m[2], 10);
+    if (!Number.isFinite(h) || !Number.isFinite(min) || h < 0 || h > 23 || min < 0 || min > 59) return null;
+    return h * 60 + min;
+}
+
+/**
+ * 校验当前北京时间是否允许自动补菜（支持巡查间隔冷却 + 每日起止时段，支持跨午夜）。
+ */
+function canRunAutoRestockNow(config, lastAtMs = 0, nowMs = Date.now()) {
+    const cfg = config && typeof config === 'object' ? config : {};
+    const intervalMinutes = Math.max(0, Math.min(1440, Math.floor(Number(cfg.intervalMinutes) || 0)));
+
+    if (cfg.windowEnabled === true) {
+        const startMin = parseClockMinutes(cfg.windowStart);
+        const endMin = parseClockMinutes(cfg.windowEnd);
+        if (startMin !== null && endMin !== null && startMin !== endMin) {
+            const bjMs = nowMs + 8 * 3600_000;
+            const curMin = Math.floor((((bjMs % 86400_000) + 86400_000) % 86400_000) / 60_000);
+            const inWindow = startMin < endMin
+                ? (curMin >= startMin && curMin < endMin)
+                : (curMin >= startMin || curMin < endMin);
+            if (!inWindow) {
+                return { allowed: false, reason: 'outside_window', nextAtMs: 0 };
+            }
+        }
+    }
+
+    if (intervalMinutes > 0 && lastAtMs > 0) {
+        const nextAtMs = lastAtMs + intervalMinutes * 60_000;
+        if (nowMs < nextAtMs) {
+            return { allowed: false, reason: 'interval_cooldown', nextAtMs };
+        }
+    }
+
+    return { allowed: true, reason: '', nextAtMs: 0 };
+}
+
 async function performRestock(analysis, options = {}) {
     if (!analysis) return 0;
     const now = Date.now();
     if (!options.force && now < restockNoCoinUntilMs) return 0;
+    if (!options.force) {
+        const restockCfg = typeof getRestaurantRestockConfig === 'function' ? getRestaurantRestockConfig() : null;
+        const gate = canRunAutoRestockNow(restockCfg, lastRestockAtMs, now);
+        if (!gate.allowed) return 0;
+    }
     const needed = analysis.dishSlots && Array.isArray(analysis.dishSlots.restockNeededSlots)
         ? analysis.dishSlots.restockNeededSlots
         : [];
@@ -488,6 +535,7 @@ async function performRestock(analysis, options = {}) {
 
     try {
         const reply = await api.restockDish({ all: true });
+        lastRestockAtMs = Date.now();
         const slots = Array.isArray(reply && reply.slots) ? reply.slots : [];
         const costCoin = (Array.isArray(reply && reply.costs) ? reply.costs : [])
             .reduce((sum, item) => sum + toNum(item && item.count), 0);
@@ -1816,6 +1864,7 @@ function resetRestaurantStateForTests() {
     staffLockedUntilMs = 0;
     lastTaskCheckAtMs = 0;
     restockNoCoinUntilMs = 0;
+    lastRestockAtMs = 0;
     lastResearchCheckAtMs = 0;
     lastStudyCheckAtMs = 0;
     studyLockedUntilMs = 0;
@@ -1839,6 +1888,7 @@ module.exports = {
     performCheckoutOrders,
     performClean,
     performRestock,
+    canRunAutoRestockNow,
     autoTrialRecipe,
     researchRecipeWithAutoTrial,
     performRecipeResearch,

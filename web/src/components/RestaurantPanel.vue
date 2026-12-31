@@ -184,6 +184,61 @@ const currentDecorConfig = computed(() => {
   }
 })
 
+// 自动补菜节奏与时间范围配置
+const restockIntervalMinutes = ref(0)
+const restockWindowEnabled = ref(false)
+const restockWindowStart = ref('08:00')
+const restockWindowEnd = ref('23:00')
+const savingRestockConfig = ref(false)
+
+watch(
+  () => settings.value?.restaurantRestockConfig,
+  (cfg) => {
+    if (!cfg)
+      return
+    restockIntervalMinutes.value = Math.max(0, Math.min(1440, Number(cfg.intervalMinutes) || 0))
+    restockWindowEnabled.value = cfg.windowEnabled === true
+    restockWindowStart.value = cfg.windowStart || '08:00'
+    restockWindowEnd.value = cfg.windowEnd || '23:00'
+  },
+  { immediate: true, deep: true },
+)
+
+const restockRuleSummary = computed(() => {
+  const parts: string[] = []
+  if (restockIntervalMinutes.value > 0)
+    parts.push(`每 ${restockIntervalMinutes.value} 分钟一轮`)
+  else
+    parts.push('按库存阈值实时补')
+  if (restockWindowEnabled.value)
+    parts.push(`${restockWindowStart.value}-${restockWindowEnd.value}`)
+  return parts.join(' · ')
+})
+
+async function handleSaveRestockConfig() {
+  if (!currentAccountId.value)
+    return
+  savingRestockConfig.value = true
+  try {
+    const res = await settingStore.saveSettings(String(currentAccountId.value), {
+      ...settings.value,
+      restaurantRestockConfig: {
+        intervalMinutes: Math.max(0, Math.min(1440, Math.floor(Number(restockIntervalMinutes.value) || 0))),
+        windowEnabled: restockWindowEnabled.value,
+        windowStart: restockWindowStart.value || '08:00',
+        windowEnd: restockWindowEnd.value || '23:00',
+      },
+    })
+    if (res.ok)
+      toast.success('自动补菜间隔与时间段已保存')
+    else
+      toast.error(res.error || '保存补菜设置失败')
+  }
+  finally {
+    savingRestockConfig.value = false
+  }
+}
+
 async function handlePreviewSmartDecor(payload: Record<string, any>) {
   if (!currentAccountId.value)
     return null
@@ -813,6 +868,60 @@ onMounted(() => {
             <BaseSwitch :model-value="isAutoOn('restaurant_research', false)" label="自动菜谱研发（花餐厅币）" @update:model-value="v => toggleRestaurantAuto('restaurant_research', v)" />
             <BaseSwitch :model-value="isAutoOn('restaurant_auto_decor', false)" label="金币足够时自动按模板升档重排" @update:model-value="v => toggleRestaurantAuto('restaurant_auto_decor', v)" />
           </div>
+
+          <!-- 自动补菜节奏与时间范围控制 -->
+          <div class="mt-3 rounded-lg border border-amber-200/70 bg-amber-50/40 p-3 text-xs space-y-2.5 dark:border-amber-800/40 dark:bg-amber-900/10">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-semibold text-amber-800 dark:text-amber-300">
+                自动补菜间隔与时段控制（仅限制后台自动补菜，手动点击「一键补菜」不受限）
+              </span>
+              <span class="text-[11px] text-gray-500 dark:text-gray-400">
+                当前规则：{{ restockRuleSummary }}
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="inline-flex items-center gap-1.5 text-gray-700 dark:text-gray-200">
+                <span>巡查补菜间隔</span>
+                <input
+                  v-model.number="restockIntervalMinutes"
+                  type="number"
+                  min="0"
+                  max="1440"
+                  step="5"
+                  class="w-20 rounded border border-gray-200 bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                >
+                <span class="text-gray-500">分钟（0 = 每轮按阈值实时补）</span>
+              </label>
+
+              <label class="inline-flex cursor-pointer items-center gap-1.5 text-gray-700 dark:text-gray-200">
+                <input v-model="restockWindowEnabled" type="checkbox" class="rounded">
+                <span>限定补菜时段（北京时间）</span>
+              </label>
+
+              <div v-if="restockWindowEnabled" class="inline-flex items-center gap-1.5">
+                <input
+                  v-model="restockWindowStart"
+                  type="time"
+                  class="rounded border border-gray-200 bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                >
+                <span class="text-gray-400">至</span>
+                <input
+                  v-model="restockWindowEnd"
+                  type="time"
+                  class="rounded border border-gray-200 bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                >
+              </div>
+
+              <BaseButton
+                size="sm"
+                variant="primary"
+                :loading="savingRestockConfig"
+                @click="handleSaveRestockConfig"
+              >
+                保存补菜节奏
+              </BaseButton>
+            </div>
+          </div>
         </div>
 
         <div class="border-t border-gray-100 pt-3 dark:border-gray-700">
@@ -1317,7 +1426,7 @@ onMounted(() => {
             <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">
               <div class="text-xs text-gray-500 dark:text-gray-400">当前餐厅面积</div>
               <div class="mt-1 text-base font-semibold text-gray-900 dark:text-gray-100">
-                {{ build?.expansion?.x || 0 }} × {{ build?.expansion?.y || 0 }}（扩建 {{ build?.expansion?.count || 0 }} 次）
+                {{ Math.max(12, ((build?.expansion?.x || 14) >= 14 ? (build?.expansion?.x || 14) - 2 : 12 + (build?.expansion?.x || 0))) }} × {{ Math.max(12, ((build?.expansion?.y || 14) >= 14 ? (build?.expansion?.y || 14) - 2 : 12 + (build?.expansion?.y || 0))) }} 格（扩建 {{ build?.expansion?.count || 0 }} 次）
               </div>
             </div>
             <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">
