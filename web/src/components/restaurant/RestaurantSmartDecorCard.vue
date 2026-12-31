@@ -15,6 +15,7 @@ interface SmartDecorPurchaseItem {
   totalPrice: number
   scorePerUnit: number
   totalScoreGain: number
+  replaceCount?: number
 }
 
 interface SmartDecorPreviewResponse {
@@ -29,6 +30,10 @@ interface SmartDecorPreviewResponse {
       usableCoin: number
       totalCoinCost: number
       remainingCoinAfter: number
+      estimatedExtraCoinNeeded?: number
+      estimatedTotalCoinForTarget?: number
+      canReachWithMoreCoins?: boolean
+      maxAchievableScoreAtCurrentLevel?: number
     }
     summary: {
       currentLevel: number
@@ -38,6 +43,7 @@ interface SmartDecorPreviewResponse {
       gapBefore: number
       inventoryScoreGain: number
       purchaseScoreGain: number
+      replaceCount?: number
       projectedScore: number
       remainingGap: number
       targetReached: boolean
@@ -376,10 +382,33 @@ async function handleApply() {
         </div>
       </div>
 
+      <!-- 目标分与金币缺口测算提示 -->
+      <div
+        v-if="!previewResult.plan.summary.targetReached"
+        class="border rounded-lg px-3 py-2 text-xs"
+        :class="previewResult.plan.budget.canReachWithMoreCoins
+          ? 'border-amber-200 bg-amber-50/70 text-amber-900 dark:border-amber-800/50 dark:bg-amber-900/20 dark:text-amber-200'
+          : 'border-sky-200 bg-sky-50/70 text-sky-900 dark:border-sky-800/50 dark:bg-sky-900/20 dark:text-sky-200'"
+      >
+        <template v-if="previewResult.plan.budget.canReachWithMoreCoins">
+          距目标 {{ previewResult.plan.summary.targetScore }} 分还差 <strong>{{ previewResult.plan.summary.remainingGap }}</strong> 分：
+          按当前已解锁皮肤与高密度家具（支持买新换旧）测算，除本次花费外预计还需再攒约
+          <strong>{{ (previewResult.plan.budget.estimatedExtraCoinNeeded || 0).toLocaleString() }}</strong> 美食金币
+          （直达目标总计约 {{ (previewResult.plan.budget.estimatedTotalCoinForTarget || 0).toLocaleString() }} 美食金币）。
+        </template>
+        <template v-else>
+          当前面积与餐厅等级下，买齐全部已解锁皮肤并替换为最高密度家具最高约达
+          <strong>{{ (previewResult.plan.budget.maxAchievableScoreAtCurrentLevel || previewResult.plan.summary.projectedScore).toLocaleString() }}</strong> 分
+          （距目标 {{ previewResult.plan.summary.targetScore }} 分仍有缺口）；建议结合「餐厅扩建」或提升餐厅等级解锁更高分装扮。
+        </template>
+      </div>
+
       <!-- 待购商品明细 -->
       <div v-if="previewResult.plan.purchasePlan.length" class="border border-amber-200/80 rounded-lg bg-amber-50/50 p-3 text-xs dark:border-amber-800/40 dark:bg-amber-900/10">
         <div class="mb-2 flex items-center justify-between text-amber-900 font-semibold dark:text-amber-200">
-          <span>按性价比规划采购清单（共 {{ previewResult.plan.summary.buyCount }} 件 · +{{ previewResult.plan.summary.purchaseScoreGain }} 分）</span>
+          <span>
+            按性价比规划采购清单（共 {{ previewResult.plan.summary.buyCount }} 件 · 净增 +{{ previewResult.plan.summary.purchaseScoreGain }} 分<template v-if="previewResult.plan.summary.replaceCount"> · 含买新换旧 {{ previewResult.plan.summary.replaceCount }} 件</template>）
+          </span>
           <span>合计 {{ previewResult.plan.budget.totalCoinCost.toLocaleString() }} 美食金币</span>
         </div>
         <div class="grid grid-cols-1 gap-1.5 lg:grid-cols-3 sm:grid-cols-2">
@@ -391,6 +420,7 @@ async function handleApply() {
             <span class="truncate text-gray-800 dark:text-gray-100">
               {{ item.name }} ×{{ item.count }}
               <span class="text-[11px] text-emerald-600">+{{ item.totalScoreGain }}分</span>
+              <span v-if="item.replaceCount" class="ml-1 rounded bg-sky-100 px-1 text-[10px] text-sky-700 dark:bg-sky-900/40 dark:text-sky-300">换旧</span>
             </span>
             <span class="ml-2 shrink-0 text-amber-700 font-medium dark:text-amber-300">
               {{ item.totalPrice.toLocaleString() }} 币

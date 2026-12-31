@@ -693,12 +693,44 @@ function planRestaurantDecorUpgrade({
     const purchasePlanMap = new Map();
     const plannedVirtualFurnitures = [];
     let purchaseScoreGain = 0;
+    let replaceScoreLoss = 0;
     let totalCoinCost = 0;
     let virtualIdSeq = -1;
 
+    const recordPurchase = (cand, netGain, replacedName = '') => {
+        cand.remainBuy -= 1;
+        remainingBudget -= cand.unitPrice;
+        totalCoinCost += cand.unitPrice;
+        purchaseScoreGain += netGain;
+        remainingGap = Math.max(0, remainingGap - netGain);
+
+        const existing = purchasePlanMap.get(cand.goodsId);
+        if (existing) {
+            existing.count += 1;
+            existing.totalPrice += cand.unitPrice;
+            existing.totalScoreGain += netGain;
+            if (replacedName) existing.replaceCount = (existing.replaceCount || 0) + 1;
+        } else {
+            purchasePlanMap.set(cand.goodsId, {
+                goodsId: cand.goodsId,
+                itemId: cand.itemId,
+                kind: cand.kind,
+                name: cand.name,
+                count: 1,
+                unitPrice: cand.unitPrice,
+                totalPrice: cand.unitPrice,
+                scorePerUnit: cand.scorePerUnit,
+                totalScoreGain: netGain,
+                replaceCount: replacedName ? 1 : 0,
+            });
+        }
+    };
+
+    // 阶段 A：优先购买 0 占位皮肤，及能直接放进空位的高性价比家具
     if (remainingGap > 0 && remainingBudget > 0) {
         let progressed = true;
-        while (remainingGap > 0 && progressed) {
+        while (progressed) {
+            if (remainingGap <= 0 || remainingBudget <= 0) break;
             progressed = false;
             for (const cand of purchaseCandidates) {
                 if (remainingGap <= 0) break;
@@ -732,37 +764,156 @@ function planRestaurantDecorUpgrade({
                     });
                 }
 
-                cand.remainBuy -= 1;
-                remainingBudget -= cand.unitPrice;
-                totalCoinCost += cand.unitPrice;
-                purchaseScoreGain += cand.scorePerUnit;
-                remainingGap = Math.max(0, remainingGap - cand.scorePerUnit);
+                recordPurchase(cand, cand.scorePerUnit);
                 progressed = true;
-
-                const existing = purchasePlanMap.get(cand.goodsId);
-                if (existing) {
-                    existing.count += 1;
-                    existing.totalPrice += cand.unitPrice;
-                    existing.totalScoreGain += cand.scorePerUnit;
-                } else {
-                    purchasePlanMap.set(cand.goodsId, {
-                        goodsId: cand.goodsId,
-                        itemId: cand.itemId,
-                        kind: cand.kind,
-                        name: cand.name,
-                        count: 1,
-                        unitPrice: cand.unitPrice,
-                        totalPrice: cand.unitPrice,
-                        scorePerUnit: cand.scorePerUnit,
-                        totalScoreGain: cand.scorePerUnit,
-                    });
-                }
-                // 每次买完一件重新从最高性价比扫起，确保组合尽量最优
                 break;
             }
         }
     }
 
+    // 阶段 B（房间已满时买新换旧）：用更高分密度的新家具（如 7分/格）顶替已摆放的低密度旧家具（如 5分/格、3分/格、1分/格）
+    const REPLACEABLE_TYPE_IDS = new Set([8, 9, 10]); // 地毯、摆件、墙饰（绝不替换桌椅、灶台与固定设施）
+    // 计算 cand 是否可严丝合缝地整块平铺替换 victim 占用的矩形区域（支持 1换1 或 3x2 低分地毯换 3张 2x1 高分地毯）
+    const computeTilingSubSlots = (victim, candRule) => {
+        const [vw, vh] = getRotatedSpan(victim.rule.width, victim.rule.height, victim.direction || 1);
+        for (const dir of [victim.direction || 1, 1, 4, 2, 3]) {
+            const dirBit = 1 << (dir - 1);
+            if (candRule.directionMask && (candRule.directionMask & dirBit) === 0) continue;
+            const [cw, ch] = getRotatedSpan(candRule.width, candRule.height, dir);
+            if (vw % cw !== 0 || vh % ch !== 0) continue;
+            const nx = vw / cw;
+            const ny = vh / ch;
+            const slots = [];
+            let allAllowed = true;
+            for (let ix = 0; ix < nx && allAllowed; ix += 1) {
+                for (let iy = 0; iy < ny && allAllowed; iy += 1) {
+                    const sx = victim.positionX + ix * cw;
+                    const sy = victim.positionY + iy * ch;
+                    const z = getZoneIdAtCell(sx, sy, room);
+                    if (!z || !isTypeAllowedInZone(candRule.typeId, z, dir)) {
+                        allAllowed = false;
+                        break;
+                    }
+                    slots.push({ zoneId: z, x: sx, y: sy, direction: dir });
+                }
+            }
+            if (allAllowed && slots.length > 0) return slots;
+        }
+        return null;
+    };
+
+    const findBestReplacement = (budgetLimit, poolOwned, cands, quotas) => {
+        let best = null;
+        for (let idx = 0; idx < poolOwned.length; idx += 1) {
+            const victim = poolOwned[idx];
+            if (!victim || victim.replacedByUpgrade) continue;
+            if (!REPLACEABLE_TYPE_IDS.has(victim.rule.typeId)) continue;
+            for (const cand of cands) {
+                if (cand.kind !== 'furniture' || cand.remainBuy <= 0) continue;
+                if (cand.rule.typeId !== victim.rule.typeId) continue;
+                const subSlots = computeTilingSubSlots(victim, cand.rule);
+                if (!subSlots) continue;
+                const needCount = subSlots.length;
+                if (cand.remainBuy < needCount) continue;
+                const totalPrice = cand.unitPrice * needCount;
+                if (totalPrice > budgetLimit) continue;
+                const typeKey = String(cand.rule.typeId);
+                if (quotas.has(typeKey) && quotas.get(typeKey) < needCount) continue;
+                const netGain = cand.scorePerUnit * needCount - victim.score;
+                if (netGain <= 0) continue;
+                const netRatio = netGain / totalPrice;
+                if (!best || netRatio > best.netRatio + 1e-9
+                    || (Math.abs(netRatio - best.netRatio) <= 1e-9 && netGain > best.netGain)) {
+                    best = { victimIdx: idx, victim, cand, subSlots, needCount, totalPrice, netGain, netRatio };
+                }
+            }
+        }
+        return best;
+    };
+
+    if (buyFurnitures && remainingGap > 0 && remainingBudget > 0) {
+        let replaced = true;
+        while (replaced) {
+            if (remainingGap <= 0 || remainingBudget <= 0) break;
+            const hit = findBestReplacement(remainingBudget, nextPlacedOwned, purchaseCandidates, remainingQuotaByType);
+            if (!hit) {
+                replaced = false;
+                break;
+            }
+            const { victim, cand, subSlots, needCount, netGain } = hit;
+            victim.replacedByUpgrade = true;
+            replaceScoreLoss += victim.score;
+            const typeKey = String(cand.rule.typeId);
+            if (remainingQuotaByType.has(typeKey)) {
+                remainingQuotaByType.set(typeKey, remainingQuotaByType.get(typeKey) - needCount);
+            }
+            for (const sl of subSlots) {
+                plannedVirtualFurnitures.push({
+                    instanceId: virtualIdSeq--,
+                    itemId: cand.itemId,
+                    level: 1,
+                    placed: false,
+                    zoneId: sl.zoneId,
+                    positionX: sl.x,
+                    positionY: sl.y,
+                    direction: sl.direction,
+                    rawSkinId: 0,
+                    rule: cand.rule,
+                    score: cand.scorePerUnit,
+                });
+            }
+            for (let k = 0; k < needCount; k += 1) {
+                const gainShare = k === 0 ? netGain : 0;
+                recordPurchase(cand, gainShare, getFurnitureName(victim.itemId));
+            }
+        }
+    }
+
+    // 测算：若当前金币不足以达标，估算「按当前面积和已解锁商品，还需再攒多少美食金币才能达标」
+    let estimatedExtraCoinNeeded = 0;
+    let canReachWithMoreCoins = remainingGap <= 0;
+    let maxAchievableScoreAtCurrentLevel = scoreAfterOwned + purchaseScoreGain;
+
+    if (remainingGap > 0) {
+        let simGap = remainingGap;
+        let simMaxGain = 0;
+        const simCands = purchaseCandidates.map(c => ({ ...c }));
+        const simQuotas = new Map(remainingQuotaByType);
+        const simOwned = nextPlacedOwned.map(item => ({ ...item }));
+
+        // 1) 无限金币下先买完所有剩余 0 占位皮肤
+        for (const cand of simCands) {
+            if (cand.kind !== 'skin' || cand.remainBuy <= 0) continue;
+            simMaxGain += cand.scorePerUnit;
+            if (simGap > 0) {
+                estimatedExtraCoinNeeded += cand.unitPrice;
+                simGap = Math.max(0, simGap - cand.scorePerUnit);
+            }
+            cand.remainBuy -= 1;
+        }
+
+        // 2) 无限金币下再按净性价比模拟买新换旧，测算剩余可提升上限与所需金币
+        if (buyFurnitures) {
+            while (true) {
+                const hit = findBestReplacement(Infinity, simOwned, simCands, simQuotas);
+                if (!hit) break;
+                hit.victim.replacedByUpgrade = true;
+                hit.cand.remainBuy -= hit.needCount;
+                const typeKey = String(hit.cand.rule.typeId);
+                if (simQuotas.has(typeKey)) simQuotas.set(typeKey, simQuotas.get(typeKey) - hit.needCount);
+                simMaxGain += hit.netGain;
+                if (simGap > 0) {
+                    estimatedExtraCoinNeeded += hit.totalPrice;
+                    simGap = Math.max(0, simGap - hit.netGain);
+                }
+            }
+        }
+
+        maxAchievableScoreAtCurrentLevel = scoreAfterOwned + purchaseScoreGain + simMaxGain;
+        canReachWithMoreCoins = simGap <= 0;
+    }
+
+    const activeOwnedForPreview = nextPlacedOwned.filter(item => !item.replacedByUpgrade);
     const purchasePlan = [...purchasePlanMap.values()];
     const ownedLayoutChange = buildLayoutChange(baselinePlaced, nextPlacedOwned);
     const projectedScore = scoreAfterOwned + purchaseScoreGain;
@@ -772,7 +923,7 @@ function planRestaurantDecorUpgrade({
         || ownedLayoutChange.removed_instance_ids.length > 0;
 
     const previewFurnitures = [
-        ...nextPlacedOwned.map(item => toPreviewFurnitureView(item, false)),
+        ...activeOwnedForPreview.map(item => toPreviewFurnitureView(item, false)),
         ...plannedVirtualFurnitures.map(item => toPreviewFurnitureView(item, true)),
     ];
 
@@ -790,6 +941,10 @@ function planRestaurantDecorUpgrade({
             usableCoin,
             totalCoinCost,
             remainingCoinAfter: Math.max(0, safeBalance - totalCoinCost),
+            estimatedExtraCoinNeeded,
+            estimatedTotalCoinForTarget: totalCoinCost + estimatedExtraCoinNeeded,
+            canReachWithMoreCoins,
+            maxAchievableScoreAtCurrentLevel,
         },
         summary: {
             currentLevel: targetInfo.currentLevel,
@@ -799,6 +954,8 @@ function planRestaurantDecorUpgrade({
             gapBefore: Math.max(0, targetInfo.targetScore - targetInfo.currentScore),
             inventoryScoreGain,
             purchaseScoreGain,
+            replaceCount: purchasePlan.reduce((sum, p) => sum + (p.replaceCount || 0), 0),
+            replaceScoreLoss,
             projectedScore,
             remainingGap: Math.max(0, targetInfo.targetScore - projectedScore),
             targetReached,

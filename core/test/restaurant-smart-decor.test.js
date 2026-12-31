@@ -260,3 +260,129 @@ test('餐厅自动补菜支持巡查间隔冷却与北京时间起止时段控�
     assert.match(panelSrc, /restaurantRestockConfig/);
     assert.match(panelSrc, /保存补菜节奏/);
 });
+
+test('房间满位时支持自动买高密度家具顶替低密度旧家具，并在金币不足时精确测算金币缺口', () => {
+    // 构造墙面已满（全是 1 分旧墙饰）的场景，商店有 7 分新墙饰（净增 +6 分/件）
+    const placedWalls = [];
+    for (let x = 3; x <= 14; x += 1) {
+        if (x === 8 || x === 9) continue; // 门
+        placedWalls.push({
+            instance_id: 100 + x,
+            item_id: 18100009, // 雏菊风铃 1x1 score=1
+            level: 1,
+            placement: { zone_id: 105, position_x: x, position_y: 2, direction: 1 },
+        });
+    }
+    for (let y = 3; y <= 14; y += 1) {
+        placedWalls.push({
+            instance_id: 200 + y,
+            item_id: 18100009, // 雏菊风铃 1x1 score=1
+            level: 1,
+            placement: { zone_id: 106, position_x: 2, position_y: y, direction: 2 },
+        });
+    }
+    const mockRestaurant = {
+        status: 1,
+        score: { total_score: 500, decor_level: 1, next_decor_level_score: 530 },
+        expansion: { x: 14, y: 14, count: 0 },
+        layout: {
+            layout_id: 1,
+            furnitures: [
+                { instance_id: 1, item_id: 18060001, level: 1, placement: { zone_id: 105, position_x: 8, position_y: 2, direction: 1 } },
+                ...placedWalls,
+            ],
+        },
+    };
+    const mockInventory = {
+        furnitures: [],
+        furniture_goods: [
+            { id: 999101, item_id: 18100021, price: 8000, bought_num: 0, limit_count: 99, unlocked: true }, // 粉绿花窗 1x1 score=7（净增+6）
+        ],
+        skin_goods: [],
+    };
+
+    // 金币够买 5 件换旧（5 * 6 = +30 分 -> 530 分达标）
+    const planFull = planRestaurantDecorUpgrade({
+        restaurant: mockRestaurant,
+        inventoryReply: mockInventory,
+        availableCoin: 50000,
+        options: { templateId: 2, buyFurnitures: true, buySkins: true },
+    });
+    assert.equal(planFull.summary.targetReached, true);
+    assert.equal(planFull.summary.replaceCount, 5);
+    assert.equal(planFull.summary.projectedScore, 530);
+    assert.equal(planFull.budget.totalCoinCost, 40000);
+    assert.equal(planFull.budget.estimatedExtraCoinNeeded, 0);
+
+    // 金币只够买 2 件（16000 币，净增 +12 分），测算还需 3 件 = 24000 币
+    const planPartial = planRestaurantDecorUpgrade({
+        restaurant: mockRestaurant,
+        inventoryReply: mockInventory,
+        availableCoin: 20000,
+        options: { templateId: 2, buyFurnitures: true, buySkins: true },
+    });
+    assert.equal(planPartial.summary.targetReached, false);
+    assert.equal(planPartial.summary.replaceCount, 2);
+    assert.equal(planPartial.summary.projectedScore, 512);
+    assert.equal(planPartial.budget.canReachWithMoreCoins, true);
+    assert.equal(planPartial.budget.estimatedExtraCoinNeeded, 24000);
+});
+
+test('买新换旧支持整块矩形平铺替换（3x2 低分地毯换 3 张 2x1 高密度地毯）', () => {
+    // 填满 12x12 所有合法地毯区（避开 x=6 出餐区）：22 张 3x2 煎蛋地毯 (18080008, 30分 = 5分/格)
+    const furnitures = [
+        { instance_id: 1, item_id: 18060001, level: 1, placement: { zone_id: 105, position_x: 8, position_y: 2, direction: 1 } },
+        { instance_id: 2, item_id: 18030001, level: 1, placement: { zone_id: 103, position_x: 6, position_y: 5, direction: 1 } },
+        { instance_id: 3, item_id: 18070001, level: 1, placement: { zone_id: 107, position_x: 4, position_y: 3, direction: 1 } },
+    ];
+    let idSeq = 100;
+    // 厨房/学艺区 x=3..5 (3列) + 大厅左侧 x=7..12 (6列)，均横铺 3x2 (dir=1)
+    for (const x of [3, 7, 10]) {
+        for (let y = 3; y <= 14; y += 2) {
+            const zoneId = x === 3 ? (y <= 4 ? 107 : 101) : 102;
+            furnitures.push({
+                instance_id: idSeq++,
+                item_id: 18080008,
+                level: 1,
+                placement: { zone_id: zoneId, position_x: x, position_y: y, direction: 1 },
+            });
+        }
+    }
+    // 大厅右侧 x=13..14 (2列×12行)，竖铺 4 张 2x3 (dir=4)
+    for (let y = 3; y <= 14; y += 3) {
+        furnitures.push({
+            instance_id: idSeq++,
+            item_id: 18080008,
+            level: 1,
+            placement: { zone_id: 102, position_x: 13, position_y: y, direction: 4 },
+        });
+    }
+
+    const mockRestaurant = {
+        status: 1,
+        score: { total_score: 1000, decor_level: 1, next_decor_level_score: 1012 },
+        expansion: { x: 14, y: 14, count: 0 },
+        layout: { layout_id: 1, name: '方案1', active: true, furnitures },
+    };
+    const mockInventory = {
+        furnitures: [],
+        furniture_goods: [
+            // 2x1 粉绿樱花地毯：14分 (7分/格)，单价 16000，3 张 = 48000 币，净增 42 - 30 = +12 分
+            { id: 40004, item_id: 18080015, price: 16000, discount_price: 0, limit_count: 20, bought_num: 0, unlocked: true },
+        ],
+        skin_goods: [],
+    };
+
+    const plan = planRestaurantDecorUpgrade({
+        restaurant: mockRestaurant,
+        inventoryReply: mockInventory,
+        availableCoin: 60000,
+        options: { templateId: 2, buyFurnitures: true, buySkins: false },
+    });
+    assert.equal(plan.summary.removedCount, 0);
+    assert.equal(plan.summary.targetReached, true);
+    assert.equal(plan.summary.replaceCount, 3);
+    assert.equal(plan.summary.projectedScore, 1012);
+    assert.equal(plan.budget.totalCoinCost, 48000);
+    assert.equal(plan.budget.estimatedExtraCoinNeeded, 0);
+});
