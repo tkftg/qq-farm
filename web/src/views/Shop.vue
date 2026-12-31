@@ -20,6 +20,10 @@ import { useStatusStore } from '@/stores/status'
 import { useToastStore } from '@/stores/toast'
 import { formatCouponAmount, formatCurrencyAmountByLabel } from '@/utils/number-format'
 
+const props = defineProps<{
+  embedded?: boolean
+}>()
+
 const accountStore = useAccountStore()
 const shopStore = useShopStore()
 const statusStore = useStatusStore()
@@ -625,6 +629,7 @@ onUnmounted(() => {
       :coupon="currentCoupon"
       :diamond="currentDiamond"
       :gold-bean="userGoldBean"
+      :embedded="props.embedded"
     />
 
     <ShopTabToolbar
@@ -646,8 +651,15 @@ onUnmounted(() => {
         正在加载当前分区商品...
       </div>
 
-      <div v-else-if="activeError && activeIsEmpty" class="rounded-lg bg-red-50 p-8 text-center text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
-        {{ activeError }}
+      <div v-else-if="activeError && activeIsEmpty" role="alert" class="flex flex-col items-center gap-3 rounded-lg bg-rose-500/10 p-8 text-center text-sm text-rose-700 dark:text-rose-300">
+        <span>{{ activeError }}</span>
+        <button
+          type="button"
+          class="rounded-lg bg-[var(--theme-primary)] px-3 py-1.5 text-xs text-white font-medium transition hover:opacity-90"
+          @click="refreshAll"
+        >
+          重新加载
+        </button>
       </div>
 
       <div v-else-if="tab === 'seed'" class="space-y-4">
@@ -705,7 +717,7 @@ onUnmounted(() => {
             </button>
             <button
               v-if="rareShop && rareShop.channels.ad.limit > 0"
-              class="rounded-lg bg-amber-500 px-3 py-1.5 text-xs text-white font-medium transition hover:bg-amber-600 disabled:opacity-50"
+              class="rounded-lg bg-amber-700 px-3 py-1.5 text-xs text-white font-medium transition hover:bg-amber-800 disabled:opacity-50"
               type="button"
               :disabled="rareAdRefreshing || rareShop.channels.ad.left <= 0"
               @click="handleRefreshRareShopByAd"

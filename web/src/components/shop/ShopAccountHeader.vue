@@ -9,6 +9,7 @@ const props = defineProps<{
   coupon: number
   diamond: number | null
   goldBean: number
+  embedded?: boolean
 }>()
 
 const L = {
@@ -23,14 +24,14 @@ const L = {
 const resourcePills = [
   {
     label: L.gold,
-    icon: 'i-fas-coins',
+    icon: 'i-carbon-currency',
     value: () => props.gold,
     currency: 'gold' as ResourceCurrency,
     class: 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400',
   },
   {
     label: L.coupon,
-    icon: 'i-fas-ticket-alt',
+    icon: 'i-carbon-ticket',
     value: () => props.coupon,
     currency: 'coupon' as ResourceCurrency,
     class: 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400',
@@ -55,10 +56,10 @@ const resourcePills = [
 <template>
   <div class="page-stack">
     <div class="flex items-center gap-2">
-      <div class="i-carbon-store text-2xl text-emerald-500" />
-      <h1 class="text-xl font-bold">
+      <div class="i-carbon-store text-2xl text-[var(--theme-primary)]" />
+      <component :is="embedded ? 'h2' : 'h1'" class="text-xl font-bold">
         {{ L.title }}
-      </h1>
+      </component>
     </div>
 
     <div class="catalog-summary shop-balance">

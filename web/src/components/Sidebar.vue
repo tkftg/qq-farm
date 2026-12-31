@@ -413,6 +413,26 @@ async function copyToken() {
     console.error('复制失败', e)
   }
 }
+function handleSidebarModalEsc(ev: KeyboardEvent) {
+  if (ev.key !== 'Escape')
+    return
+  if (showRenewModal.value)
+    showRenewModal.value = false
+  else if (showAnnouncementModal.value)
+    showAnnouncementModal.value = false
+  else if (showAnnouncementViewModal.value)
+    showAnnouncementViewModal.value = false
+  else if (showUserDropdown.value)
+    showUserDropdown.value = false
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleSidebarModalEsc)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleSidebarModalEsc)
+})
 </script>
 
 <template>
@@ -708,10 +728,13 @@ async function copyToken() {
   <!-- 续费卡密弹窗 -->
   <div
     v-if="showRenewModal"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-label="卡密续费"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
     @click.self="showRenewModal = false"
   >
-    <div class="w-96 rounded-xl bg-white p-5 shadow-2xl dark:bg-gray-800" @click.stop>
+    <div class="glass-dialog w-96 p-5" @click.stop>
       <h3 class="mb-4 text-lg text-gray-900 font-bold dark:text-gray-100">
         续费卡密
       </h3>
@@ -839,10 +862,13 @@ async function copyToken() {
   <!-- 管理员设置公告弹窗 -->
   <div
     v-if="showAnnouncementModal"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-label="公告设置"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
     @click.self="showAnnouncementModal = false"
   >
-    <div class="w-[500px] rounded-xl bg-white p-5 shadow-2xl dark:bg-gray-800" @click.stop>
+    <div class="glass-dialog max-w-[500px] w-full p-5" @click.stop>
       <h3 class="mb-4 text-lg text-gray-900 font-bold dark:text-gray-100">
         设置公告
       </h3>
@@ -869,7 +895,7 @@ async function copyToken() {
             id="announcementShowOnce"
             v-model="announcementShowOnce"
             type="checkbox"
-            class="h-4 w-4 border-gray-300 rounded text-blue-600 focus:ring-blue-500"
+            class="h-4 w-4 border-gray-300 rounded text-blue-600 dark:border-gray-600 focus:ring-blue-500"
           >
           <label for="announcementShowOnce" class="text-sm text-gray-600 dark:text-gray-400">
             只显示一次（公告变动时再显示）
@@ -913,10 +939,13 @@ async function copyToken() {
   <!-- 普通用户查看公告弹窗 -->
   <div
     v-if="showAnnouncementViewModal && currentAnnouncement?.content"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-label="系统公告"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
   >
     <div
-      class="announcement-view-modal rounded-xl bg-white shadow-2xl dark:bg-gray-800"
+      class="announcement-view-modal glass-dialog"
       @click.stop
     >
       <div class="p-5">

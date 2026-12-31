@@ -1189,6 +1189,7 @@ async function handleDiscoverFriendGids() {
                 <img
                   v-if="item.avatarUrl"
                   :src="item.avatarUrl"
+                  :alt="item.name || '好友头像'"
                   class="h-full w-full object-cover"
                   loading="lazy"
                   @error="($event.target as HTMLImageElement).style.display = 'none'"
@@ -1214,8 +1215,8 @@ async function handleDiscoverFriendGids() {
         <div class="module-card flex flex-wrap items-center gap-3 text-sm">
           <button
             v-for="scene in visitorScenes" :key="scene.id" type="button"
-            class="rounded-lg px-3 py-1.5" :aria-pressed="visitorScene === scene.id"
-            :class="visitorScene === scene.id ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-700'"
+            class="rounded-lg px-3 py-1.5 transition-colors" :aria-pressed="visitorScene === scene.id"
+            :class="visitorScene === scene.id ? 'bg-[var(--theme-primary)] text-white shadow-sm' : 'bg-[var(--glass-inset)] text-[var(--theme-text)]'"
             :disabled="!currentAccountId || (visitorScene === scene.id && interactLoading)"
             @click="interactFilter = 'all'; friendStore.fetchInteractRecords(String(currentAccountId), scene.id)"
           >
@@ -1297,6 +1298,7 @@ async function handleDiscoverFriendGids() {
               <img
                 v-if="canShowInteractAvatar(record)"
                 :src="getInteractAvatar(record)"
+                :alt="record.nick || '访客头像'"
                 class="h-full w-full object-cover"
                 loading="lazy"
                 @error="handleInteractAvatarError(record)"
@@ -1415,7 +1417,9 @@ async function handleDiscoverFriendGids() {
               </p>
             </div>
             <button
+              type="button"
               class="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 dark:hover:bg-gray-700"
+              aria-label="关闭同步名单弹窗"
               @click="showGidListModal = false"
             >
               <div class="i-carbon-close text-xl" />
@@ -1477,7 +1481,9 @@ async function handleDiscoverFriendGids() {
                   </span>
                 </div>
                 <button
+                  type="button"
                   class="rounded p-1 text-gray-400 transition hover:bg-gray-200 hover:text-red-500 dark:hover:bg-gray-700"
+                  aria-label="移出同步名单"
                   :disabled="knownFriendSettingsSaving"
                   @click="handleRemoveGidFromList(item.gid)"
                 >

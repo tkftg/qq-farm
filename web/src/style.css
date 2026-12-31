@@ -93,15 +93,20 @@
     }
     :root.dark {
       --sky-blue: color-mix(in srgb, var(--theme-primary) 27%, transparent);
-      --sky-aqua: rgb(30 172 186 / 22%);
-      --sky-violet: rgb(126 104 240 / 28%);
-      --sky-light: rgb(166 206 255 / 13%);
-      --glass-bg: linear-gradient(125deg, rgb(33 46 68 / 76%), rgb(18 26 44 / 58%) 72%, rgb(32 44 66 / 68%));
-      --glass-edge: rgb(198 221 255 / 18%);
-      --glass-inset: rgb(11 19 35 / 38%);
+      --sky-aqua: color-mix(in srgb, var(--theme-secondary) 22%, transparent);
+      --sky-violet: color-mix(in srgb, var(--theme-primary) 20%, transparent);
+      --sky-light: rgb(255 255 255 / 10%);
+      --glass-bg: linear-gradient(
+        125deg,
+        color-mix(in srgb, var(--theme-bg) 70%, white 10%) 0%,
+        color-mix(in srgb, var(--theme-bg) 82%, black 8%) 72%,
+        color-mix(in srgb, var(--theme-bg) 74%, white 8%) 100%
+      );
+      --glass-edge: color-mix(in srgb, var(--theme-text) 16%, transparent);
+      --glass-inset: color-mix(in srgb, var(--theme-bg) 62%, black 22%);
       --glass-depth: var(--glass-rim), 0 8px 28px rgb(4 10 24 / 20%);
       --glass-raised: var(--glass-rim), 0 16px 40px rgb(3 8 20 / 36%);
-      --input-bg: rgb(11 19 35 / 48%);
+      --input-bg: color-mix(in srgb, var(--theme-bg) 56%, black 26%);
     }
   }
 }
@@ -209,7 +214,8 @@ body {
 }
 
 /* Common surfaces, including existing UnoCSS panels and teleported dialogs. */
-.bg-white, .dark .dark\:bg-gray-800 { background-color: var(--surface-1); }
+.bg-white:not(.qr-surface), .dark .dark\:bg-gray-800 { background-color: var(--surface-1); }
+.qr-surface { background-color: #fff !important; color: #172033; }
 .bg-gray-50, .dark .dark\:bg-gray-900 { background-color: var(--surface-2); }
 .dark .dark\:bg-gray-700 { background-color: var(--surface-3); }
 :root:not(.dark) :is(.text-gray-400, .text-gray-500) { color: var(--muted-text); }
@@ -291,6 +297,11 @@ body {
   box-shadow: var(--surface-shadow-soft);
   color: var(--accent-ink);
   font-weight: 600;
+}
+.segmented.segmented-accent > button[aria-pressed="true"] {
+  background: var(--theme-gradient);
+  box-shadow: var(--button-shadow);
+  color: #fff;
 }
 .panel-frame > .panel-tabs { border-bottom: 1px solid var(--surface-border); }
 .panel-tabs > nav { padding: 12px 16px; gap: 8px; overflow-x: auto; }
@@ -385,17 +396,15 @@ tbody tr:focus-within { background-color: var(--accent-soft); }
   .workspace-header .mobile-identity { gap: 8px; }
   .panel-tabs > nav { padding: 8px; flex-wrap: wrap; }
   .panel-tabs button { padding-inline: 8px; }
-  .page-content :is(.module-grid, .grid[class*="sm:grid-cols-"]:not([class*="grid-cols-["])) { grid-template-columns: minmax(0, 1fr); }
+  .page-content :is(.module-grid, .grid[class*="sm:grid-cols-"]:not([class*="grid-cols-["]):not(.kpi-grid):not([class*="grid-cols-2"])) { grid-template-columns: minmax(0, 1fr); }
   .segmented > button { padding: 8px 12px; }
-  body :is(.base-input, .base-textarea, select) { font-size: 1rem; }
+  body :is(.base-input, .base-textarea, input:not([type="checkbox"], [type="radio"], [type="range"]), select) { font-size: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
-    scroll-behavior: auto !important;
-  }
+  html, body, .workspace-scroll { scroll-behavior: auto !important; }
+  .page-content :is(.ui-card, .ui-card-elevated, .module-card):hover { translate: none !important; }
+  .animate-pulse, .animate-bounce { animation: none !important; }
+  .page-fade-enter-active, .page-fade-leave-active { transition-duration: 80ms !important; }
 }
 
 .section-icon {

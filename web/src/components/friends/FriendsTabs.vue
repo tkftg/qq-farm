@@ -17,29 +17,28 @@ const activeTab = defineModel<FriendTabKey>('activeTab', { required: true })
 </script>
 
 <template>
-  <div class="mb-6 grid grid-cols-2 gap-2 border-b md:flex md:overflow-x-auto border-gray-200 dark:border-gray-700">
+  <div class="segmented segmented-accent mb-6 grid grid-cols-2 gap-1 md:inline-flex md:flex-wrap">
     <button
       v-for="tab in tabs"
       :key="tab.key"
+      type="button"
       :aria-pressed="activeTab === tab.key"
-      class="flex shrink-0 items-center gap-2 whitespace-nowrap px-2 py-3 md:px-4 text-sm font-medium transition-colors"
-      :class="activeTab === tab.key
-        ? 'border-b-2'
-        : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"
-      :style="{ borderColor: activeTab === tab.key ? 'var(--theme-primary)' : 'transparent', color: activeTab === tab.key ? 'var(--theme-primary)' : undefined }"
+      class="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap px-3 py-2 text-sm font-medium transition-colors"
       @click="activeTab = tab.key"
     >
       <div :class="tab.icon" />
       {{ tab.label }}
       <span
         v-if="tab.key === 'blacklist' && blacklistCount > 0"
-        class="rounded-full bg-red-100 px-1.5 py-0.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-400"
+        class="rounded-full px-1.5 py-0.5 text-xs"
+        :class="activeTab === tab.key ? 'bg-white/25 text-white' : 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400'"
       >
         {{ blacklistCount }}
       </span>
       <span
         v-if="tab.key === 'closeFriends' && (closeFriendBadgeCount || 0) > 0"
-        class="rounded-full bg-pink-100 px-1.5 py-0.5 text-xs text-pink-600 dark:bg-pink-900/30 dark:text-pink-400"
+        class="rounded-full px-1.5 py-0.5 text-xs"
+        :class="activeTab === tab.key ? 'bg-white/25 text-white' : 'bg-pink-100 text-pink-600 dark:bg-pink-900/30 dark:text-pink-400'"
       >
         {{ closeFriendBadgeCount }}
       </span>

@@ -12,6 +12,10 @@ import { useIllustratedStore } from '@/stores/illustrated'
 import { useToastStore } from '@/stores/toast'
 import { formatGoldAmount } from '@/utils/number-format'
 
+const props = defineProps<{
+  embedded?: boolean
+}>()
+
 const accountStore = useAccountStore()
 const illustratedStore = useIllustratedStore()
 const toast = useToastStore()
@@ -224,10 +228,10 @@ watch([currentAccountId, illustratedType], () => {
   <section class="page-stack">
     <div class="page-stack">
       <div class="flex items-center gap-2">
-        <div class="i-carbon-book text-2xl text-emerald-500" />
-        <h1 class="text-xl font-bold">
+        <div class="i-carbon-book text-2xl text-[var(--theme-primary)]" />
+        <component :is="props.embedded ? 'h2' : 'h1'" class="text-xl font-bold">
           图鉴
-        </h1>
+        </component>
       </div>
       <div class="catalog-summary">
         <span class="h-8 flex items-center rounded-lg bg-emerald-50 px-3 text-xs text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300">

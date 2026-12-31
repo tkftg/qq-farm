@@ -1002,21 +1002,21 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="overflow-hidden rounded-xl bg-white shadow-sm dark:bg-gray-800">
+  <div class="panel-frame overflow-hidden">
     <!-- 顶部实景控制栏 -->
-    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-2.5 dark:border-gray-700">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--surface-border)] px-4 py-2.5">
       <div class="flex flex-wrap items-center gap-2 text-xs">
-        <span class="inline-flex items-center gap-1.5 text-sm text-gray-900 font-semibold dark:text-gray-100">
-          <span class="i-carbon-store text-amber-500" />
+        <span class="inline-flex items-center gap-1.5 text-sm text-[var(--theme-text)] font-semibold">
+          <span class="i-carbon-store text-[var(--theme-primary)]" />
           餐厅 2.5D 实景预览
         </span>
-        <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 font-medium dark:bg-emerald-900/30 dark:text-emerald-300">
+        <span class="rounded-full bg-emerald-500/12 px-2 py-0.5 text-emerald-700 font-medium tabular-nums dark:text-emerald-300">
           {{ roomRect.cols }}×{{ roomRect.rows }} 格
         </span>
-        <span class="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+        <span class="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[var(--accent-ink)] tabular-nums">
           家具 {{ placedFurnitures.length }} 件
         </span>
-        <span v-if="data.layout?.name" class="text-gray-500 dark:text-gray-400">
+        <span v-if="data.layout?.name" class="text-[var(--muted-text)]">
           方案：{{ data.layout.name }}
         </span>
       </div>
@@ -1024,45 +1024,50 @@ onUnmounted(() => {
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
         <button
           type="button"
-          class="rounded-md px-2 py-1 transition"
+          class="min-h-9 rounded-lg px-2.5 py-1.5 font-medium transition-colors"
           :class="showZones
-            ? 'bg-indigo-600 text-white'
-            : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300'"
+            ? 'bg-[var(--theme-primary)] text-white shadow-sm'
+            : 'bg-[var(--glass-inset)] text-[var(--text-secondary)] hover:text-[var(--theme-text)]'"
+          :aria-pressed="showZones"
           @click="showZones = !showZones"
         >
           区域网格
         </button>
         <button
           type="button"
-          class="rounded-md px-2 py-1 transition"
+          class="min-h-9 rounded-lg px-2.5 py-1.5 font-medium transition-colors"
           :class="showOverlays
-            ? 'bg-emerald-600 text-white'
-            : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300'"
+            ? 'bg-[var(--theme-primary)] text-white shadow-sm'
+            : 'bg-[var(--glass-inset)] text-[var(--text-secondary)] hover:text-[var(--theme-text)]'"
+          :aria-pressed="showOverlays"
           @click="showOverlays = !showOverlays"
         >
           状态气泡
         </button>
-        <div class="flex items-center overflow-hidden border border-gray-200 rounded-md dark:border-gray-600">
+        <div class="flex items-center overflow-hidden border border-[var(--surface-border)] rounded-lg bg-[var(--glass-inset)]">
           <button
             type="button"
-            class="px-2 py-1 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-            title="缩小"
+            class="min-h-9 px-2.5 py-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--theme-text)]"
+            title="缩小画布"
+            aria-label="缩小画布"
             @click="adjustZoom(-0.2)"
           >
             -
           </button>
           <button
             type="button"
-            class="border-x border-gray-200 px-2 py-1 text-gray-700 font-medium dark:border-gray-600 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700"
+            class="min-h-9 border-x border-[var(--surface-border)] px-2.5 py-1.5 text-[var(--theme-text)] font-medium tabular-nums transition-colors hover:bg-[var(--accent-soft)]"
             title="重置视角"
+            aria-label="重置画布视角"
             @click="resetCamera"
           >
             {{ Math.round(zoom * 100) }}%
           </button>
           <button
             type="button"
-            class="px-2 py-1 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
-            title="放大"
+            class="min-h-9 px-2.5 py-1.5 text-[var(--text-secondary)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--theme-text)]"
+            title="放大画布"
+            aria-label="放大画布"
             @click="adjustZoom(0.2)"
           >
             +
@@ -1070,7 +1075,7 @@ onUnmounted(() => {
         </div>
         <button
           type="button"
-          class="rounded-md bg-gray-100 px-2 py-1 text-gray-600 dark:bg-gray-700 hover:bg-gray-200 dark:text-gray-300"
+          class="min-h-9 rounded-lg bg-[var(--glass-inset)] px-2.5 py-1.5 text-[var(--text-secondary)] font-medium transition-colors hover:text-[var(--theme-text)]"
           @click="collapsed = !collapsed"
         >
           {{ collapsed ? '展开画面' : '收起' }}
@@ -1079,157 +1084,168 @@ onUnmounted(() => {
     </div>
 
     <!-- 2.5D 画布与交互叠加层 -->
-    <div v-if="!collapsed" class="restaurant-stage relative select-none overflow-hidden bg-[#cce5d1]">
-      <canvas
-        ref="canvasRef"
-        :width="CANVAS_W"
-        :height="CANVAS_H"
-        class="block h-auto w-full"
-        :class="dragging ? 'cursor-grabbing' : (hoveredInstanceId ? 'cursor-pointer' : 'cursor-grab')"
-        @pointerdown="handlePointerDown"
-        @pointermove="handlePointerMove"
-        @pointerup="handlePointerUp"
-        @pointerleave="handlePointerLeave"
-      />
+    <div v-if="!collapsed" class="relative">
+      <div class="restaurant-stage relative select-none overflow-hidden bg-[#cce5d1] dark:bg-[#1f3128]">
+        <canvas
+          ref="canvasRef"
+          :width="CANVAS_W"
+          :height="CANVAS_H"
+          class="block h-auto w-full"
+          :class="dragging ? 'cursor-grabbing' : (hoveredInstanceId ? 'cursor-pointer' : 'cursor-grab')"
+          @pointerdown="handlePointerDown"
+          @pointermove="handlePointerMove"
+          @pointerup="handlePointerUp"
+          @pointerleave="handlePointerLeave"
+        />
 
-      <!-- 方案预演横幅（仅预演模式显示） -->
-      <div
-        v-if="isPreviewMode"
-        class="absolute left-3 top-3 z-20 flex items-center gap-2 border border-amber-300 rounded-lg bg-amber-50/95 px-3 py-1.5 text-xs text-amber-900 shadow-md backdrop-blur-sm"
-      >
-        <span class="font-semibold">正在预览新方案：{{ previewLabel || '官方模板重排' }}</span>
-        <span class="text-[11px] text-emerald-700">（绿色高亮底框 = 待购新家具）</span>
-        <button
-          type="button"
-          class="rounded bg-amber-200/80 px-2 py-0.5 text-[11px] text-amber-900 font-medium hover:bg-amber-300"
-          @click="emit('exitPreview')"
+        <!-- 方案预演横幅（仅预演模式显示） -->
+        <div
+          v-if="isPreviewMode"
+          class="absolute left-3 top-3 z-20 flex flex-wrap items-center gap-2 border border-amber-300 rounded-lg bg-amber-50/95 px-3 py-1.5 text-xs text-amber-900 shadow-md"
         >
-          关闭预览
-        </button>
-      </div>
-
-      <!-- 实时营业气泡层 -->
-      <div v-if="showOverlays && !isPreviewMode" class="pointer-events-none absolute inset-0 overflow-hidden">
-        <!-- 1. 出餐台菜品库存气泡 -->
-        <button
-          v-for="item in dishOverlays"
-          v-show="item.visible"
-          :key="`dish-${item.slot.slotType}-${item.slot.slotId}`"
-          type="button"
-          class="pointer-events-auto absolute flex items-center gap-1.5 border rounded-full px-2 py-0.5 text-[11px] shadow-md backdrop-blur-sm transition hover:scale-105"
-          :class="item.slot.soldOut
-            ? 'border-red-400 bg-red-50/95 text-red-700 animate-pulse'
-            : (item.slot.lowStock
-              ? 'border-amber-400 bg-amber-50/95 text-amber-800'
-              : 'border-white/80 bg-white/90 text-gray-800')"
-          :style="{ left: item.left, top: item.top, transform: 'translate(-50%, -50%)' }"
-          :title="`${item.slot.dishName || '未上架'} (${item.slot.remaining}/${item.slot.capacity})，点击补菜或管理菜谱`"
-          @click.stop="item.slot.soldOut || item.slot.lowStock ? emit('restock') : emit('openTab', 'recipes')"
-        >
-          <img
-            v-if="item.slot.dishImage"
-            :src="item.slot.dishImage"
-            :alt="item.slot.dishName || '菜品'"
-            class="h-6 w-6 rounded-full object-contain"
+          <span class="font-semibold">正在预览新方案：{{ previewLabel || '官方模板重排' }}</span>
+          <span class="text-[11px] text-emerald-700">（绿色高亮底框 = 待购新家具）</span>
+          <button
+            type="button"
+            class="rounded bg-amber-200/90 px-2 py-0.5 text-[11px] text-amber-900 font-medium hover:bg-amber-300"
+            @click="emit('exitPreview')"
           >
-          <span v-else class="i-carbon-restaurant text-amber-500" />
-          <div class="text-left leading-tight">
-            <div class="max-w-[76px] truncate font-semibold">
-              {{ item.slot.dishName || '未上架' }}
+            关闭预览
+          </button>
+        </div>
+
+        <!-- 实时营业气泡层 -->
+        <div v-if="showOverlays && !isPreviewMode" class="pointer-events-none absolute inset-0 overflow-hidden">
+          <!-- 1. 出餐台菜品库存气泡 -->
+          <button
+            v-for="item in dishOverlays"
+            v-show="item.visible"
+            :key="`dish-${item.slot.slotType}-${item.slot.slotId}`"
+            type="button"
+            class="pointer-events-auto absolute flex items-center gap-1.5 border rounded-full px-2 py-0.5 text-[11px] shadow-md transition-transform hover:scale-105"
+            :class="item.slot.soldOut
+              ? 'border-rose-400 bg-rose-50/95 text-rose-700'
+              : (item.slot.lowStock
+                ? 'border-amber-400 bg-amber-50/95 text-amber-800'
+                : 'border-white/90 bg-white/95 text-gray-800')"
+            :style="{ left: item.left, top: item.top, transform: 'translate(-50%, -50%)' }"
+            :title="`${item.slot.dishName || '未上架'} (${item.slot.remaining}/${item.slot.capacity})，点击补菜或管理菜谱`"
+            @click.stop="item.slot.soldOut || item.slot.lowStock ? emit('restock') : emit('openTab', 'recipes')"
+          >
+            <img
+              v-if="item.slot.dishImage"
+              :src="item.slot.dishImage"
+              :alt="item.slot.dishName || '菜品'"
+              class="h-6 w-6 rounded-full object-contain"
+            >
+            <span v-else class="i-carbon-restaurant text-amber-500" />
+            <div class="text-left leading-tight">
+              <div class="max-w-[76px] truncate font-semibold">
+                {{ item.slot.dishName || '未上架' }}
+              </div>
+              <div class="flex items-center gap-1 text-[10px] tabular-nums">
+                <span v-if="item.slot.soldOut" class="text-rose-600 font-bold">售罄</span>
+                <span v-else>{{ item.slot.remaining }}/{{ item.slot.capacity }}</span>
+              </div>
             </div>
-            <div class="flex items-center gap-1 text-[10px]">
-              <span v-if="item.slot.soldOut" class="text-red-600 font-bold">售罄</span>
-              <span v-else>{{ item.slot.remaining }}/{{ item.slot.capacity }}</span>
-            </div>
-          </div>
-        </button>
+          </button>
 
-        <!-- 2. 在岗员工气泡 -->
-        <button
-          v-for="item in staffOverlays"
-          v-show="item.visible"
-          :key="`staff-${item.member.staffId}-${item.member.employmentId}`"
-          type="button"
-          class="pointer-events-auto absolute flex items-center gap-1 border border-sky-300/90 rounded-full bg-sky-50/90 px-2 py-0.5 text-[11px] text-sky-900 shadow-sm backdrop-blur-sm transition hover:scale-105"
-          :style="{ left: item.left, top: item.top, transform: 'translate(-50%, -50%)' }"
-          @click.stop="emit('openTab', 'staff')"
-        >
-          <span class="i-carbon-user-avatar-filled text-sky-600" />
-          <span class="font-medium">{{ item.member.jobLabel }}</span>
-          <span class="max-w-[60px] truncate text-sky-700">{{ item.member.name }}</span>
-        </button>
+          <!-- 2. 在岗员工气泡 -->
+          <button
+            v-for="item in staffOverlays"
+            v-show="item.visible"
+            :key="`staff-${item.member.staffId}-${item.member.employmentId}`"
+            type="button"
+            class="pointer-events-auto absolute flex items-center gap-1 border border-sky-300/90 rounded-full bg-sky-50/95 px-2 py-0.5 text-[11px] text-sky-900 shadow-sm transition-transform hover:scale-105"
+            :style="{ left: item.left, top: item.top, transform: 'translate(-50%, -50%)' }"
+            @click.stop="emit('openTab', 'staff')"
+          >
+            <span class="i-carbon-user-avatar-filled text-sky-600" />
+            <span class="font-medium">{{ item.member.jobLabel }}</span>
+            <span class="max-w-[60px] truncate text-sky-700">{{ item.member.name }}</span>
+          </button>
 
-        <!-- 3. 来访学艺 / 偷师气泡 -->
-        <button
-          v-for="item in learnerOverlays"
-          v-show="item.visible"
-          :key="`learner-${item.learner.dispatchId}`"
-          type="button"
-          class="pointer-events-auto absolute flex items-center gap-1 border rounded-full px-2 py-0.5 text-[11px] shadow-md backdrop-blur-sm transition hover:scale-105"
-          :class="item.evictable
-            ? 'border-orange-400 bg-orange-50/95 text-orange-800'
-            : 'border-indigo-300 bg-indigo-50/90 text-indigo-800'"
-          :style="{ left: item.left, top: item.top, transform: 'translate(-50%, -50%)' }"
-          :title="item.evictable ? '点击立即驱逐偷师者并收学费' : '正在保护期内学艺，点击查看学艺页'"
-          @click.stop="item.evictable ? emit('evict') : emit('openTab', 'study')"
-        >
-          <span class="i-carbon-education" />
-          <span class="max-w-[68px] truncate font-medium">{{ item.learner.name }}</span>
-          <span v-if="item.evictable" class="rounded bg-orange-500 px-1 text-[10px] text-white">驱逐</span>
-        </button>
+          <!-- 3. 来访学艺 / 偷师气泡 -->
+          <button
+            v-for="item in learnerOverlays"
+            v-show="item.visible"
+            :key="`learner-${item.learner.dispatchId}`"
+            type="button"
+            class="pointer-events-auto absolute flex items-center gap-1 border rounded-full px-2 py-0.5 text-[11px] shadow-md transition-transform hover:scale-105"
+            :class="item.evictable
+              ? 'border-orange-400 bg-orange-50/95 text-orange-800'
+              : 'border-indigo-300 bg-indigo-50/95 text-indigo-800'"
+            :style="{ left: item.left, top: item.top, transform: 'translate(-50%, -50%)' }"
+            :title="item.evictable ? '点击立即驱逐偷师者并收学费' : '正在保护期内学艺，点击查看学艺页'"
+            @click.stop="item.evictable ? emit('evict') : emit('openTab', 'study')"
+          >
+            <span class="i-carbon-education" />
+            <span class="max-w-[68px] truncate font-medium">{{ item.learner.name }}</span>
+            <span v-if="item.evictable" class="rounded bg-orange-600 px-1 text-[10px] text-white">驱逐</span>
+          </button>
 
-        <!-- 4. 地上待清理垃圾与社交道具（直接点击清理） -->
-        <button
-          v-for="item in cleanableOverlays"
-          v-show="item.visible"
-          :key="item.key"
-          type="button"
-          class="pointer-events-auto absolute flex items-center gap-1 border border-rose-400 rounded-full bg-rose-50/95 px-2.5 py-1 text-[11px] text-rose-700 font-semibold shadow-md backdrop-blur-sm transition hover:scale-110"
-          :style="{ left: item.left, top: item.top, transform: 'translate(-50%, -50%)' }"
-          title="点击立即清理"
-          @click.stop="emit('clean')"
+          <!-- 4. 地上待清理垃圾与社交道具（直接点击清理） -->
+          <button
+            v-for="item in cleanableOverlays"
+            v-show="item.visible"
+            :key="item.key"
+            type="button"
+            class="pointer-events-auto absolute flex items-center gap-1 border border-rose-400 rounded-full bg-rose-50/95 px-2.5 py-1 text-[11px] text-rose-700 font-semibold shadow-md transition-transform hover:scale-105"
+            :style="{ left: item.left, top: item.top, transform: 'translate(-50%, -50%)' }"
+            title="点击立即清理"
+            @click.stop="emit('clean')"
+          >
+            <span :class="item.kind === 'trash' ? 'i-carbon-trash-can' : 'i-carbon-gift'" />
+            <span>{{ item.label }} · 点此清理</span>
+          </button>
+        </div>
+
+        <!-- 左下角操作提示条 -->
+        <div class="pointer-events-none absolute bottom-2 left-2 rounded-lg bg-black/65 px-2.5 py-1 text-[11px] text-white/95">
+          拖拽平移 · 点击任意家具查看详情/升级 · 点击垃圾或售罄菜品直接处理
+        </div>
+
+        <!-- 尚未拉取到家具布局时的温和提示 -->
+        <div
+          v-if="!placedFurnitures.length"
+          class="pointer-events-none absolute right-3 top-3 rounded-lg bg-amber-900/85 px-2.5 py-1 text-[11px] text-amber-100"
         >
-          <span :class="item.kind === 'trash' ? 'i-carbon-trash-can' : 'i-carbon-gift'" />
-          <span>{{ item.label }} · 点此清理</span>
-        </button>
+          当前布局暂无家具坐标数据（点击右上角「刷新」重新拉取）
+        </div>
       </div>
 
-      <!-- 左下角操作提示条 -->
-      <div class="pointer-events-none absolute bottom-2 left-2 rounded-lg bg-black/45 px-2.5 py-1 text-[11px] text-white/95 backdrop-blur-sm">
-        拖拽平移 · 点击任意家具查看详情/升级 · 点击垃圾或售罄菜品直接处理
-      </div>
-
-      <!-- 选中家具详情浮层 -->
+      <!-- 选中家具详情浮层（桌面右下悬浮，移动端顺排在画布下方避免遮挡） -->
       <div
         v-if="selectedFurniture"
-        class="absolute bottom-3 right-3 z-20 w-64 border border-gray-200 rounded-xl bg-white/95 p-3 text-xs shadow-xl backdrop-blur-md dark:border-gray-700 dark:bg-gray-800/95"
+        class="ui-subtle-panel m-3 p-3.5 text-xs sm:glass-panel sm:absolute sm:bottom-3 sm:right-3 sm:z-20 sm:m-0 sm:w-72"
       >
         <div class="flex items-start justify-between gap-2">
           <div>
-            <div class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+            <div class="text-sm text-[var(--theme-text)] font-semibold">
               {{ selectedFurniture.name || `家具 #${selectedFurniture.itemId}` }}
             </div>
-            <div class="mt-0.5 text-gray-500 dark:text-gray-400">
+            <div class="mt-0.5 text-[var(--muted-text)] tabular-nums">
               Lv.{{ selectedFurniture.level || 1 }} · {{ selectedFurniture.zoneName || `区域 #${selectedFurniture.zoneId}` }} · ({{ selectedFurniture.positionX }}, {{ selectedFurniture.positionY }})
             </div>
           </div>
           <button
             type="button"
-            class="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700"
+            class="min-h-8 min-w-8 flex items-center justify-center rounded-lg text-[var(--muted-text)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--theme-text)]"
+            aria-label="关闭家具详情"
             @click="selectedFurniture = null"
           >
-            ✕
+            <span class="i-carbon-close text-base" />
           </button>
         </div>
 
-        <div v-if="selectedFurniture.buffs && selectedFurniture.buffs.length" class="mt-2 border-t border-gray-100 pt-2 space-y-1 dark:border-gray-700">
+        <div v-if="selectedFurniture.buffs && selectedFurniture.buffs.length" class="mt-2.5 border-t border-[var(--surface-border)] pt-2 space-y-1">
           <div
             v-for="(buff, idx) in selectedFurniture.buffs"
             :key="idx"
             class="flex items-center justify-between text-emerald-700 dark:text-emerald-300"
           >
             <span>{{ buff.typeLabel }}</span>
-            <span class="font-medium">+{{ buff.effectValue }}</span>
+            <span class="font-medium tabular-nums">+{{ buff.effectValue }}</span>
           </div>
         </div>
 
@@ -1252,14 +1268,6 @@ onUnmounted(() => {
             装修页
           </BaseButton>
         </div>
-      </div>
-
-      <!-- 尚未拉取到家具布局时的温和提示 -->
-      <div
-        v-if="!placedFurnitures.length"
-        class="pointer-events-none absolute right-3 top-3 rounded-lg bg-amber-900/70 px-2.5 py-1 text-[11px] text-amber-100 backdrop-blur-sm"
-      >
-        当前布局暂无家具坐标数据（点击右上角「刷新」重新拉取）
       </div>
     </div>
   </div>

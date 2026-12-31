@@ -114,11 +114,11 @@ watch(currentAccountId, () => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="page-stack">
     <!-- 餐厅活动板块顶部汇总栏 -->
-    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50/80 px-4 py-3 dark:bg-amber-900/20">
-      <div class="flex items-center gap-2 text-xs text-amber-900 dark:text-amber-200">
-        <span class="rounded-md bg-amber-500 px-2 py-0.5 text-[11px] text-white font-semibold">餐厅模块专属活动</span>
+    <div class="ui-card flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+        <span class="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] text-[var(--accent-ink)] font-semibold">餐厅模块专属活动</span>
         <span>此处仅展示并控制「餐厅」板块旗下的限时与开店活动，不与农场或宠物旅行混淆。</span>
       </div>
       <div class="flex items-center gap-2">
@@ -133,22 +133,20 @@ watch(currentAccountId, () => {
       </div>
     </div>
 
-    <div v-if="subLoading && !activities" class="rounded-xl bg-white p-10 text-center text-sm text-gray-500 shadow-sm dark:bg-gray-800">
-      正在读取餐厅活动数据...
+    <div v-if="subLoading && !activities" class="loading-state">
+      <div class="i-svg-spinners-90-ring-with-bg text-2xl text-[var(--theme-primary)]" />
+      <span>正在读取餐厅活动数据...</span>
     </div>
 
     <template v-else>
       <!-- 1. 开业大吉（client_id = 301） -->
-      <div v-if="showSignin" class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+      <div v-if="showSignin" class="module-card">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div class="flex items-center gap-2">
-              <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800 font-medium dark:bg-amber-900/40 dark:text-amber-200">餐厅活动</span>
-              <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-                {{ activities?.openingSignin?.name || '开业大吉 · 餐厅七日签到' }}
-              </h3>
-            </div>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            <h3 class="text-sm text-[var(--theme-text)] font-semibold">
+              {{ activities?.openingSignin?.name || '开业大吉 · 餐厅七日签到' }}
+            </h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]">
               {{ activities?.openingSignin?.found ? (activities.openingSignin.open ? `可领 ${activities.openingSignin.claimableCount} 项` : '活动未开启或已结束') : '当前未检测到该活动（可能尚未开通餐厅或活动已结束）' }}
             </p>
           </div>
@@ -170,19 +168,19 @@ watch(currentAccountId, () => {
             </BaseButton>
           </div>
         </div>
-        <div v-if="activities?.openingSignin?.days?.length" class="grid grid-cols-2 mt-3 gap-2 sm:grid-cols-4">
+        <div v-if="activities?.openingSignin?.days?.length" class="grid grid-cols-2 mt-3.5 gap-2.5 sm:grid-cols-4">
           <div
             v-for="d in activities.openingSignin.days"
             :key="d.day"
-            class="border border-gray-100 rounded-lg p-2.5 text-xs dark:border-gray-700"
+            class="ui-subtle-panel p-2.5 text-xs"
           >
             <div class="flex items-center justify-between">
-              <span class="text-gray-800 font-medium dark:text-gray-200">第 {{ d.day }} 天</span>
-              <span :class="d.claimed ? 'text-green-600' : (d.claimable ? 'text-amber-600 font-semibold' : 'text-gray-400')">
+              <span class="text-[var(--theme-text)] font-medium">第 {{ d.day }} 天</span>
+              <span :class="d.claimed ? 'text-emerald-600 dark:text-emerald-400' : (d.claimable ? 'text-[var(--accent-ink)] font-semibold' : 'text-[var(--muted-text)]')">
                 {{ d.claimed ? '已领' : (d.claimable ? '可领' : '未解锁') }}
               </span>
             </div>
-            <div class="mt-1 text-gray-500 dark:text-gray-400">
+            <div class="mt-1 text-[var(--text-secondary)]">
               {{ formatRewards(d.rewards) }}
             </div>
           </div>
@@ -190,16 +188,13 @@ watch(currentAccountId, () => {
       </div>
 
       <!-- 2. 爆单计划（client_id = 222） -->
-      <div v-if="showBoomPlan" class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+      <div v-if="showBoomPlan" class="module-card">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div class="flex items-center gap-2">
-              <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800 font-medium dark:bg-amber-900/40 dark:text-amber-200">餐厅活动</span>
-              <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-                {{ activities?.boomPlan?.name || '爆单计划 · 餐厅成长基金' }}
-              </h3>
-            </div>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            <h3 class="text-sm text-[var(--theme-text)] font-semibold">
+              {{ activities?.boomPlan?.name || '爆单计划 · 餐厅成长基金' }}
+            </h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)] tabular-nums">
               <template v-if="activities?.boomPlan?.found">
                 等级 Lv.{{ activities.boomPlan.level || 0 }} · 积分 {{ activities.boomPlan.score || 0 }} · {{ activities.boomPlan.unlocked ? '已解锁进阶' : '免费档模式（不消耗钻石）' }}
               </template>
@@ -226,16 +221,16 @@ watch(currentAccountId, () => {
             </BaseButton>
           </div>
         </div>
-        <div v-if="activities?.boomPlan?.tiers?.length" class="mt-3 max-h-64 overflow-y-auto pr-1 space-y-2">
+        <div v-if="activities?.boomPlan?.tiers?.length" class="mt-3.5 max-h-64 overflow-y-auto pr-1 space-y-2">
           <div
             v-for="tier in activities.boomPlan.tiers"
             :key="`${tier.groupId || 0}-${tier.tierId}`"
-            class="flex flex-wrap items-center justify-between gap-2 border border-gray-100 rounded-lg px-3 py-2 text-xs dark:border-gray-700"
+            class="ui-subtle-panel flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
           >
             <div>
-              <span class="text-gray-800 font-medium dark:text-gray-200">档位 #{{ tier.tierId }}</span>
-              <span class="ml-2 text-gray-500 dark:text-gray-400">免费：{{ formatRewards(tier.freeRewards) }}</span>
-              <span v-if="tier.paidRewards?.length" class="ml-2 text-amber-600 dark:text-amber-300">进阶：{{ formatRewards(tier.paidRewards) }}</span>
+              <span class="text-[var(--theme-text)] font-medium">档位 #{{ tier.tierId }}</span>
+              <span class="ml-2 text-[var(--text-secondary)]">免费：{{ formatRewards(tier.freeRewards) }}</span>
+              <span v-if="tier.paidRewards?.length" class="ml-2 text-amber-700 dark:text-amber-300">进阶：{{ formatRewards(tier.paidRewards) }}</span>
             </div>
             <BaseButton
               v-if="tier.claimable"
@@ -246,22 +241,22 @@ watch(currentAccountId, () => {
             >
               领取
             </BaseButton>
-            <span v-else class="text-gray-400">
+            <span v-else class="text-[var(--muted-text)]">
               {{ tier.freeClaimed ? '已领免费' : (tier.reached ? '已达标' : '未达标') }}
             </span>
           </div>
         </div>
 
-        <div v-if="activities?.boomPlan?.pendingGifts?.length" class="mt-3 border-t border-gray-100 pt-3 space-y-2 dark:border-gray-700">
-          <div class="text-xs text-gray-600 font-medium dark:text-gray-300">
+        <div v-if="activities?.boomPlan?.pendingGifts?.length" class="mt-3.5 border-t border-[var(--surface-border)] pt-3 space-y-2">
+          <div class="text-xs text-[var(--text-secondary)] font-medium">
             待处理好友赠礼 ({{ activities.boomPlan.pendingGifts.length }})
           </div>
           <div
             v-for="gift in activities.boomPlan.pendingGifts"
             :key="gift.giftId"
-            class="flex flex-wrap items-center justify-between gap-2 border border-amber-200 rounded-lg bg-amber-50/50 px-3 py-2 text-xs dark:border-amber-800 dark:bg-amber-900/10"
+            class="flex flex-wrap items-center justify-between gap-2 border border-amber-300/60 rounded-xl bg-amber-500/10 px-3 py-2 text-xs"
           >
-            <span>来自 {{ gift.senderName }} 的爆单计划赠礼（分组 {{ gift.grantGroupIds.join(',') || '-' }}）</span>
+            <span class="text-[var(--theme-text)]">来自 {{ gift.senderName }} 的爆单计划赠礼（档位组 {{ gift.grantGroupIds.join(',') || '-' }}）</span>
             <div class="flex gap-1.5">
               <BaseButton
                 size="sm"
@@ -285,16 +280,13 @@ watch(currentAccountId, () => {
       </div>
 
       <!-- 3. 餐厅相聚（client_id = 311 / 312） -->
-      <div v-if="showReunion" class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+      <div v-if="showReunion" class="module-card">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div class="flex items-center gap-2">
-              <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800 font-medium dark:bg-amber-900/40 dark:text-amber-200">餐厅活动</span>
-              <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-                {{ activities?.reunion?.name || '餐厅相聚' }}
-              </h3>
-            </div>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            <h3 class="text-sm text-[var(--theme-text)] font-semibold">
+              {{ activities?.reunion?.name || '餐厅相聚' }}
+            </h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]">
               {{ activities?.reunion?.found ? `有效邀请 ${activities.reunion.validInvites || 0} 人 · 可领 ${activities.reunion.claimableCount} 项` : '当前未检测到该活动' }}
             </p>
           </div>
@@ -334,49 +326,49 @@ watch(currentAccountId, () => {
             </BaseButton>
           </div>
         </div>
-        <div v-if="activities?.reunion?.tiers?.length" class="mt-3 space-y-2">
+        <div v-if="activities?.reunion?.tiers?.length" class="mt-3.5 space-y-2">
           <div
             v-for="tier in activities.reunion.tiers"
             :key="tier.tierId"
-            class="flex items-center justify-between border border-gray-100 rounded-lg px-3 py-2 text-xs dark:border-gray-700"
+            class="ui-subtle-panel flex items-center justify-between px-3 py-2 text-xs"
           >
             <div>
-              <span class="text-gray-800 font-medium dark:text-gray-200">档位 #{{ tier.tierId }}</span>
-              <span class="ml-2 text-gray-500 dark:text-gray-400">进度 {{ tier.progress }}/{{ tier.requiredInvites }}</span>
-              <span class="ml-2 text-gray-600 dark:text-gray-300">{{ formatRewards(tier.rewards) }}</span>
+              <span class="text-[var(--theme-text)] font-medium">档位 #{{ tier.tierId }}</span>
+              <span class="ml-2 text-[var(--text-secondary)] tabular-nums">进度 {{ tier.progress }}/{{ tier.requiredInvites }}</span>
+              <span class="ml-2 text-[var(--text-secondary)]">{{ formatRewards(tier.rewards) }}</span>
             </div>
-            <span :class="tier.claimed ? 'text-green-600' : (tier.claimable ? 'text-amber-600 font-semibold' : 'text-gray-400')">
+            <span :class="tier.claimed ? 'text-emerald-600 dark:text-emerald-400' : (tier.claimable ? 'text-[var(--accent-ink)] font-semibold' : 'text-[var(--muted-text)]')">
               {{ tier.claimed ? '已领取' : (tier.claimable ? '可领取' : '进行中') }}
             </span>
           </div>
         </div>
-        <div v-if="reunionRelations" class="mt-3 border-t border-gray-100 pt-3 text-xs space-y-2 dark:border-gray-700">
-          <div v-if="reunionRelations.inviter" class="text-gray-700 dark:text-gray-300">
+        <div v-if="reunionRelations" class="mt-3.5 border-t border-[var(--surface-border)] pt-3 text-xs space-y-2">
+          <div v-if="reunionRelations.inviter" class="text-[var(--theme-text)]">
             我的邀请人：<strong>{{ reunionRelations.inviter.name }}</strong>（Lv.{{ reunionRelations.inviter.level }}）
           </div>
           <div>
-            <div class="mb-1 text-gray-500 dark:text-gray-400">
+            <div class="mb-1 text-[var(--text-secondary)]">
               已邀请好友 ({{ reunionRelations.invitees.length }})
             </div>
             <div v-if="reunionRelations.invitees.length" class="flex flex-wrap gap-2">
-              <span v-for="inv in reunionRelations.invitees" :key="inv.gid" class="rounded bg-gray-100 px-2 py-1 dark:bg-gray-700">
+              <span v-for="inv in reunionRelations.invitees" :key="inv.gid" class="rounded-lg bg-[var(--glass-inset)] px-2.5 py-1 text-[var(--theme-text)]">
                 {{ inv.name }} · 农场Lv.{{ inv.level }} / 餐厅Lv.{{ inv.restaurantLevel }}
               </span>
             </div>
-            <div v-else class="text-gray-400">
+            <div v-else class="text-[var(--muted-text)]">
               暂无已邀请记录
             </div>
           </div>
           <div>
-            <div class="mb-1 text-gray-500 dark:text-gray-400">
+            <div class="mb-1 text-[var(--text-secondary)]">
               可召回离线好友 ({{ reunionRelations.returnable.length }})
             </div>
             <div v-if="reunionRelations.returnable.length" class="flex flex-wrap gap-2">
-              <span v-for="ret in reunionRelations.returnable" :key="ret.gid" class="rounded bg-amber-50 px-2 py-1 text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+              <span v-for="ret in reunionRelations.returnable" :key="ret.gid" class="rounded-lg bg-amber-500/12 px-2.5 py-1 text-amber-800 dark:text-amber-200">
                 {{ ret.name }}（离线 {{ ret.offlineDays }} 天）
               </span>
             </div>
-            <div v-else class="text-gray-400">
+            <div v-else class="text-[var(--muted-text)]">
               暂无可召回离线好友
             </div>
           </div>
@@ -384,16 +376,13 @@ watch(currentAccountId, () => {
       </div>
 
       <!-- 4. 新手红包（client_id = 312） -->
-      <div v-if="showNewbieRedpack" class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
+      <div v-if="showNewbieRedpack" class="module-card">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div class="flex items-center gap-2">
-              <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-800 font-medium dark:bg-amber-900/40 dark:text-amber-200">餐厅活动</span>
-              <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-                {{ activities?.newbieRedpack?.name || '新手红包' }}
-              </h3>
-            </div>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            <h3 class="text-sm text-[var(--theme-text)] font-semibold">
+              {{ activities?.newbieRedpack?.name || '新手红包' }}
+            </h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]">
               {{ activities?.newbieRedpack?.found ? (activities.newbieRedpack.open ? `可领 ${activities.newbieRedpack.claimableCount} 项` : '活动未开启或已结束') : '当前未检测到该活动' }}
             </p>
           </div>
@@ -407,16 +396,16 @@ watch(currentAccountId, () => {
             领取新手红包 ({{ activities?.newbieRedpack?.claimableCount || 0 }})
           </BaseButton>
         </div>
-        <div v-if="activities?.newbieRedpack?.tasks?.length" class="mt-3 space-y-2">
+        <div v-if="activities?.newbieRedpack?.tasks?.length" class="mt-3.5 space-y-2">
           <div
             v-for="tk in activities.newbieRedpack.tasks"
             :key="tk.taskId"
-            class="flex flex-wrap items-center justify-between gap-2 border border-gray-100 rounded-lg px-3 py-2 text-xs dark:border-gray-700"
+            class="ui-subtle-panel flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
           >
             <div>
-              <span class="text-gray-800 font-medium dark:text-gray-200">{{ tk.desc }}</span>
-              <span class="ml-2 text-gray-500 dark:text-gray-400">进度 {{ tk.progress }}/{{ tk.target }}</span>
-              <span class="ml-2 text-gray-600 dark:text-gray-300">{{ formatRewards(tk.rewards) }}</span>
+              <span class="text-[var(--theme-text)] font-medium">{{ tk.desc }}</span>
+              <span class="ml-2 text-[var(--text-secondary)] tabular-nums">进度 {{ tk.progress }}/{{ tk.target }}</span>
+              <span class="ml-2 text-[var(--text-secondary)]">{{ formatRewards(tk.rewards) }}</span>
             </div>
             <BaseButton
               v-if="tk.claimable"
@@ -427,7 +416,7 @@ watch(currentAccountId, () => {
             >
               领取
             </BaseButton>
-            <span v-else :class="tk.claimed ? 'text-green-600' : 'text-gray-400'">
+            <span v-else :class="tk.claimed ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--muted-text)]'">
               {{ tk.claimed ? '已领取' : '进行中' }}
             </span>
           </div>

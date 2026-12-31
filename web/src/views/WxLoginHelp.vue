@@ -480,7 +480,7 @@ onUnmounted(() => {
 
       <div class="ui-card qr-actions rounded-lg p-4">
         <div v-if="qrImageSrc" class="flex flex-col items-center gap-3 py-2">
-          <div class="border border-gray-200 rounded bg-white p-2 dark:border-gray-700">
+          <div class="qr-surface border border-gray-200 rounded bg-white p-2 dark:border-gray-700">
             <img :src="qrImageSrc" class="h-56 w-56" alt="微信登录二维码">
           </div>
           <p class="text-center text-sm text-gray-700 dark:text-gray-300">

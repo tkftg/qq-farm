@@ -491,7 +491,7 @@ onMounted(() => {
                   :key="opt.index"
                   :class="opt.index === ev.recommendedAnswerIndex ? 'font-semibold text-emerald-700 dark:text-emerald-300' : opt.isWrong ? 'line-through opacity-50' : ''"
                 >
-                  {{ opt.label }}{{ opt.index === ev.recommendedAnswerIndex ? ' ✓' : '' }}
+                  {{ opt.label }}<span v-if="opt.index === ev.recommendedAnswerIndex" class="i-carbon-checkmark ml-1 inline-block align-middle" aria-label="推荐答案" />
                 </span>
               </div>
             </div>

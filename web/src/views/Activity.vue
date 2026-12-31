@@ -673,7 +673,7 @@ async function handleToggleTravelAuto(value: boolean) {
     </div>
     <template v-else>
       <!-- 一级模块分类栏：农场活动 / 餐厅活动 / 宠物旅行活动 -->
-      <div class="segmented activity-module-tabs">
+      <div class="segmented segmented-accent activity-module-tabs">
         <button
           v-for="mod in moduleSections"
           :key="mod.key"
@@ -768,7 +768,7 @@ async function handleToggleTravelAuto(value: boolean) {
         </div>
 
         <div v-if="!visibleTabs.length">
-          <div v-if="anyActivityLoading" role="status" class="loading-state rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+          <div v-if="anyActivityLoading" role="status" class="loading-state panel-frame p-10 text-center text-sm text-[var(--muted-text)]">
             正在读取{{ activeModule === 'farm' ? '农场' : '宠物旅行' }}限时活动数据...
           </div>
           <div v-else-if="!failedTabs.length" class="empty-state panel-frame p-10 text-center text-sm text-gray-500">
@@ -854,7 +854,7 @@ async function handleToggleTravelAuto(value: boolean) {
         aria-label="活动分析"
         @click.self="showActivityAnalysis = false"
       >
-        <div class="max-h-[92vh] max-w-7xl w-full flex flex-col overflow-hidden rounded-xl bg-white shadow-2xl dark:bg-gray-800">
+        <div class="glass-dialog max-h-[92vh] max-w-7xl w-full flex flex-col overflow-hidden">
           <header class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3 dark:border-gray-700">
             <div>
               <h2 class="text-gray-900 font-semibold dark:text-white">
@@ -886,19 +886,12 @@ async function handleToggleTravelAuto(value: boolean) {
 <style scoped>
 .activity-module-tabs {
   width: 100%;
-  padding: 6px;
-  gap: 6px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .activity-module-tabs button {
   min-height: 44px;
   padding: 6px 10px;
-}
-.activity-module-tabs button[aria-pressed='true'] {
-  color: white;
-  background: var(--theme-gradient);
-  box-shadow: var(--button-shadow);
 }
 @media (max-width: 639px) {
   .activity-module-tabs {

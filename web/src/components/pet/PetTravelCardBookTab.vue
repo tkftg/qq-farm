@@ -6,9 +6,10 @@ import type {
   PetTravelRelicItem,
 } from '@/stores/pet-travel'
 import { storeToRefs } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useAccountStore } from '@/stores/account'
 import { usePetTravelStore } from '@/stores/pet-travel'
@@ -333,27 +334,37 @@ async function submitFriendAction(targetGid: number, targetName: string) {
     toast.error(err?.response?.data?.error || err?.message || '操作失败')
   }
 }
+function handleFriendModalEsc(ev: KeyboardEvent) {
+  if (ev.key === 'Escape' && friendModal.value.show)
+    friendModal.value.show = false
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleFriendModalEsc)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleFriendModalEsc)
+})
 </script>
 
 <template>
   <div class="module-card space-y-4">
     <!-- 旅行纪念二级子页签：明信片册 / 文创藏品 -->
-    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-3 dark:border-gray-700">
-      <div class="flex flex-wrap items-center gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--surface-border)] pb-3">
+      <div class="segmented segmented-accent inline-flex flex-wrap gap-1">
         <button
           type="button"
-          class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
-          :class="memorySubTab === 'cards'
-            ? 'bg-amber-500 text-white shadow-sm'
-            : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300'"
+          class="inline-flex items-center gap-1.5 text-xs"
+          :aria-pressed="memorySubTab === 'cards'"
           @click="switchMemorySubTab('cards')"
         >
           <span class="i-carbon-image" aria-hidden="true" />
           <span>明信片册</span>
-          <span v-if="cardBook" class="opacity-85">({{ cardBook.stats.collectedCards }}/{{ cardBook.stats.totalCards }})</span>
+          <span v-if="cardBook" class="opacity-85 tabular-nums">({{ cardBook.stats.collectedCards }}/{{ cardBook.stats.totalCards }})</span>
           <span
             v-if="(cardBook?.stats?.redDotCount || 0) > 0"
-            class="rounded-full bg-rose-500 px-1.5 py-0.2 text-[10px] text-white font-bold"
+            class="rounded-full bg-rose-600 px-1.5 py-0.2 text-[10px] text-white font-bold"
           >
             {{ cardBook?.stats?.redDotCount }}
           </span>
@@ -361,24 +372,22 @@ async function submitFriendAction(targetGid: number, targetName: string) {
 
         <button
           type="button"
-          class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
-          :class="memorySubTab === 'relics'
-            ? 'bg-amber-500 text-white shadow-sm'
-            : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300'"
+          class="inline-flex items-center gap-1.5 text-xs"
+          :aria-pressed="memorySubTab === 'relics'"
           @click="switchMemorySubTab('relics')"
         >
           <span class="i-carbon-trophy" aria-hidden="true" />
           <span>文创藏品</span>
-          <span v-if="relics" class="opacity-85">({{ relics.stats.activatedCount }}/{{ relics.stats.totalCount }})</span>
+          <span v-if="relics" class="opacity-85 tabular-nums">({{ relics.stats.activatedCount }}/{{ relics.stats.totalCount }})</span>
           <span
             v-if="(relics?.stats?.redDotCount || 0) > 0"
-            class="rounded-full bg-rose-500 px-1.5 py-0.2 text-[10px] text-white font-bold"
+            class="rounded-full bg-rose-600 px-1.5 py-0.2 text-[10px] text-white font-bold"
           >
             {{ relics?.stats?.redDotCount }}
           </span>
         </button>
       </div>
-      <span class="text-[11px] text-gray-400">
+      <span class="text-[11px] text-[var(--muted-text)]">
         明信片（各地游历获得） · 文创藏品（熊猫基地游历带回，严格仅手动升星）
       </span>
     </div>
@@ -510,8 +519,12 @@ async function submitFriendAction(targetGid: number, targetName: string) {
                   <span>{{ msg.senderName }}</span>
                   <span class="text-gray-400 font-normal">({{ msg.fromGid }})</span>
                 </div>
-                <div class="mt-0.5 text-gray-600 dark:text-gray-300">
-                  明信片：{{ msg.cardName }} ({{ msg.cardTypeName }} · {{ '★'.repeat(msg.starLevel) }}) · {{ formatTs(msg.createdAt) }}
+                <div class="mt-0.5 flex flex-wrap items-center gap-1 text-gray-600 dark:text-gray-300">
+                  <span>明信片：{{ msg.cardName }} ({{ msg.cardTypeName }} · </span>
+                  <span class="inline-flex items-center text-amber-500" :aria-label="`${msg.starLevel}星`">
+                    <span v-for="n in msg.starLevel" :key="n" class="i-carbon-star-filled text-[11px]" aria-hidden="true" />
+                  </span>
+                  <span>) · {{ formatTs(msg.createdAt) }}</span>
                 </div>
               </div>
               <div class="flex items-center gap-2">
@@ -581,12 +594,14 @@ async function submitFriendAction(targetGid: number, targetName: string) {
                 :options="statusFilterOptions"
                 @change="val => statusFilter = String(val) as 'all' | 'owned' | 'missing' | 'giftable'"
               />
-              <input
-                v-model="keyword"
-                type="text"
-                placeholder="搜索明信片名称/描述"
-                class="w-44 border border-gray-300 rounded bg-white px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-700"
-              >
+              <div class="w-48">
+                <BaseInput
+                  v-model="keyword"
+                  size="sm"
+                  placeholder="搜索明信片名称/描述"
+                  clearable
+                />
+              </div>
             </div>
           </div>
 
@@ -619,7 +634,9 @@ async function submitFriendAction(targetGid: number, targetName: string) {
 
                 <div class="mt-1 flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400">
                   <span class="rounded bg-gray-100 px-1.5 py-0.2 dark:bg-gray-700">{{ card.typeName }}</span>
-                  <span class="text-amber-500">{{ '★'.repeat(card.starLevel) }}</span>
+                  <span class="inline-flex items-center gap-0.5 text-amber-500" :aria-label="`${card.starLevel}星`">
+                    <span v-for="n in card.starLevel" :key="n" class="i-carbon-star-filled text-xs" aria-hidden="true" />
+                  </span>
                   <span v-if="card.giftableCount > 0" class="text-blue-600 dark:text-blue-400">可赠 {{ card.giftableCount }}</span>
                 </div>
 
@@ -785,8 +802,9 @@ async function submitFriendAction(targetGid: number, targetName: string) {
                     <span v-if="item.isNew" class="rounded bg-rose-500 px-1 py-0.2 text-[10px] text-white font-bold">NEW</span>
                     <span v-if="item.isDisplayed" class="rounded bg-blue-500 px-1.5 py-0.2 text-[10px] text-white font-medium">展示中</span>
                   </div>
-                  <span class="shrink-0 text-amber-500 font-medium">
-                    {{ '★'.repeat(item.starLevel) }}{{ '☆'.repeat(Math.max(0, item.maxStarLevel - item.starLevel)) }}
+                  <span class="inline-flex shrink-0 items-center gap-0.5 text-amber-500" :aria-label="`${item.starLevel}/${item.maxStarLevel}星`">
+                    <span v-for="n in item.starLevel" :key="`on-${n}`" class="i-carbon-star-filled text-xs" aria-hidden="true" />
+                    <span v-for="n in Math.max(0, item.maxStarLevel - item.starLevel)" :key="`off-${n}`" class="i-carbon-star text-xs opacity-45" aria-hidden="true" />
                   </span>
                 </div>
 
@@ -874,32 +892,42 @@ async function submitFriendAction(targetGid: number, targetName: string) {
     <!-- 好友选择弹窗：赠卡 / 索卡 -->
     <div
       v-if="friendModal.show && friendModal.card"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="card-friend-modal-title"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
       @click.self="friendModal.show = false"
     >
-      <div class="max-w-lg w-full border border-gray-200 rounded-xl bg-white p-4 shadow-xl dark:border-gray-700 dark:bg-gray-800" @click.stop>
+      <div class="glass-dialog max-w-lg w-full p-5" @click.stop>
         <div class="mb-3 flex items-center justify-between">
           <div>
-            <h4 class="text-base text-gray-900 font-semibold dark:text-gray-100">
+            <h4 id="card-friend-modal-title" class="text-base text-[var(--theme-text)] font-semibold">
               {{ friendModal.mode === 'gift' ? '赠送明信片' : '向好友索要明信片' }} · {{ friendModal.card.name }}
             </h4>
-            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+            <p class="mt-0.5 text-xs text-[var(--text-secondary)]">
               {{ friendModal.mode === 'gift'
                 ? `自己当前持有 ${friendModal.data?.selfCardCount ?? friendModal.card.count} 张（需保留至少 1 张）`
                 : '优先显示拥有多余张数（持有 ≥ 2 张）的好友' }}
             </p>
           </div>
-          <button type="button" class="text-gray-400 hover:text-gray-600" @click="friendModal.show = false">
+          <button
+            type="button"
+            class="min-h-8 min-w-8 flex items-center justify-center rounded-lg text-[var(--muted-text)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--theme-text)]"
+            aria-label="关闭弹窗"
+            @click="friendModal.show = false"
+          >
             <span class="i-carbon-close text-xl" />
           </button>
         </div>
 
-        <input
-          v-model="friendModal.search"
-          type="text"
-          placeholder="搜索好友昵称或 GID"
-          class="mb-3 w-full border border-gray-300 rounded-lg bg-white px-3 py-1.5 text-xs dark:border-gray-600 dark:bg-gray-700"
-        >
+        <div class="mb-3">
+          <BaseInput
+            v-model="friendModal.search"
+            size="sm"
+            placeholder="搜索好友昵称或 GID"
+            clearable
+          />
+        </div>
 
         <div v-if="cardFriendCountsLoading" class="py-8 text-center text-xs text-gray-400">
           正在查询好友明信片数量...

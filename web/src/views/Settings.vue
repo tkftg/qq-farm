@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import api from '@/api'
-import ConfirmModal from '@/components/ConfirmModal.vue'
-import GameSettingsTab from '@/components/settings/GameSettingsTab.vue'
 import AccountSettingsTab from '@/components/settings/AccountSettingsTab.vue'
 import AutomationSettingsTab from '@/components/settings/AutomationSettingsTab.vue'
 import DefaultPlanSettingsTab from '@/components/settings/DefaultPlanSettingsTab.vue'
+import GameSettingsTab from '@/components/settings/GameSettingsTab.vue'
 import StrategySettingsTab from '@/components/settings/StrategySettingsTab.vue'
 import UserSettingsTab from '@/components/settings/UserSettingsTab.vue'
 import { useAccountSettings } from '@/composables/settings/useAccountSettings'
@@ -15,9 +14,12 @@ import { useStrategySettings } from '@/composables/settings/useStrategySettings'
 import { useUserSettings } from '@/composables/settings/useUserSettings'
 import { useWxLoginReminder } from '@/composables/settings/useWxLoginReminder'
 import { useSettingStore } from '@/stores/setting'
+import { useToastStore } from '@/stores/toast'
 
 const settingStore = useSettingStore()
+const toast = useToastStore()
 const route = useRoute()
+const router = useRouter()
 
 type SettingsTabKey = 'account' | 'game' | 'strategy' | 'automation' | 'default-plan' | 'user'
 
@@ -42,35 +44,27 @@ async function scrollActiveTabIntoView() {
 
 watch(activeTab, (newTab) => {
   localStorage.setItem('settings-active-tab', newTab)
+  if (route.query.tab !== newTab)
+    void router.replace({ query: { ...route.query, tab: newTab } })
   void scrollActiveTabIntoView()
 })
 
 const tabs = [
   { key: 'account', label: '账号管理', icon: 'i-carbon-user-settings' },
   { key: 'game', label: '游戏设置', icon: 'i-carbon-game-console' },
-  { key: 'strategy', label: '策略设置', icon: 'i-fas-cogs' },
+  { key: 'strategy', label: '策略设置', icon: 'i-carbon-flow' },
   { key: 'automation', label: '自动控制', icon: 'i-carbon-toggle-on' },
   { key: 'default-plan', label: '默认方案', icon: 'i-carbon-settings-adjust' },
   { key: 'user', label: '用户管理', icon: 'i-carbon-user' },
 ] as const
 
-const modalVisible = ref(false)
 const defaultPlanApplyingId = ref('')
-const modalConfig = ref({
-  title: '',
-  message: '',
-  type: 'primary' as 'primary' | 'danger',
-  isAlert: true,
-})
 
 function showAlert(message: string, type: 'primary' | 'danger' = 'primary') {
-  modalConfig.value = {
-    title: type === 'danger' ? '错误' : '提示',
-    message,
-    type,
-    isAlert: true,
-  }
-  modalVisible.value = true
+  if (type === 'danger')
+    toast.error(message)
+  else
+    toast.success(message)
 }
 
 const {
@@ -258,10 +252,26 @@ onMounted(async () => {
 
 <template>
   <div class="settings-page page-stack">
-    <div class="min-w-0">
-      <h1 class="text-2xl text-gray-900 font-bold dark:text-gray-100">
-        设置
-      </h1>
+    <div class="page-heading-row">
+      <div class="flex items-center gap-3">
+        <div class="section-icon">
+          <div class="i-carbon-settings text-lg" />
+        </div>
+        <div>
+          <h1>设置中心</h1>
+          <p class="mt-0.5 text-xs text-[var(--text-secondary)]">
+            统一管理账号、游戏参数、策略方案、自动化开关与通知提醒
+          </p>
+        </div>
+      </div>
+      <div v-if="currentAccountId" class="ui-subtle-panel inline-flex items-center gap-2 px-3 py-1.5 text-xs">
+        <span
+          class="inline-block h-2 w-2 rounded-full"
+          :class="currentAccountRunning ? 'bg-emerald-500' : 'bg-gray-400'"
+        />
+        <span class="font-medium text-[var(--theme-text)]">{{ currentAccountName || `账号 #${currentAccountId}` }}</span>
+        <span class="text-[var(--muted-text)]">{{ currentAccountRunning ? '运行中' : '已停止' }}</span>
+      </div>
     </div>
 
     <div class="panel-frame index-layout">
@@ -271,7 +281,7 @@ onMounted(async () => {
             v-for="tab in tabs"
             :key="tab.key"
             :data-settings-tab="tab.key"
-            class="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-all"
+            class="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-colors"
             :aria-pressed="activeTab === tab.key"
             @click="activeTab = tab.key"
           >
@@ -416,17 +426,5 @@ onMounted(async () => {
         />
       </div>
     </div>
-
-    <ConfirmModal
-      :show="modalVisible"
-      :title="modalConfig.title"
-      :message="modalConfig.message"
-      :type="modalConfig.type"
-      :is-alert="modalConfig.isAlert"
-      confirm-text="知道了"
-      @confirm="modalVisible = false"
-      @close="modalVisible = false"
-      @cancel="modalVisible = false"
-    />
   </div>
 </template>

@@ -54,6 +54,20 @@ const {
 })
 
 const togglingKey = ref('')
+const savedStrategySnap = ref('')
+
+function captureStrategySnap() {
+  savedStrategySnap.value = JSON.stringify(localStrategySettings.value)
+}
+
+const strategyDirty = computed(() =>
+  Boolean(savedStrategySnap.value) && JSON.stringify(localStrategySettings.value) !== savedStrategySnap.value,
+)
+
+async function handleSaveStrategy() {
+  await saveStrategySettings()
+  captureStrategySnap()
+}
 
 const dailySwitches = [
   { key: 'pasture', label: '牧场巡查（总开关）' },
@@ -109,33 +123,34 @@ watch(currentAccountId, async (id) => {
   await settingStore.fetchSettings(String(id))
   syncLocalAutomationSettings()
   syncLocalStrategySettings()
+  captureStrategySnap()
 }, { immediate: true })
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div v-if="!currentAccountId" class="panel-frame p-10 text-center text-sm text-gray-500">
+  <div class="page-stack">
+    <div v-if="!currentAccountId" class="panel-frame p-10 text-center text-sm text-[var(--muted-text)]">
       请先选择账号，再配置牧场开关与养殖策略。
     </div>
 
     <template v-else>
-      <div class="rounded-xl bg-white p-4 shadow-sm space-y-4 dark:bg-gray-800">
+      <div class="module-card space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 class="flex items-center gap-2 text-base text-gray-900 font-semibold dark:text-gray-100">
-              <span class="i-carbon-home text-sky-600 dark:text-sky-400" />
+            <h3 class="flex items-center gap-2 text-base text-[var(--theme-text)] font-semibold">
+              <span class="i-carbon-home text-[var(--theme-primary)]" />
               牧场自动化开关
-              <span v-if="currentAccount?.name" class="text-xs text-gray-500 font-normal">({{ currentAccount.name }})</span>
+              <span v-if="currentAccount?.name" class="text-xs text-[var(--muted-text)] font-normal">({{ currentAccount.name }})</span>
             </h3>
-            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+            <p class="mt-0.5 text-xs text-[var(--text-secondary)]">
               点击开关立即生效；仅控制牧场功能。
             </p>
           </div>
-          <span v-if="togglingKey" class="text-xs text-sky-600 dark:text-sky-400">正在同步开关...</span>
+          <span v-if="togglingKey" class="text-xs text-[var(--accent-ink)]">正在同步开关...</span>
         </div>
 
         <div>
-          <div class="mb-2 text-xs text-gray-500 font-semibold dark:text-gray-400">
+          <div class="mb-2 text-xs text-[var(--muted-text)] font-semibold">
             日常经营（零货币消耗）
           </div>
           <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -149,8 +164,8 @@ watch(currentAccountId, async (id) => {
           </div>
         </div>
 
-        <div class="border-t border-gray-100 pt-3 dark:border-gray-700">
-          <div class="mb-2 text-xs text-amber-600 font-semibold dark:text-amber-400">
+        <div class="border-t border-[var(--surface-border)] pt-3">
+          <div class="mb-2 text-xs text-amber-700 font-semibold dark:text-amber-300">
             消耗金券 / 道具与集市兑换
           </div>
           <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -164,8 +179,8 @@ watch(currentAccountId, async (id) => {
           </div>
         </div>
 
-        <div class="border-t border-gray-100 pt-3 dark:border-gray-700">
-          <div class="mb-2 text-xs text-gray-500 font-semibold dark:text-gray-400">
+        <div class="border-t border-[var(--surface-border)] pt-3">
+          <div class="mb-2 text-xs text-[var(--muted-text)] font-semibold">
             好友牧场互动
           </div>
           <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -180,20 +195,21 @@ watch(currentAccountId, async (id) => {
         </div>
       </div>
 
-      <div class="rounded-xl bg-white p-4 shadow-sm space-y-4 dark:bg-gray-800">
-        <div v-if="settingsLoading" class="py-6 text-center text-sm text-gray-500">
-          正在加载牧场策略...
+      <div class="module-card space-y-4">
+        <div v-if="settingsLoading" class="loading-state py-6">
+          <span>正在加载牧场策略...</span>
         </div>
         <template v-else>
           <PastureStrategyPanel :settings="localStrategySettings" />
 
-          <div class="grid grid-cols-1 gap-3 border-t border-gray-100 pt-3 sm:grid-cols-2 dark:border-gray-700">
+          <div class="grid grid-cols-1 gap-3 border-t border-[var(--surface-border)] pt-3 sm:grid-cols-2">
             <BaseInput v-model.number="localStrategySettings.intervals.pastureMin" label="牧场巡检最短间隔 (秒)" type="number" min="5" max="3600" />
             <BaseInput v-model.number="localStrategySettings.intervals.pastureMax" label="牧场巡检最长间隔 (秒)" type="number" min="5" max="3600" />
           </div>
 
-          <div class="flex justify-end border-t border-gray-100 pt-3 dark:border-gray-700">
-            <BaseButton variant="primary" size="sm" :loading="strategySaving" @click="saveStrategySettings">
+          <div class="flex items-center justify-end gap-2.5 border-t border-[var(--surface-border)] pt-3">
+            <span v-if="strategyDirty" class="text-xs text-amber-700 font-medium dark:text-amber-300">有未保存修改</span>
+            <BaseButton variant="primary" size="sm" :loading="strategySaving" @click="handleSaveStrategy">
               保存牧场策略
             </BaseButton>
           </div>

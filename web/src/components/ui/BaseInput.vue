@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 
 const props = defineProps<{
   type?: string
   inputId?: string
   placeholder?: string
   label?: string
+  size?: 'sm' | 'md'
   disabled?: boolean
   clearable?: boolean
   min?: string | number
@@ -17,6 +18,8 @@ const emit = defineEmits<{
 }>()
 const [model, modelModifiers] = defineModel<string | number>()
 const showPassword = ref(false)
+const autoId = useId()
+const resolvedId = computed(() => props.inputId || autoId)
 const inputType = computed(() => {
   if (props.type === 'password' && showPassword.value) {
     return 'text'
@@ -34,12 +37,12 @@ function updateModel(event: Event) {
 
 <template>
   <div class="flex flex-col gap-1.5">
-    <label v-if="label" class="text-sm text-gray-700 font-medium dark:text-gray-300">
+    <label v-if="label" :for="resolvedId" class="text-sm text-gray-700 font-medium dark:text-gray-300">
       {{ label }}
     </label>
     <div class="relative">
       <input
-        :id="inputId"
+        :id="resolvedId"
         :value="model"
         :type="inputType"
         :placeholder="placeholder"
@@ -47,8 +50,11 @@ function updateModel(event: Event) {
         :min="min"
         :max="max"
         :step="step"
-        class="base-input w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none transition-all duration-200 dark:border-gray-700 disabled:bg-gray-50 dark:text-white disabled:text-gray-400 focus:ring-2 dark:disabled:bg-gray-800/50"
-        :class="{ 'pr-10': type === 'password' || (clearable && model) }"
+        class="base-input w-full border border-gray-200 rounded-lg outline-none transition-[border-color,box-shadow,background-color] duration-200 dark:border-gray-700 disabled:bg-gray-50 dark:text-white disabled:text-gray-400 focus:ring-2 dark:disabled:bg-gray-800/50"
+        :class="[
+          size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3 py-2 text-sm',
+          { 'pr-10': type === 'password' || (clearable && model) },
+        ]"
         @input="updateModel"
       >
       <button

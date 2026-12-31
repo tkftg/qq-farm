@@ -25,7 +25,7 @@ const componentTag = computed(() => {
   return 'button'
 })
 
-const baseClasses = 'base-button inline-flex items-center justify-center rounded-lg font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 active:scale-[0.98]'
+const baseClasses = 'base-button inline-flex items-center justify-center rounded-lg font-medium transition-[color,background-color,border-color,box-shadow,opacity,filter,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 active:scale-[0.98]'
 
 const variantClasses = computed(() => {
   switch (props.variant) {

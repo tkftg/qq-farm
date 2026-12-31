@@ -192,40 +192,42 @@ onMounted(() => {
       <div class="border-b border-gray-100 px-2 py-1 text-xs text-gray-500 dark:border-gray-700">
         动物档案（{{ animalStats.length }} 种，来自真实养殖）
       </div>
-      <table class="w-full text-xs">
-        <thead class="text-gray-400">
-          <tr>
-            <th class="px-2 py-1 text-left font-normal">
-              动物
-            </th>
-            <th class="px-2 py-1 text-right font-normal">
-              经验/时
-            </th>
-            <th class="px-2 py-1 text-right font-normal">
-              收入/时
-            </th>
-            <th class="px-2 py-1 text-right font-normal">
-              样本
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="st in animalStats" :key="st.animalId" class="border-t border-gray-50 dark:border-gray-700/60">
-            <td class="px-2 py-1">
-              {{ statName(st.animalId) }}
-            </td>
-            <td class="px-2 py-1 text-right tabular-nums">
-              {{ st.cycleSamples ? st.expPerHour.toFixed(1) : '—' }}
-            </td>
-            <td class="px-2 py-1 text-right tabular-nums">
-              {{ st.cycleSamples ? st.goldPerHour.toFixed(1) : '—' }}
-            </td>
-            <td class="px-2 py-1 text-right text-gray-400 tabular-nums">
-              {{ st.cycleSamples }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[320px] text-xs">
+          <thead class="text-gray-400">
+            <tr>
+              <th class="px-2 py-1 text-left font-normal">
+                动物
+              </th>
+              <th class="px-2 py-1 text-right font-normal">
+                经验/时
+              </th>
+              <th class="px-2 py-1 text-right font-normal">
+                收入/时
+              </th>
+              <th class="px-2 py-1 text-right font-normal">
+                样本
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="st in animalStats" :key="st.animalId" class="border-t border-gray-50 dark:border-gray-700/60">
+              <td class="px-2 py-1">
+                {{ statName(st.animalId) }}
+              </td>
+              <td class="px-2 py-1 text-right tabular-nums">
+                {{ st.cycleSamples ? st.expPerHour.toFixed(1) : '—' }}
+              </td>
+              <td class="px-2 py-1 text-right tabular-nums">
+                {{ st.cycleSamples ? st.goldPerHour.toFixed(1) : '—' }}
+              </td>
+              <td class="px-2 py-1 text-right text-gray-400 tabular-nums">
+                {{ st.cycleSamples }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <!-- 偷产物白名单 -->

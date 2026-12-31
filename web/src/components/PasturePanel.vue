@@ -2,7 +2,8 @@
 import type { PastureQuote } from '@/stores/pasture'
 import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useAccountStore } from '@/stores/account'
 import { usePastureStore } from '@/stores/pasture'
@@ -105,12 +106,30 @@ const pills = computed(() => [
 ])
 
 const ops = [
-  { op: 'harvest', icon: 'i-carbon-crop-growth', label: '收获', hint: '收取货架副产品与成熟出栏动物', color: 'bg-orange-500 hover:bg-orange-600' },
-  { op: 'clean', icon: 'i-carbon-clean', label: '清理', hint: '清除虫与杂草', color: 'bg-rose-500 hover:bg-rose-600' },
-  { op: 'stroke', icon: 'i-carbon-touch-1', label: '抚摸', hint: '抚摸推进动物产出', color: 'bg-violet-500 hover:bg-violet-600' },
-  { op: 'refill', icon: 'i-carbon-add-alt', label: '补栏', hint: '把背包里的动物放进空栏', color: 'bg-sky-500 hover:bg-sky-600' },
-  { op: 'grass', icon: 'i-carbon-sprout', label: '补草', hint: '给牧草机加料', color: 'bg-emerald-500 hover:bg-emerald-600' },
+  { op: 'harvest', icon: 'i-carbon-crop-growth', label: '收获', hint: '收取货架副产品与成熟出栏动物' },
+  { op: 'clean', icon: 'i-carbon-clean', label: '清理', hint: '清除虫与杂草' },
+  { op: 'stroke', icon: 'i-carbon-touch-1', label: '抚摸', hint: '抚摸推进动物产出' },
+  { op: 'refill', icon: 'i-carbon-add-alt', label: '补栏', hint: '把背包里的动物放进空栏' },
+  { op: 'grass', icon: 'i-carbon-sprout', label: '补草', hint: '给牧草机加料' },
 ]
+
+function hazardTypeLabel(hazardType?: number) {
+  if (hazardType === 1)
+    return '杂草'
+  if (hazardType === 2)
+    return '害虫'
+  return '牧场灾害'
+}
+
+function animalCardAccent(animal: any) {
+  if (animal.canHarvest)
+    return 'border-emerald-400/50 bg-emerald-500/8'
+  if (animal.grassBlocked)
+    return 'border-rose-400/50 bg-rose-500/8'
+  if (animal.canDeliver)
+    return 'border-[var(--theme-primary)]/40 bg-[var(--accent-soft)]'
+  return ''
+}
 
 /**
  * 直接动作：全部走「报价 → 确认 → 执行」两段式。
@@ -307,6 +326,11 @@ function cancelQuote() {
   pendingQuote.value = null
 }
 
+function handleQuoteEsc(ev: KeyboardEvent) {
+  if (ev.key === 'Escape' && pendingQuote.value)
+    cancelQuote()
+}
+
 /** 待核对操作：人工核对后解除保护，否则同一目标不允许再次提交 */
 async function ackOne(id: string) {
   if (!currentAccountId.value)
@@ -318,11 +342,16 @@ async function ackOne(id: string) {
 const { pause, resume } = useIntervalFn(() => refresh(false), POLL_MS, { immediate: false })
 
 onMounted(() => {
+  window.addEventListener('keydown', handleQuoteEsc)
   void refresh()
   void refreshTasks()
   void refreshLab()
   void pastureStore.fetchLedger(currentAccountId.value)
   resume()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleQuoteEsc)
 })
 
 watch(currentAccountId, () => {
@@ -362,22 +391,26 @@ watch(connected, (value) => {
         </p>
       </div>
       <div class="action-row grid grid-cols-2 gap-2 md:flex md:flex-wrap">
-        <button
-          class="flex items-center justify-center gap-1.5 rounded bg-emerald-600 px-3 py-2 text-sm text-white transition disabled:cursor-not-allowed hover:bg-emerald-700 disabled:opacity-50"
+        <BaseButton
+          size="sm"
+          variant="primary"
+          :loading="operating"
           :disabled="!connected || operating"
           @click="runOp('all')"
         >
-          <div class="i-carbon-play" />
+          <span class="i-carbon-play mr-1" />
           一键执行
-        </button>
-        <button
-          class="flex items-center justify-center gap-1.5 rounded bg-gray-500 px-3 py-2 text-sm text-white transition disabled:cursor-not-allowed hover:bg-gray-600 disabled:opacity-50"
+        </BaseButton>
+        <BaseButton
+          size="sm"
+          variant="secondary"
+          :loading="loading"
           :disabled="loading"
           @click="refresh()"
         >
-          <div class="i-carbon-renew" />
+          <span class="i-carbon-renew mr-1" />
           刷新
-        </button>
+        </BaseButton>
       </div>
     </div>
 
@@ -438,57 +471,61 @@ watch(connected, (value) => {
           </div>
         </div>
 
-        <!-- 直接动作（报价 → 确认 → 执行） -->
-        <div class="grid grid-cols-3 mb-4 gap-2 sm:flex sm:flex-wrap">
-          <button
-            v-for="item in directOps"
-            :key="item.action"
-            class="flex items-center justify-center gap-1.5 border border-gray-300 rounded px-3 py-2 text-sm text-gray-700 transition disabled:cursor-not-allowed dark:border-gray-600 hover:bg-gray-100 dark:text-gray-200 disabled:opacity-50 dark:hover:bg-gray-700"
-            :disabled="!connected || operating || quoting"
-            @click="requestAction(item.action, item.input)"
-          >
-            <div :class="item.icon" />
-            <span>{{ item.label }}</span>
-          </button>
-        </div>
+        <!-- 直接动作（报价 → 确认 → 执行）与单项操作（统一克制的次级按钮，主操作仅留顶部「一键执行」） -->
+        <div class="mb-4 space-y-2.5">
+          <div class="flex flex-wrap gap-2">
+            <BaseButton
+              v-for="item in directOps"
+              :key="item.action"
+              size="sm"
+              variant="secondary"
+              :disabled="!connected || operating || quoting"
+              @click="requestAction(item.action, item.input)"
+            >
+              <span :class="item.icon" class="mr-1" />
+              <span>{{ item.label }}</span>
+            </BaseButton>
+          </div>
 
-        <!-- 单项操作 -->
-        <div class="grid grid-cols-3 mb-4 gap-2 sm:flex sm:flex-wrap">
-          <button
-            v-for="item in ops"
-            :key="item.op"
-            class="flex items-center justify-center gap-1.5 rounded px-3 py-2 text-sm text-white transition disabled:cursor-not-allowed disabled:opacity-50"
-            :class="item.color"
-            :disabled="!connected || operating"
-            :title="item.hint"
-            @click="runOp(item.op)"
-          >
-            <div :class="item.icon" />
-            <span>{{ item.label }}</span>
-          </button>
+          <div class="flex flex-wrap items-center gap-2 border-t border-[var(--surface-border)] pt-2.5">
+            <span class="text-xs text-[var(--muted-text)]">单项快捷：</span>
+            <BaseButton
+              v-for="item in ops"
+              :key="item.op"
+              size="sm"
+              variant="secondary"
+              :disabled="!connected || operating"
+              :title="item.hint"
+              @click="runOp(item.op)"
+            >
+              <span :class="item.icon" class="mr-1 text-[var(--accent-ink)]" />
+              <span>{{ item.label }}</span>
+            </BaseButton>
+          </div>
         </div>
-        <p v-if="lastActions.length" class="mb-4 text-xs text-gray-500 dark:text-gray-400">
+        <p v-if="lastActions.length" class="mb-4 text-xs text-[var(--text-secondary)]">
           上次：{{ lastActions.join(' → ') }}
         </p>
 
         <!-- 动物 -->
         <section v-if="animals.length" class="mb-4">
-          <h4 class="mb-2 flex items-center gap-2 text-sm text-gray-700 font-medium dark:text-gray-300">
-            <div class="i-carbon-home" />
-            动物 <span class="text-gray-400">({{ animals.length }})</span>
+          <h4 class="mb-2.5 flex items-center gap-2 text-sm text-[var(--theme-text)] font-semibold">
+            <div class="i-carbon-home text-[var(--accent-ink)]" />
+            动物 <span class="text-[var(--muted-text)] font-normal">({{ animals.length }})</span>
           </h4>
           <div class="grid grid-cols-1 gap-3 lg:grid-cols-3 sm:grid-cols-2 xl:grid-cols-4">
             <div
               v-for="animal in animals"
               :key="`${animal.ranchInstId}-${animal.animalInstId}`"
-              class="rounded-lg bg-gray-50 p-3 dark:bg-gray-900/50"
+              class="ui-subtle-panel border border-transparent p-3.5 transition-colors"
+              :class="animalCardAccent(animal)"
             >
               <div class="flex items-start justify-between gap-2">
                 <div>
-                  <div class="text-gray-900 font-medium dark:text-gray-100">
+                  <div class="text-[var(--theme-text)] font-semibold">
                     {{ animal.name }}
                   </div>
-                  <div class="text-xs text-gray-500 dark:text-gray-400">
+                  <div class="text-xs text-[var(--muted-text)] tabular-nums">
                     栏位 {{ animal.slotIndex }}
                     <span v-if="animal.mutation && animal.mutation.tier">
                       · 品阶 {{ animal.mutation.tier }}
@@ -496,17 +533,17 @@ watch(connected, (value) => {
                   </div>
                 </div>
                 <span
-                  class="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                  class="rounded-full px-2 py-0.5 text-[11px] font-medium"
                   :class="animalTone(animal).cls"
                 >
                   {{ animalTone(animal).label }}
                 </span>
               </div>
-              <div class="mt-2 text-xs text-gray-500 space-y-0.5 dark:text-gray-400">
+              <div class="mt-2.5 text-xs text-[var(--text-secondary)] space-y-1 tabular-nums">
                 <div v-if="animal.readyInSec">
                   产物成熟 {{ formatRemain(animal.readyInSec) }}后
                 </div>
-                <div v-if="animal.canHarvest && animal.expectedHarvestExp">
+                <div v-if="animal.canHarvest && animal.expectedHarvestExp" class="text-emerald-600 font-medium dark:text-emerald-400">
                   预计 +{{ animal.expectedHarvestExp }} 经验
                 </div>
                 <div v-if="animal.produceCount > 0">
@@ -516,60 +553,66 @@ watch(connected, (value) => {
                   体重 {{ (animal.mutation.weightFinalX10 / 10).toFixed(1) }}
                 </div>
               </div>
+              <div v-if="animal.canHarvest || animal.producing || animal.canDeliver" class="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-black/8 dark:bg-white/10">
+                <div
+                  class="h-full rounded-full transition-[width] duration-300"
+                  :class="animal.canHarvest ? 'bg-emerald-500 w-full' : animal.canDeliver ? 'bg-[var(--theme-primary)] w-4/5' : 'bg-sky-500 w-1/2'"
+                />
+              </div>
             </div>
           </div>
         </section>
 
         <!-- 货架 / 灾害 / 空栏 -->
         <div class="grid grid-cols-1 mb-4 gap-4 lg:grid-cols-3">
-          <section class="rounded-lg bg-gray-50 p-4 dark:bg-gray-900/50">
-            <h4 class="mb-2 text-sm text-gray-700 font-medium dark:text-gray-300">
-              货架 <span class="text-gray-400">({{ shelves.length }})</span>
+          <section class="ui-subtle-panel p-4">
+            <h4 class="mb-2 text-sm text-[var(--theme-text)] font-semibold">
+              货架 <span class="text-[var(--muted-text)] font-normal">({{ shelves.length }})</span>
             </h4>
-            <p v-if="!shelves.length" class="text-xs text-gray-400">
+            <p v-if="!shelves.length" class="text-xs text-[var(--muted-text)]">
               没有待处理货架
             </p>
-            <ul v-else class="text-xs text-gray-600 space-y-1 dark:text-gray-300">
+            <ul v-else class="text-xs text-[var(--text-secondary)] space-y-1 tabular-nums">
               <li v-for="shelf in shelves" :key="`${shelf.ranchInstId}-${shelf.slotIndex}`">
                 槽位 {{ shelf.slotIndex }}：剩余 {{ shelf.totalRemain }}
                 <span v-if="shelf.canCollect" class="ml-1 text-emerald-600 dark:text-emerald-400">可收</span>
-                <span v-if="shelf.canSteal" class="ml-1 text-amber-600 dark:text-amber-400">可偷</span>
+                <span v-if="shelf.canSteal" class="ml-1 text-amber-700 dark:text-amber-300">可偷</span>
               </li>
             </ul>
           </section>
 
-          <section class="rounded-lg bg-gray-50 p-4 dark:bg-gray-900/50">
-            <h4 class="mb-2 text-sm text-gray-700 font-medium dark:text-gray-300">
-              灾害 <span class="text-gray-400">({{ hazards.length }})</span>
+          <section class="ui-subtle-panel p-4">
+            <h4 class="mb-2 text-sm text-[var(--theme-text)] font-semibold">
+              灾害 <span class="text-[var(--muted-text)] font-normal">({{ hazards.length }})</span>
             </h4>
-            <p v-if="!hazards.length" class="text-xs text-gray-400">
+            <p v-if="!hazards.length" class="text-xs text-[var(--muted-text)]">
               没有虫或杂草
             </p>
-            <ul v-else class="text-xs text-gray-600 space-y-1 dark:text-gray-300">
+            <ul v-else class="text-xs text-[var(--text-secondary)] space-y-1">
               <li v-for="hazard in hazards" :key="hazard.hazardId">
-                灾害 #{{ hazard.hazardId }}（类型 {{ hazard.hazardType }}）
+                {{ hazardTypeLabel(hazard.hazardType) }}（待清理）
               </li>
             </ul>
           </section>
 
-          <section class="rounded-lg bg-gray-50 p-4 dark:bg-gray-900/50">
-            <h4 class="mb-2 text-sm text-gray-700 font-medium dark:text-gray-300">
-              空栏 <span class="text-gray-400">({{ emptySlots.length }})</span>
+          <section class="ui-subtle-panel p-4">
+            <h4 class="mb-2 text-sm text-[var(--theme-text)] font-semibold">
+              空栏 <span class="text-[var(--muted-text)] font-normal">({{ emptySlots.length }})</span>
             </h4>
-            <p v-if="!emptySlots.length" class="text-xs text-gray-400">
+            <p v-if="!emptySlots.length" class="text-xs text-[var(--muted-text)]">
               栏位已满
             </p>
-            <p v-else class="text-xs text-gray-600 dark:text-gray-300">
+            <p v-else class="text-xs text-[var(--text-secondary)] tabular-nums">
               {{ emptySlots.map(s => s.slotIndex).join(', ') }}
             </p>
-            <p class="mt-2 text-[11px] text-gray-400">
+            <p class="mt-2 text-[11px] text-[var(--muted-text)]">
               自动补栏只放背包里的动物；要不要花钱买，取决于「自动买动物」开关。
             </p>
           </section>
         </div>
 
         <!-- 育种室（动物研究所） -->
-        <section class="mb-4 rounded-lg bg-gray-50 p-4 dark:bg-gray-900/50">
+        <section class="ui-subtle-panel mb-4 p-4">
           <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h4 class="flex items-center gap-2 text-sm text-gray-700 font-medium dark:text-gray-300">
               <div class="i-carbon-chemistry text-indigo-500" />
@@ -667,7 +710,7 @@ watch(connected, (value) => {
         </section>
 
         <!-- 牧场任务 -->
-        <section class="rounded-lg bg-gray-50 p-4 dark:bg-gray-900/50">
+        <section class="ui-subtle-panel p-4">
           <div class="mb-2 flex items-center justify-between gap-2">
             <h4 class="flex items-center gap-2 text-sm text-gray-700 font-medium dark:text-gray-300">
               <div class="i-carbon-task" />
@@ -718,21 +761,24 @@ watch(connected, (value) => {
     <!-- 报价确认弹层 -->
     <div
       v-if="pendingQuote"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pasture-quote-title"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs"
       @click.self="cancelQuote"
     >
-      <div class="max-w-sm w-full rounded-lg bg-white p-4 shadow-xl dark:bg-gray-800">
-        <h4 class="mb-2 text-base font-bold">
+      <div class="glass-dialog max-w-sm w-full p-5">
+        <h4 id="pasture-quote-title" class="mb-2 text-base text-[var(--theme-text)] font-bold">
           {{ pendingQuote.label }}
         </h4>
-        <p v-if="pendingQuote.message" class="mb-2 text-xs text-amber-600 dark:text-amber-400">
+        <p v-if="pendingQuote.message" class="mb-2 text-xs text-amber-700 dark:text-amber-300">
           {{ pendingQuote.message }}
         </p>
-        <div v-if="pendingQuote.count > 1" class="mb-2 text-xs text-gray-500 dark:text-gray-400">
+        <div v-if="pendingQuote.count > 1" class="mb-2 text-xs text-[var(--text-secondary)]">
           数量：{{ pendingQuote.count }}
         </div>
         <div v-if="pendingQuote.costItems.length" class="mb-2 text-xs">
-          <div class="mb-1 text-gray-600 font-medium dark:text-gray-300">
+          <div class="mb-1 text-[var(--theme-text)] font-medium">
             消耗
           </div>
           <div v-for="item in pendingQuote.costItems" :key="item.id" class="text-rose-600 dark:text-rose-400">
@@ -740,27 +786,20 @@ watch(connected, (value) => {
           </div>
         </div>
         <div v-if="pendingQuote.rewards.length" class="mb-2 text-xs">
-          <div class="mb-1 text-gray-600 font-medium dark:text-gray-300">
+          <div class="mb-1 text-[var(--theme-text)] font-medium">
             预计获得
           </div>
           <div v-for="item in pendingQuote.rewards" :key="item.id" class="text-emerald-600 dark:text-emerald-400">
             {{ item.name }} ×{{ item.count }}
           </div>
         </div>
-        <div class="mt-3 flex justify-end gap-2">
-          <button
-            class="rounded bg-gray-200 px-3 py-1.5 text-sm text-gray-700 transition dark:bg-gray-700 hover:bg-gray-300 dark:text-gray-200"
-            @click="cancelQuote"
-          >
+        <div class="mt-4 flex justify-end gap-2">
+          <BaseButton size="sm" variant="secondary" @click="cancelQuote">
             取消
-          </button>
-          <button
-            class="rounded bg-emerald-600 px-3 py-1.5 text-sm text-white transition hover:bg-emerald-700 disabled:opacity-50"
-            :disabled="operating"
-            @click="confirmAction"
-          >
+          </BaseButton>
+          <BaseButton size="sm" variant="primary" :loading="operating" :disabled="operating" @click="confirmAction">
             确认执行
-          </button>
+          </BaseButton>
         </div>
       </div>
     </div>

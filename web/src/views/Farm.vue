@@ -78,10 +78,18 @@ watch(() => route.query.tab, (rawTab) => {
 
 function selectTab(key: FarmTabKey) {
   currentTab.value = key
-  if (route.query.tab || route.query.shopTab) {
-    router.replace({ path: '/farm', query: key === 'farm' ? {} : { tab: key } })
-  }
+  const nextQuery = { ...route.query }
+  delete nextQuery.shopTab
+  if (key === 'farm')
+    delete nextQuery.tab
+  else
+    nextQuery.tab = key
+  void router.replace({ path: '/farm', query: nextQuery })
 }
+
+const isEmbeddedSubView = computed(() =>
+  currentTab.value === 'shop' || currentTab.value === 'illustrated' || currentTab.value === 'analytics',
+)
 
 const currentPanel = computed(() =>
   currentTab.value === 'settings'
@@ -104,19 +112,21 @@ const currentPanel = computed(() =>
 
 <template>
   <div class="page-stack">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h1 class="flex items-center gap-2">
-          <span class="i-carbon-sprout text-emerald-500" />
-          农场板块
-        </h1>
-        <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-          农田经营、农场自动开关与选种策略、种子道具商城、作物图鉴、种植效率分析及农场周边工具
-        </p>
+    <div class="page-heading-row">
+      <div class="flex items-center gap-3">
+        <div class="section-icon">
+          <span class="i-carbon-sprout text-lg" />
+        </div>
+        <div>
+          <h1>农场板块</h1>
+          <p class="mt-0.5 text-xs text-[var(--text-secondary)]">
+            农田经营、农场自动开关与选种策略、种子道具商城、作物图鉴、种植效率分析及农场周边工具
+          </p>
+        </div>
       </div>
     </div>
 
-    <div class="segmented farm-module-tabs">
+    <div class="segmented segmented-accent farm-module-tabs">
       <button
         v-for="item in tabs"
         :key="item.key"
@@ -137,7 +147,11 @@ const currentPanel = computed(() =>
     </div>
 
     <div class="min-w-0">
-      <component :is="currentPanel" :key="currentTab === 'extra' ? `${currentTab}-${accounts.currentAccountId}` : currentTab" />
+      <component
+        :is="currentPanel"
+        :key="currentTab === 'extra' ? `${currentTab}-${accounts.currentAccountId}` : currentTab"
+        v-bind="isEmbeddedSubView ? { embedded: true } : {}"
+      />
     </div>
   </div>
 </template>
@@ -145,8 +159,6 @@ const currentPanel = computed(() =>
 <style scoped>
 .farm-module-tabs {
   width: 100%;
-  padding: 6px;
-  gap: 6px;
   display: flex;
   flex-wrap: wrap;
 }
@@ -154,11 +166,6 @@ const currentPanel = computed(() =>
   flex: 1 1 auto;
   min-height: 42px;
   padding: 6px 10px;
-}
-.farm-module-tabs button[aria-pressed='true'] {
-  color: white;
-  background: var(--theme-gradient);
-  box-shadow: var(--button-shadow);
 }
 @media (max-width: 899px) {
   .farm-module-tabs {

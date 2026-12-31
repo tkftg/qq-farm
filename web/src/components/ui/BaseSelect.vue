@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 
 export interface BaseSelectOption {
   label: string
@@ -41,6 +41,8 @@ const searchQuery = ref('')
 const currentPage = ref(1)
 const openUpward = ref(false)
 const dropdownStyle = ref<Record<string, string>>({})
+const activeIndex = ref(-1)
+const labelId = useId()
 
 const normalizedOptions = computed<BaseSelectOption[]>(() => props.options || [])
 
@@ -163,6 +165,8 @@ function openDropdown() {
     return
   searchQuery.value = ''
   syncPageToSelection()
+  const idx = visibleOptions.value.findIndex(o => o.value === model.value && !o.disabled)
+  activeIndex.value = idx >= 0 ? idx : visibleOptions.value.findIndex(o => !o.disabled)
   isOpen.value = true
   nextTick(() => {
     updatePosition()
@@ -179,6 +183,7 @@ function closeDropdown() {
     return
   isOpen.value = false
   searchQuery.value = ''
+  activeIndex.value = -1
 }
 
 function toggleDropdown() {
@@ -223,6 +228,20 @@ function handleDocumentClick(e: MouseEvent) {
   closeDropdown()
 }
 
+function moveActiveIndex(delta: number) {
+  const list = visibleOptions.value
+  if (!list.length)
+    return
+  let next = activeIndex.value
+  for (let step = 0; step < list.length; step += 1) {
+    next = (next + delta + list.length) % list.length
+    if (!list[next]?.disabled) {
+      activeIndex.value = next
+      return
+    }
+  }
+}
+
 function handleKeydown(e: KeyboardEvent) {
   if (!isOpen.value)
     return
@@ -230,6 +249,40 @@ function handleKeydown(e: KeyboardEvent) {
     e.preventDefault()
     closeDropdown()
     triggerRef.value?.focus()
+    return
+  }
+  if (e.key === 'ArrowDown') {
+    e.preventDefault()
+    moveActiveIndex(1)
+    return
+  }
+  if (e.key === 'ArrowUp') {
+    e.preventDefault()
+    moveActiveIndex(-1)
+    return
+  }
+  if (e.key === 'Home') {
+    e.preventDefault()
+    activeIndex.value = visibleOptions.value.findIndex(o => !o.disabled)
+    return
+  }
+  if (e.key === 'End') {
+    e.preventDefault()
+    for (let i = visibleOptions.value.length - 1; i >= 0; i -= 1) {
+      if (!visibleOptions.value[i]?.disabled) {
+        activeIndex.value = i
+        break
+      }
+    }
+    return
+  }
+  if (e.key === 'Enter' && activeIndex.value >= 0) {
+    const picked = visibleOptions.value[activeIndex.value]
+    if (picked && !picked.disabled) {
+      e.preventDefault()
+      selectOption(picked)
+      triggerRef.value?.focus()
+    }
   }
 }
 
@@ -273,7 +326,7 @@ onUnmounted(() => {
 
 <template>
   <div ref="containerRef" class="base-select-root flex flex-col gap-1.5">
-    <label v-if="label" class="text-sm text-gray-700 font-medium dark:text-gray-300">
+    <label v-if="label" :id="labelId" class="text-sm text-gray-700 font-medium dark:text-gray-300">
       {{ label }}
     </label>
     <div class="relative">
@@ -283,8 +336,9 @@ onUnmounted(() => {
         type="button"
         :disabled="disabled"
         :aria-expanded="isOpen"
+        :aria-labelledby="label ? labelId : undefined"
         aria-haspopup="listbox"
-        class="base-select-trigger w-full flex items-center justify-between gap-2 text-left outline-none transition-all duration-200"
+        class="base-select-trigger w-full flex items-center justify-between gap-2 text-left outline-none transition-[border-color,box-shadow,background-color] duration-200"
         :class="[
           size === 'sm' ? 'rounded-lg px-2.5 py-1.5 text-xs' : 'rounded-xl px-3 py-2 text-sm',
           disabled ? 'is-disabled cursor-not-allowed opacity-60' : 'cursor-pointer',
@@ -333,6 +387,7 @@ onUnmounted(() => {
                   v-model="searchQuery"
                   type="text"
                   :placeholder="searchPlaceholder"
+                  :aria-label="searchPlaceholder || '搜索选项'"
                   class="w-full bg-transparent text-xs outline-none"
                 >
                 <button
@@ -351,7 +406,7 @@ onUnmounted(() => {
             <div class="base-select-list flex-1 overflow-y-auto p-1.5 space-y-0.5">
               <template v-if="visibleOptions.length">
                 <button
-                  v-for="opt in visibleOptions"
+                  v-for="(opt, idx) in visibleOptions"
                   :key="String(opt.value)"
                   type="button"
                   role="option"
@@ -361,10 +416,12 @@ onUnmounted(() => {
                   :class="[
                     size === 'sm' ? 'text-xs' : 'text-sm',
                     {
+                      'bg-[var(--accent-soft)]': activeIndex === idx && model !== opt.value,
                       'is-selected': model === opt.value,
                       'is-disabled': opt.disabled,
                     },
                   ]"
+                  @mouseenter="activeIndex = idx"
                   @click="selectOption(opt)"
                 >
                   <span class="min-w-0 flex flex-1 items-center gap-1.5">

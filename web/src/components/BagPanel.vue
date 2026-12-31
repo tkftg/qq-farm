@@ -465,12 +465,17 @@ useIntervalFn(loadBag, 60000)
         <div
           v-for="item in filteredItems"
           :key="item.id"
+          :role="batchMode && canBatchSell(item) ? 'button' : undefined"
+          :tabindex="batchMode && canBatchSell(item) ? 0 : undefined"
           class="group relative flex flex-col items-center border rounded-lg bg-white p-3 transition dark:border-gray-700 dark:bg-gray-800 hover:shadow-md"
           :class="{
             'ring-2 ring-orange-500 dark:ring-orange-400': batchMode && selectedForBatch.has(Number(item.id)),
             'opacity-50': batchMode && canBatchSell(item) && !selectedForBatch.has(Number(item.id)),
+            'cursor-pointer': batchMode && canBatchSell(item),
           }"
           @click="batchMode && canBatchSell(item) && handleSellClick(item)"
+          @keydown.enter.prevent="batchMode && canBatchSell(item) && handleSellClick(item)"
+          @keydown.space.prevent="batchMode && canBatchSell(item) && handleSellClick(item)"
         >
           <div class="absolute left-2 top-2 text-xs text-gray-400 font-mono">
             #{{ item.id }}

@@ -188,12 +188,12 @@ function confirm() {
   height: 56px;
   align-items: center;
   justify-content: center;
-  border: 2px solid #66bb6a;
+  border: 2px solid color-mix(in srgb, var(--theme-primary) 42%, transparent);
   border-radius: 50%;
-  background: #e8f5e9;
-  color: #43a047;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   font-size: 1.6rem;
-  box-shadow: 0 6px 18px rgba(102, 187, 106, 0.16);
+  box-shadow: 0 6px 18px var(--panel-glow);
 }
 
 .confirm-modal[data-tone='danger'] {

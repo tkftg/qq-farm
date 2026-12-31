@@ -275,12 +275,12 @@ const {
 const pastureCards = computed(() => {
   const s = pastureSummary.value
   return [
-    { key: 'animals', label: '栏位', value: `${s.animals}/${s.capacity}`, icon: 'i-carbon-home', tone: 'text-sky-600 dark:text-sky-400' },
-    { key: 'harvestable', label: '可收获', value: String(s.harvestable), icon: 'i-carbon-crop-growth', tone: 'text-orange-600 dark:text-orange-400' },
-    { key: 'feed', label: '待投喂', value: String(s.needFeed), icon: 'i-carbon-wheat', tone: 'text-amber-600 dark:text-amber-400' },
-    { key: 'shelves', label: '货架', value: String(s.collectableShelves), icon: 'i-carbon-catalog', tone: 'text-emerald-600 dark:text-emerald-400' },
-    { key: 'grass', label: '牧草', value: String(s.grassAmount), icon: 'i-carbon-sprout', tone: s.grassLow ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400' },
-    { key: 'tasks', label: '可领任务', value: String(pastureTaskSummary.value.claimable), icon: 'i-carbon-task', tone: 'text-violet-600 dark:text-violet-400' },
+    { key: 'animals', label: '栏位', value: `${s.animals}/${s.capacity}`, icon: 'i-carbon-home', iconTone: 'text-[var(--accent-ink)]', valueTone: 'text-[var(--theme-text)]' },
+    { key: 'harvestable', label: '可收获', value: String(s.harvestable), icon: 'i-carbon-crop-growth', iconTone: s.harvestable > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--muted-text)]', valueTone: s.harvestable > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--theme-text)]' },
+    { key: 'feed', label: '待投喂', value: String(s.needFeed), icon: 'i-carbon-wheat', iconTone: s.needFeed > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-[var(--muted-text)]', valueTone: s.needFeed > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-[var(--theme-text)]' },
+    { key: 'shelves', label: '货架', value: String(s.collectableShelves), icon: 'i-carbon-catalog', iconTone: s.collectableShelves > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--muted-text)]', valueTone: s.collectableShelves > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--theme-text)]' },
+    { key: 'grass', label: '牧草', value: String(s.grassAmount), icon: 'i-carbon-sprout', iconTone: s.grassLow ? 'text-rose-600 dark:text-rose-400' : 'text-[var(--muted-text)]', valueTone: s.grassLow ? 'text-rose-600 dark:text-rose-400' : 'text-[var(--theme-text)]' },
+    { key: 'tasks', label: '可领任务', value: String(pastureTaskSummary.value.claimable), icon: 'i-carbon-task', iconTone: pastureTaskSummary.value.claimable > 0 ? 'text-[var(--accent-ink)]' : 'text-[var(--muted-text)]', valueTone: pastureTaskSummary.value.claimable > 0 ? 'text-[var(--accent-ink)]' : 'text-[var(--theme-text)]' },
   ]
 })
 
@@ -337,48 +337,56 @@ const restaurantCards = computed(() => {
   const soldOut = Number(d?.dishSlots?.soldOutCount || 0)
   const cleanCount = Number(d?.social?.trashCount || 0) + Number(d?.social?.socialItemCount || 0)
   const wageCount = Number(d?.employment?.unclaimedWageCount || 0) + Number(d?.employment?.unclaimedRewardCount || 0)
+  const readyOrders = Number(d?.orders?.readyCount || 0)
+  const claimableTasks = Number(d?.tasks?.claimableCount || 0)
   return [
     {
       key: 'stock',
       label: '备菜库存',
       value: `${remaining}/${capacity}`,
       icon: 'i-carbon-restaurant',
-      tone: soldOut > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400',
+      iconTone: soldOut > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-[var(--muted-text)]',
+      valueTone: soldOut > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-[var(--theme-text)]',
     },
     {
       key: 'orders',
       label: '待结订单',
-      value: `${d?.orders?.readyCount || 0}/${d?.orders?.openCount || 0}`,
+      value: `${readyOrders}/${d?.orders?.openCount || 0}`,
       icon: 'i-carbon-receipt',
-      tone: (d?.orders?.readyCount || 0) > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-600 dark:text-gray-300',
+      iconTone: readyOrders > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--muted-text)]',
+      valueTone: readyOrders > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--theme-text)]',
     },
     {
       key: 'clean',
       label: '待清理',
       value: String(cleanCount),
       icon: 'i-carbon-clean',
-      tone: cleanCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-gray-600 dark:text-gray-300',
+      iconTone: cleanCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-[var(--muted-text)]',
+      valueTone: cleanCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-[var(--theme-text)]',
     },
     {
       key: 'wage',
       label: '待领薪/奖',
       value: String(wageCount),
       icon: 'i-carbon-currency',
-      tone: wageCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-gray-600 dark:text-gray-300',
+      iconTone: wageCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-[var(--muted-text)]',
+      valueTone: wageCount > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-[var(--theme-text)]',
     },
     {
       key: 'tasks',
       label: '可领任务',
-      value: `${d?.tasks?.claimableCount || 0}/${d?.tasks?.total || 0}`,
+      value: `${claimableTasks}/${d?.tasks?.total || 0}`,
       icon: 'i-carbon-task',
-      tone: (d?.tasks?.claimableCount || 0) > 0 ? 'text-violet-600 dark:text-violet-400' : 'text-gray-600 dark:text-gray-300',
+      iconTone: claimableTasks > 0 ? 'text-[var(--accent-ink)]' : 'text-[var(--muted-text)]',
+      valueTone: claimableTasks > 0 ? 'text-[var(--accent-ink)]' : 'text-[var(--theme-text)]',
     },
     {
       key: 'forecast',
       label: '预计收益/时',
       value: `${d?.forecast?.coinPerHour || 0}币`,
       icon: 'i-carbon-chart-line',
-      tone: 'text-emerald-600 dark:text-emerald-400',
+      iconTone: 'text-[var(--muted-text)]',
+      valueTone: 'text-[var(--theme-text)]',
     },
   ]
 })
@@ -1123,13 +1131,13 @@ watch(realtimeConnected, (v) => {
       <div class="flex items-center gap-2 text-sm text-amber-800 dark:text-amber-200">
         <div class="i-carbon-warning-alt text-lg" />
         <span>
-          请求异常降速中：普通巡查放缓到约 {{ slowdownDelaySec }} 秒级，自己收获、成熟抢收和施肥 HOT 保持运行；约
+          请求异常降速中：普通巡查放缓到约 {{ slowdownDelaySec }} 秒级，自己收获、成熟抢收和施肥抢收监控保持运行；约
           <span class="font-bold font-mono">{{ formatDuration(slowdownRemainSec) }}</span>
           后恢复常规节奏
         </span>
       </div>
       <button
-        class="rounded bg-amber-500 px-3 py-1.5 text-xs text-white transition hover:bg-amber-600 disabled:opacity-50"
+        class="rounded-lg bg-amber-700 px-3 py-1.5 text-xs text-white font-medium transition hover:bg-amber-800 disabled:opacity-50"
         :disabled="slowdownClearing"
         @click="clearSlowdown"
       >
@@ -1235,7 +1243,12 @@ watch(realtimeConnected, (v) => {
                 </span>
                 <span v-else>总经验 {{ Number(restaurantData.profile?.exp || 0).toLocaleString('en-US') }}</span>
               </div>
-              <progress v-if="restaurantData.profile?.progress" class="block h-1.5 w-full accent-amber-500" aria-label="餐厅升级进度" :value="restaurantData.profile.progress.percent" max="100" />
+              <div v-if="restaurantData.profile?.progress" class="h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700" role="progressbar" :aria-valuenow="restaurantData.profile.progress.percent" aria-valuemin="0" aria-valuemax="100" aria-label="餐厅升级进度">
+                <div
+                  class="restaurant-exp-bar h-full rounded-full transition-[width] duration-200"
+                  :style="{ width: `${Math.min(100, Math.max(0, restaurantData.profile.progress.percent || 0))}%` }"
+                />
+              </div>
               <div class="mt-1 flex items-center justify-between gap-2 text-xs text-gray-400">
                 <span>预计收益：+{{ restaurantData.forecast?.coinPerHour || 0 }} 美食金币/时 · +{{ restaurantData.forecast?.expPerHour || 0 }} 经验/时</span>
                 <span>装扮 Lv.{{ restaurantData.score?.decorLevel || 0 }}</span>
@@ -1261,7 +1274,7 @@ watch(realtimeConnected, (v) => {
               </button>
               <button
                 v-if="currentAccountNeedsRescan"
-                class="rounded bg-amber-500 px-2 py-1 text-xs text-white transition hover:bg-amber-600"
+                class="rounded bg-amber-700 px-2 py-1 text-xs text-white transition hover:bg-amber-800"
                 title="微信登录已被系统确认失效：打开自助页面，可把新二维码推送到手机"
                 @click="openWxLoginHelp"
               >
@@ -1466,7 +1479,7 @@ watch(realtimeConnected, (v) => {
               <div
                 v-if="nextStealKnown"
                 class="max-w-36 text-left text-[11px] text-gray-400"
-                title="这是所有已获取好友中的最早成熟墙钟，不代表刚刚偷取的好友，也不是下次检查时间"
+                title="这是所有已获取好友中的最早成熟预计时刻，不代表刚刚偷取的好友，也不是下次检查时间"
               >
                 {{ nextStealKnown }}
               </div>
@@ -1565,12 +1578,12 @@ watch(realtimeConnected, (v) => {
             class="ui-subtle-panel flex items-center justify-between rounded-lg px-3 py-2"
           >
             <div class="flex items-center gap-2">
-              <div class="text-base" :class="[card.icon, card.tone]" />
-              <div class="text-xs text-gray-500">
+              <div class="text-base" :class="[card.icon, card.iconTone]" />
+              <div class="text-xs text-[var(--muted-text)]">
                 {{ card.label }}
               </div>
             </div>
-            <div class="text-sm font-bold" :class="card.tone">
+            <div class="text-sm font-bold tabular-nums" :class="card.valueTone">
               {{ card.value }}
             </div>
           </div>
@@ -1614,12 +1627,12 @@ watch(realtimeConnected, (v) => {
             class="ui-subtle-panel flex items-center justify-between rounded-lg px-3 py-2"
           >
             <div class="flex items-center gap-2">
-              <div class="text-base" :class="[card.icon, card.tone]" />
-              <div class="text-xs text-gray-500">
+              <div class="text-base" :class="[card.icon, card.iconTone]" />
+              <div class="text-xs text-[var(--muted-text)]">
                 {{ card.label }}
               </div>
             </div>
-            <div class="text-sm font-bold" :class="card.tone">
+            <div class="text-sm font-bold tabular-nums" :class="card.valueTone">
               {{ card.value }}
             </div>
           </div>
@@ -1914,7 +1927,7 @@ watch(realtimeConnected, (v) => {
         <h3 class="mb-3 flex items-center gap-2 text-lg font-medium">
           <div class="i-carbon-star-filled text-yellow-500" />
           <span>重点监控</span>
-          <span class="ml-auto text-xs text-gray-400 font-normal">常态低频；确认施肥后自动进入 HOT</span>
+          <span class="ml-auto text-xs text-gray-400 font-normal">常态低频；确认施肥后自动进入抢收监控</span>
         </h3>
         <div class="space-y-1.5">
           <div
@@ -1927,7 +1940,7 @@ watch(realtimeConnected, (v) => {
               <span
                 v-if="item.inWindow"
                 class="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
-                :title="`已进入 ${watchlistWindowMinutes} 分钟成熟观察窗口；仅确认施肥后切换 HOT 并放宽门限`"
+                :title="`已进入 ${watchlistWindowMinutes} 分钟成熟观察窗口；仅确认施肥后切换抢收监控并放宽门限`"
               >成熟观察</span>
             </div>
             <div class="text-sm font-bold font-mono" :class="item.inWindow ? 'text-emerald-500' : 'text-gray-500'">
@@ -2039,6 +2052,7 @@ watch(realtimeConnected, (v) => {
 .experience { max-width: 320px; }
 .experience .h-full { background: var(--theme-primary); }
 .experience-ranch .ranch-exp-bar { background: #14b8a6; }
+.experience-restaurant .restaurant-exp-bar { background: #d97706; }
 .asset-grid {
   grid-template-columns: repeat(4, minmax(0,1fr));
   padding: 16px var(--space);

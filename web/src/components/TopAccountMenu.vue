@@ -233,12 +233,17 @@ async function handleAccountSaved() {
 
 <template>
   <div class="relative">
-    <button
+    <div
       ref="trigger"
-      class="max-w-[min(76vw,280px)] flex items-center gap-3 rounded-xl px-3 py-2 text-left transition hover:bg-gray-100/70 dark:hover:bg-gray-700/50"
-      @click="toggleDropdown"
+      class="max-w-[min(76vw,280px)] flex items-center gap-2 rounded-xl px-2 py-1.5 transition hover:bg-gray-100/70 dark:hover:bg-gray-700/50"
     >
-      <div class="h-9 w-9 flex shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-full bg-gray-100 ring-1 ring-gray-200 transition dark:bg-gray-700 hover:ring-2 dark:ring-gray-600 hover:ring-[var(--theme-primary)]" title="查看角色生涯" @click="openCareer">
+      <button
+        type="button"
+        class="h-9 w-9 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 ring-1 ring-gray-200 transition dark:bg-gray-700 hover:ring-2 dark:ring-gray-600 hover:ring-[var(--theme-primary)]"
+        title="查看角色生涯"
+        aria-label="查看角色生涯"
+        @click="openCareer"
+      >
         <img
           v-if="shouldShowAvatar(currentAccount)"
           :src="currentAvatarSrc"
@@ -249,27 +254,35 @@ async function handleAccountSaved() {
         <span v-else class="text-sm text-gray-500 font-semibold dark:text-gray-300">
           {{ avatarInitial(currentAccount) }}
         </span>
-      </div>
-      <div class="min-w-0 flex flex-col">
-        <span class="truncate text-sm text-gray-900 font-semibold dark:text-gray-100" :title="displayName">
-          {{ displayName }}
-        </span>
-        <span class="mt-0.5 flex items-center gap-1.5 text-xs text-gray-400">
-          <span
-            v-if="platform"
-            class="shrink-0 whitespace-nowrap rounded px-1 py-0.2 text-[10px] font-medium leading-tight"
-            :class="getPlatformClass(currentAccount?.platform)"
-          >
-            {{ platform }}
+      </button>
+      <button
+        type="button"
+        class="min-w-0 flex flex-1 items-center gap-2 text-left"
+        :aria-expanded="showAccountDropdown"
+        aria-haspopup="menu"
+        @click="toggleDropdown"
+      >
+        <div class="min-w-0 flex flex-1 flex-col">
+          <span class="truncate text-sm text-gray-900 font-semibold dark:text-gray-100" :title="displayName">
+            {{ displayName }}
           </span>
-          <span v-if="currentSubtitle" class="truncate">{{ currentSubtitle }}</span>
-        </span>
-      </div>
-      <div
-        class="i-carbon-chevron-down shrink-0 text-gray-400 transition-transform duration-200"
-        :class="{ 'rotate-180': showAccountDropdown }"
-      />
-    </button>
+          <span class="mt-0.5 flex items-center gap-1.5 text-xs text-gray-400">
+            <span
+              v-if="platform"
+              class="shrink-0 whitespace-nowrap rounded px-1 py-0.2 text-[10px] font-medium leading-tight"
+              :class="getPlatformClass(currentAccount?.platform)"
+            >
+              {{ platform }}
+            </span>
+            <span v-if="currentSubtitle" class="truncate">{{ currentSubtitle }}</span>
+          </span>
+        </div>
+        <div
+          class="i-carbon-chevron-down shrink-0 text-gray-400 transition-transform duration-200"
+          :class="{ 'rotate-180': showAccountDropdown }"
+        />
+      </button>
+    </div>
 
     <Teleport to="body">
       <div
@@ -285,49 +298,56 @@ async function handleAccountSaved() {
       >
         <div class="custom-scrollbar max-h-72 overflow-y-auto">
           <template v-if="accounts.length > 0">
-            <button
+            <div
               v-for="acc in accounts"
               :key="acc.id || acc.uin"
-              class="w-full flex items-center gap-3 px-4 py-2 transition-colors hover:bg-gray-100/60 dark:hover:bg-gray-700/50"
+              class="w-full flex items-center gap-1 px-2 py-1 transition-colors hover:bg-gray-100/60 dark:hover:bg-gray-700/50"
               :style="{ backgroundColor: currentAccount?.id === acc.id ? 'color-mix(in srgb, var(--theme-primary) 10%, transparent)' : undefined }"
-              @click="selectAccount(acc)"
             >
-              <div class="h-7 w-7 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 dark:bg-gray-600">
-                <img
-                  v-if="shouldShowAvatar(acc)"
-                  :src="avatarSource(acc)"
-                  :alt="accountDisplayName(acc)"
-                  class="h-full w-full object-cover"
-                  @error="markAvatarFailed(acc)"
-                >
-                <span v-else class="text-xs text-gray-500 font-semibold dark:text-gray-300">
-                  {{ avatarInitial(acc) }}
-                </span>
-              </div>
-              <div class="min-w-0 flex flex-1 flex-col items-start">
-                <span class="w-full truncate text-left text-sm font-medium">
-                  {{ accountDisplayName(acc) }}
-                </span>
-                <div class="flex items-center gap-1.5">
-                  <span
-                    v-if="getPlatformLabel(acc.platform)"
-                    class="rounded px-1 py-0.2 text-[10px] font-medium leading-tight"
-                    :class="getPlatformClass(acc.platform)"
-                  >
-                    {{ getPlatformLabel(acc.platform) }}
-                  </span>
-                  <span v-if="accountSubtitle(acc)" class="text-xs text-gray-400">{{ accountSubtitle(acc) }}</span>
-                </div>
-              </div>
               <button
-                class="rounded-full p-1 text-gray-400 transition-colors hover:bg-blue-50/50 hover:text-blue-500 dark:hover:bg-blue-900/20"
+                type="button"
+                class="min-w-0 flex flex-1 items-center gap-3 rounded-lg px-2 py-1 text-left"
+                @click="selectAccount(acc)"
+              >
+                <div class="h-7 w-7 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 dark:bg-gray-600">
+                  <img
+                    v-if="shouldShowAvatar(acc)"
+                    :src="avatarSource(acc)"
+                    :alt="accountDisplayName(acc)"
+                    class="h-full w-full object-cover"
+                    @error="markAvatarFailed(acc)"
+                  >
+                  <span v-else class="text-xs text-gray-500 font-semibold dark:text-gray-300">
+                    {{ avatarInitial(acc) }}
+                  </span>
+                </div>
+                <div class="min-w-0 flex flex-1 flex-col items-start">
+                  <span class="w-full truncate text-left text-sm font-medium">
+                    {{ accountDisplayName(acc) }}
+                  </span>
+                  <div class="flex items-center gap-1.5">
+                    <span
+                      v-if="getPlatformLabel(acc.platform)"
+                      class="rounded px-1 py-0.2 text-[10px] font-medium leading-tight"
+                      :class="getPlatformClass(acc.platform)"
+                    >
+                      {{ getPlatformLabel(acc.platform) }}
+                    </span>
+                    <span v-if="accountSubtitle(acc)" class="text-xs text-gray-400">{{ accountSubtitle(acc) }}</span>
+                  </div>
+                </div>
+                <div v-if="currentAccount?.id === acc.id" class="i-carbon-checkmark shrink-0" :style="{ color: 'var(--theme-primary)' }" />
+              </button>
+              <button
+                type="button"
+                class="shrink-0 rounded-full p-1.5 text-gray-400 transition-colors hover:bg-blue-50/50 hover:text-blue-500 dark:hover:bg-blue-900/20"
                 title="修改备注"
-                @click.stop="openRemarkModal(acc)"
+                aria-label="修改备注"
+                @click="openRemarkModal(acc)"
               >
                 <div class="i-carbon-edit" />
               </button>
-              <div v-if="currentAccount?.id === acc.id" class="i-carbon-checkmark shrink-0" :style="{ color: 'var(--theme-primary)' }" />
-            </button>
+            </div>
           </template>
           <div v-else class="px-4 py-3 text-center text-sm text-gray-400">
             暂无账号

@@ -69,7 +69,7 @@ function featureLabel(activity: StarSubActivity) {
             <div class="text-base font-semibold">
               {{ activity?.title || '心许千灯星垂野' }} · 观星礼录
             </div>
-            <p class="mt-1 max-w-2xl text-xs text-white/75">
+            <p class="mt-1 max-w-2xl text-xs text-white/85">
               官方说明确认：星宿共有二十八个，奖励每日投放；一键领取会收取当前全部已解锁星宿奖励。
             </p>
           </div>
@@ -79,7 +79,7 @@ function featureLabel(activity: StarSubActivity) {
             <span class="rounded-full bg-amber-300/20 px-2.5 py-1 text-amber-100">可领取 {{ record?.claimableCount || 0 }}</span>
           </div>
         </div>
-        <div class="mt-3 text-xs text-white/60">
+        <div class="mt-3 text-xs text-sky-100/90">
           活动时间：{{ formatTime(activity?.startTime) }} — {{ formatTime(activity?.endTime) }} · 状态读取 1 分钟内重复刷新复用本地结果
         </div>
       </section>

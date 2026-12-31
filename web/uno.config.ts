@@ -9,6 +9,10 @@ export default defineConfig({
       ],
     },
   },
+  blocklist: [
+    /^i-carbon-(sprout|restaurant|compass)-(0|farmHasClaim|travelHasClaim)$/,
+    /^i-fas-circle-notch-(function|string|return)$/,
+  ],
   shortcuts: [
     // Keep existing class names while snapping spacing utilities to the 4px grid.
     [/^((?:gap|[pm][xytrbl]?|space-[xy])-)([0-3]\.[25])$/, ([, prefix, size]) => prefix + Math.ceil(Number(size))],
@@ -18,9 +22,6 @@ export default defineConfig({
       'i-carbon-leaf': 'i-fas-leaf',
       'i-carbon-crown': 'i-fas-crown',
       'i-carbon-circle': 'i-fas-circle',
-      'i-fas-circle-notch-function': 'i-fas-circle-notch',
-      'i-fas-circle-notch-string': 'i-fas-circle-notch',
-      'i-fas-circle-notch-return': 'i-fas-circle-notch',
     },
   ],
   presets: [

@@ -45,7 +45,7 @@ watch(() => props.item?.image, () => {
     <button
       v-if="item.isNew"
       type="button"
-      class="bg-amber-100 py-1 text-xs text-amber-800 hover:bg-amber-200"
+      class="bg-amber-100 py-1 text-xs text-amber-800 transition-colors hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-200 dark:hover:bg-amber-900/60"
       @click="emit('read', item)"
     >
       新收录 · 标为已读

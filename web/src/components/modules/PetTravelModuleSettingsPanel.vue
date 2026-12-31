@@ -53,6 +53,20 @@ const {
 })
 
 const togglingKey = ref('')
+const savedStrategySnap = ref('')
+
+function captureStrategySnap() {
+  savedStrategySnap.value = JSON.stringify(localStrategySettings.value)
+}
+
+const strategyDirty = computed(() =>
+  Boolean(savedStrategySnap.value) && JSON.stringify(localStrategySettings.value) !== savedStrategySnap.value,
+)
+
+async function handleSaveStrategy() {
+  await saveStrategySettings()
+  captureStrategySnap()
+}
 
 const travelSwitches = [
   { key: 'pet_travel', label: '启用宠物旅行巡查（总开关）' },
@@ -88,29 +102,30 @@ watch(currentAccountId, async (id) => {
   await settingStore.fetchSettings(String(id))
   syncLocalAutomationSettings()
   syncLocalStrategySettings()
+  captureStrategySnap()
 }, { immediate: true })
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div v-if="!currentAccountId" class="panel-frame p-10 text-center text-sm text-gray-500">
+  <div class="page-stack">
+    <div v-if="!currentAccountId" class="panel-frame p-10 text-center text-sm text-[var(--muted-text)]">
       请先选择账号，再配置宠物旅行开关与派遣策略。
     </div>
 
     <template v-else>
-      <div class="rounded-xl bg-white p-4 shadow-sm space-y-3 dark:bg-gray-800">
+      <div class="module-card space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 class="flex items-center gap-2 text-base text-gray-900 font-semibold dark:text-gray-100">
-              <span class="i-carbon-compass text-amber-500" />
+            <h3 class="flex items-center gap-2 text-base text-[var(--theme-text)] font-semibold">
+              <span class="i-carbon-compass text-[var(--theme-primary)]" />
               宠物旅行自动化开关
-              <span v-if="currentAccount?.name" class="text-xs text-gray-500 font-normal">({{ currentAccount.name }})</span>
+              <span v-if="currentAccount?.name" class="text-xs text-[var(--muted-text)] font-normal">({{ currentAccount.name }})</span>
             </h3>
-            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+            <p class="mt-0.5 text-xs text-[var(--text-secondary)]">
               点击开关立即生效；缺食物自动购买仅限金币基础食物，绝不会自动花钻石。
             </p>
           </div>
-          <span v-if="togglingKey" class="text-xs text-amber-600 dark:text-amber-400">正在同步开关...</span>
+          <span v-if="togglingKey" class="text-xs text-[var(--accent-ink)]">正在同步开关...</span>
         </div>
 
         <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -124,15 +139,16 @@ watch(currentAccountId, async (id) => {
         </div>
       </div>
 
-      <div class="rounded-xl bg-white p-4 shadow-sm space-y-4 dark:bg-gray-800">
-        <div v-if="settingsLoading" class="py-6 text-center text-sm text-gray-500">
-          正在加载旅行策略...
+      <div class="module-card space-y-4">
+        <div v-if="settingsLoading" class="loading-state py-6">
+          <span>正在加载旅行策略...</span>
         </div>
         <template v-else>
           <PetTravelStrategyPanel v-model:settings="localStrategySettings" />
 
-          <div class="flex justify-end border-t border-gray-100 pt-3 dark:border-gray-700">
-            <BaseButton variant="primary" size="sm" :loading="strategySaving" @click="saveStrategySettings">
+          <div class="flex items-center justify-end gap-2.5 border-t border-[var(--surface-border)] pt-3">
+            <span v-if="strategyDirty" class="text-xs text-amber-700 font-medium dark:text-amber-300">有未保存修改</span>
+            <BaseButton variant="primary" size="sm" :loading="strategySaving" @click="handleSaveStrategy">
               保存旅行策略
             </BaseButton>
           </div>

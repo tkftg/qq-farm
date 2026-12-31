@@ -8,6 +8,10 @@ import { usePlantBlacklistStore } from '@/stores/plant-blacklist'
 import { useStatusStore } from '@/stores/status'
 import { useToastStore } from '@/stores/toast'
 
+const props = defineProps<{
+  embedded?: boolean
+}>()
+
 const accountStore = useAccountStore()
 const plantBlacklistStore = usePlantBlacklistStore()
 const toast = useToastStore()
@@ -328,7 +332,7 @@ function formatGrowTime(seconds: any) {
 
 <template>
   <div class="page-stack index-layout">
-    <h1 class="index-heading">数据分析</h1>
+    <component :is="props.embedded ? 'h2' : 'h1'" class="index-heading">数据分析</component>
     <div class="analytics-tabs section-index flex gap-2 overflow-x-auto">
       <button
         class="shrink-0 border-b-2 px-4 py-2 text-sm font-medium transition-colors"
@@ -432,12 +436,13 @@ function formatGrowTime(seconds: any) {
 
         <div class="p-4 space-y-4">
           <div class="block md:hidden space-y-4">
-            <div v-for="(item, idx) in sortedList" :key="idx" class="border border-gray-200 rounded-lg bg-white p-4 shadow dark:border-gray-700 dark:bg-gray-800">
+            <div v-for="(item, idx) in sortedList" :key="idx" class="ui-subtle-panel p-4">
               <div class="mb-3 flex items-start gap-3">
                 <div class="relative h-12 w-12 flex shrink-0 items-center justify-center overflow-hidden border border-gray-200 rounded-lg bg-gray-100 dark:border-gray-600 dark:bg-gray-700">
                   <img
                     v-if="item.image && !imageErrors[item.seedId]"
                     :src="item.image"
+                    :alt="item.name || '作物'"
                     class="h-10 w-10 object-contain"
                     loading="lazy"
                     @error="imageErrors[item.seedId] = true"
@@ -534,6 +539,7 @@ function formatGrowTime(seconds: any) {
                           <img
                             v-if="item.image && !imageErrors[item.seedId]"
                             :src="item.image"
+                            :alt="item.name || '作物'"
                             class="h-8 w-8 object-contain"
                             loading="lazy"
                             @error="imageErrors[item.seedId] = true"
@@ -651,6 +657,7 @@ function formatGrowTime(seconds: any) {
                   <img
                     v-if="list.find(i => i.seedId === seedId)?.image"
                     :src="list.find(i => i.seedId === seedId)?.image"
+                    :alt="getSeedNameById(seedId) || '作物'"
                     class="h-8 w-8 object-contain"
                     loading="lazy"
                   >
@@ -708,7 +715,7 @@ function formatGrowTime(seconds: any) {
             <div
               v-for="strategy in strategies"
               :key="strategy.key"
-              class="overflow-hidden border rounded-lg bg-white transition-shadow dark:bg-gray-800 hover:shadow-md"
+              class="ui-subtle-panel overflow-hidden border transition-shadow hover:shadow-md"
               :class="getColorClass(strategy.color, 'border')"
             >
               <div class="p-3">
@@ -732,6 +739,7 @@ function formatGrowTime(seconds: any) {
                       <img
                         v-if="getStrategyBestPlant(strategy.key)?.image && !imageErrors[getStrategyBestPlant(strategy.key)?.seedId]"
                         :src="getStrategyBestPlant(strategy.key)?.image"
+                        :alt="getStrategyBestPlant(strategy.key)?.name || '推荐作物'"
                         class="h-8 w-8 object-contain"
                         loading="lazy"
                         @error="imageErrors[getStrategyBestPlant(strategy.key)?.seedId] = true"

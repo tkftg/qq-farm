@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Theme } from '@/stores/app'
+import { onMounted, onUnmounted } from 'vue'
 import { useAppStore } from '@/stores/app'
 
 const appStore = useAppStore()
@@ -8,17 +9,27 @@ function selectTheme(theme: Theme) {
   appStore.applyTheme(theme)
   appStore.toggleThemePanel()
 }
+
+function handleEscape(e: KeyboardEvent) {
+  if (e.key === 'Escape' && appStore.showThemePanel)
+    appStore.toggleThemePanel()
+}
+
+onMounted(() => document.addEventListener('keydown', handleEscape))
+onUnmounted(() => document.removeEventListener('keydown', handleEscape))
 </script>
 
 <template>
   <div class="relative">
     <!-- 主题切换按钮 -->
     <button
-      class="icon-btn mx-2 !outline-none"
+      type="button"
+      class="icon-btn mx-2 rounded-lg p-1.5"
       title="主题设置"
+      aria-label="主题设置"
       @click="appStore.toggleThemePanel()"
     >
-      <div i-carbon-color-palette />
+      <div class="i-carbon-color-palette" />
     </button>
 
     <!-- 使用 Teleport 将面板渲染到 body，避免被父容器裁剪 -->
@@ -32,7 +43,10 @@ function selectTheme(theme: Theme) {
 
       <div
         v-if="appStore.showThemePanel"
-        class="fixed z-[100] w-80 rounded-xl bg-white p-4 shadow-xl dark:bg-gray-800"
+        role="dialog"
+        aria-modal="true"
+        aria-label="选择主题"
+        class="glass-panel fixed z-[100] w-80 p-4"
         :style="{
           top: '50%',
           left: '50%',

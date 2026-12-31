@@ -55,18 +55,24 @@ function formatActiveAgo(atMs: number) {
   <div
     v-for="friend in friends"
     :key="friend.gid"
-    class="overflow-hidden rounded-lg bg-white shadow dark:bg-gray-800"
+    class="module-card overflow-hidden !p-0"
   >
     <div
-      class="flex flex-col cursor-pointer justify-between gap-4 p-4 transition sm:flex-row sm:items-center hover:bg-gray-50 dark:hover:bg-gray-700/50"
+      role="button"
+      tabindex="0"
+      :aria-expanded="expandedFriends.has(friend.gid)"
+      class="flex flex-col cursor-pointer justify-between gap-4 p-4 transition-colors sm:flex-row sm:items-center hover:bg-black/3 dark:hover:bg-white/4"
       :class="blacklistGidSet.has(Number(friend.gid)) ? 'opacity-50' : ''"
       @click="emit('toggleFriend', friend.gid)"
+      @keydown.enter.prevent="emit('toggleFriend', friend.gid)"
+      @keydown.space.prevent="emit('toggleFriend', friend.gid)"
     >
       <div class="flex items-center gap-3">
         <div class="h-10 w-10 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 ring-1 ring-gray-100 dark:bg-gray-600 dark:ring-gray-700">
           <img
             v-if="canShowFriendAvatar(friend)"
             :src="getFriendAvatar(friend)"
+            :alt="friend.name || '好友头像'"
             class="h-full w-full object-cover"
             loading="lazy"
             @error="emit('friendAvatarError', friend)"
@@ -136,31 +142,31 @@ function formatActiveAgo(atMs: number) {
 
       <div class="flex flex-wrap gap-2">
         <button
-          class="rounded bg-blue-100 px-3 py-2 text-sm text-blue-700 transition hover:bg-blue-200"
+          class="rounded bg-blue-100 px-3 py-2 text-sm text-blue-700 transition dark:bg-blue-900/35 hover:bg-blue-200 dark:text-blue-200 dark:hover:bg-blue-900/55"
           @click="emit('operate', friend.gid, 'steal', $event)"
         >
           偷取
         </button>
         <button
-          class="rounded bg-cyan-100 px-3 py-2 text-sm text-cyan-700 transition hover:bg-cyan-200"
+          class="rounded bg-cyan-100 px-3 py-2 text-sm text-cyan-700 transition dark:bg-cyan-900/35 hover:bg-cyan-200 dark:text-cyan-200 dark:hover:bg-cyan-900/55"
           @click="emit('operate', friend.gid, 'water', $event)"
         >
           浇水
         </button>
         <button
-          class="rounded bg-green-100 px-3 py-2 text-sm text-green-700 transition hover:bg-green-200"
+          class="rounded bg-green-100 px-3 py-2 text-sm text-green-700 transition dark:bg-green-900/35 hover:bg-green-200 dark:text-green-200 dark:hover:bg-green-900/55"
           @click="emit('operate', friend.gid, 'weed', $event)"
         >
           除草
         </button>
         <button
-          class="rounded bg-orange-100 px-3 py-2 text-sm text-orange-700 transition hover:bg-orange-200"
+          class="rounded bg-orange-100 px-3 py-2 text-sm text-orange-700 transition dark:bg-orange-900/35 hover:bg-orange-200 dark:text-orange-200 dark:hover:bg-orange-900/55"
           @click="emit('operate', friend.gid, 'bug', $event)"
         >
           除虫
         </button>
         <button
-          class="rounded bg-red-100 px-3 py-2 text-sm text-red-700 transition hover:bg-red-200"
+          class="rounded bg-red-100 px-3 py-2 text-sm text-red-700 transition dark:bg-red-900/35 hover:bg-red-200 dark:text-red-200 dark:hover:bg-red-900/55"
           @click="emit('operate', friend.gid, 'bad', $event)"
         >
           捣乱

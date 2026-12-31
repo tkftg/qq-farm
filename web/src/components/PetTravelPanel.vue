@@ -7,6 +7,7 @@ import ConfirmModal from '@/components/ConfirmModal.vue'
 import PetTravelCardBookTab from '@/components/pet/PetTravelCardBookTab.vue'
 import LevelDetails from '@/components/tools/LevelDetails.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useAccountStore } from '@/stores/account'
 import { usePetTravelStore } from '@/stores/pet-travel'
@@ -48,6 +49,11 @@ const buyQuantities = ref<Record<number, number>>({})
 const inviteFriendSearch = ref('')
 const selectedInviteGids = ref<number[]>([])
 const savingWhitelist = ref(false)
+const operatingKey = ref('')
+
+function isBusy(key: string) {
+  return operating.value && operatingKey.value === key
+}
 
 const confirmBuyModal = ref<{
   show: boolean
@@ -298,6 +304,7 @@ async function toggleInviteWhitelist(key: 'petTravelAcceptInviteGids' | 'petTrav
 }
 
 async function handleOperateAuto() {
+  operatingKey.value = 'auto'
   try {
     const res = await travelStore.runOperateAuto(String(currentAccountId.value))
     const acts: string[] = Array.isArray(res?.actions) ? res.actions : []
@@ -306,9 +313,13 @@ async function handleOperateAuto() {
   catch (err: any) {
     toast.error(err?.response?.data?.error || err?.message || '执行失败')
   }
+  finally {
+    operatingKey.value = ''
+  }
 }
 
 async function handleClaimInitial() {
+  operatingKey.value = 'initial'
   try {
     await travelStore.claimInitial(String(currentAccountId.value))
     toast.success('已领取初始旅行物资')
@@ -316,9 +327,13 @@ async function handleClaimInitial() {
   catch (err: any) {
     toast.error(err?.response?.data?.error || err?.message || '领取失败')
   }
+  finally {
+    operatingKey.value = ''
+  }
 }
 
 async function handleClaimSettle() {
+  operatingKey.value = 'settle'
   try {
     const res = await travelStore.claimSettle(String(currentAccountId.value))
     const rewards = Array.isArray(res?.rewards) ? res.rewards : []
@@ -328,9 +343,13 @@ async function handleClaimSettle() {
   catch (err: any) {
     toast.error(err?.response?.data?.error || err?.message || '领取结算失败')
   }
+  finally {
+    operatingKey.value = ''
+  }
 }
 
 async function handleClaimLetter(uid: number) {
+  operatingKey.value = `letter:${uid}`
   try {
     const res = await travelStore.claimLetter(uid, String(currentAccountId.value))
     const items = Array.isArray(res?.items) ? res.items : []
@@ -340,6 +359,9 @@ async function handleClaimLetter(uid: number) {
   catch (err: any) {
     toast.error(err?.response?.data?.error || err?.message || '领取信件失败')
   }
+  finally {
+    operatingKey.value = ''
+  }
 }
 
 async function handleManualDepart() {
@@ -347,6 +369,7 @@ async function handleManualDepart() {
     toast.warning('请先选择可用宠物和行囊食物')
     return
   }
+  operatingKey.value = 'depart'
   try {
     await travelStore.depart({
       dogId: selectedDogId.value,
@@ -359,6 +382,9 @@ async function handleManualDepart() {
   }
   catch (err: any) {
     toast.error(err?.response?.data?.error || err?.message || '出发失败')
+  }
+  finally {
+    operatingKey.value = ''
   }
 }
 
@@ -375,6 +401,7 @@ function setBuyNum(goodsId: number, val: unknown) {
 }
 
 async function executeBuy(goods: PetTravelGoods, num: number, confirmDiamond: boolean) {
+  operatingKey.value = `buy:${goods.goodsId}`
   try {
     const res = await travelStore.buyGoods({
       goodsId: goods.goodsId,
@@ -387,6 +414,9 @@ async function executeBuy(goods: PetTravelGoods, num: number, confirmDiamond: bo
   }
   catch (err: any) {
     toast.error(err?.response?.data?.error || err?.message || '购买失败')
+  }
+  finally {
+    operatingKey.value = ''
   }
 }
 
@@ -473,15 +503,18 @@ onMounted(() => {
             <span class="i-carbon-renew mr-1" />
             刷新状态
           </BaseButton>
-          <BaseButton size="sm" variant="primary" :loading="operating" :disabled="!connected" @click="handleOperateAuto">
+          <BaseButton size="sm" variant="primary" :loading="isBusy('auto')" :disabled="!connected" @click="handleOperateAuto">
             <span class="i-carbon-play mr-1" />
             立即执行一轮
           </BaseButton>
         </div>
       </div>
 
-      <div v-if="error" class="index-heading border border-red-200 rounded bg-red-50 px-3 py-2 text-xs text-red-600 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300">
-        {{ error }}
+      <div v-if="error" role="alert" class="index-heading flex flex-wrap items-center justify-between gap-2 border border-rose-300/70 rounded-xl bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-800 dark:border-rose-500/40 dark:text-rose-200">
+        <span>{{ error }}</span>
+        <BaseButton size="sm" variant="secondary" :loading="loading" @click="loadOverview(true)">
+          重试
+        </BaseButton>
       </div>
 
       <div class="pet-tabs section-index flex flex-wrap gap-2">
@@ -533,60 +566,66 @@ onMounted(() => {
       <template v-else>
         <!-- 子标签 1：出行概览 -->
         <div v-if="subTab === 'main'" class="module-card space-y-4">
-          <!-- 顶部当前状态栏 -->
-          <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <div class="border border-gray-200 rounded-lg bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900/30">
-              <div class="text-xs text-gray-500 dark:text-gray-400">
-                当前状态
+          <!-- 顶部行程焦点卡（bolder：行程倒计时成为视觉重心） -->
+          <div class="ui-subtle-panel border border-[var(--theme-primary)]/25 p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs text-[var(--accent-ink)] font-semibold">
+                    {{ view.activePhaseName }}
+                  </span>
+                  <span v-if="view.activeDog" class="text-base text-[var(--theme-text)] font-bold">
+                    {{ view.activeDog.name }}
+                  </span>
+                  <span v-if="view.partner" class="inline-flex items-center gap-1 rounded-full bg-sky-500/14 px-2 py-0.5 text-xs text-sky-800 dark:text-sky-200">
+                    <span class="i-carbon-friendship text-xs" />
+                    结伴：{{ view.partner.name || `好友#${view.partner.gid}` }}
+                    <template v-if="view.partner.roleName"> · {{ view.partner.roleName }}</template>
+                  </span>
+                </div>
+                <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--text-secondary)]">
+                  <span>食物：{{ view.luggage.food ? `${view.luggage.food.name}×${view.luggage.food.count}` : '未放置' }}</span>
+                  <span>玩具：{{ view.luggage.toy ? `${view.luggage.toy.name}×${view.luggage.toy.count}` : '未放置' }}</span>
+                </div>
               </div>
-              <div class="mt-1 flex items-center gap-2 text-base text-gray-900 font-semibold dark:text-gray-100">
-                <span>{{ view.activePhaseName }}</span>
-                <span v-if="view.activeDog" class="text-xs text-amber-600 dark:text-amber-400">
-                  ({{ view.activeDog.name }})
-                </span>
-              </div>
-              <div v-if="liveRemainSec > 0" class="mt-1 text-xs text-emerald-600 dark:text-emerald-400">
-                剩余时间：{{ formatDuration(liveRemainSec) }}
-              </div>
-              <div v-if="view.partner" class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-blue-700 dark:text-blue-300">
-                <span class="i-carbon-friendship text-sm" />
-                <span>结伴搭档：{{ view.partner.name || `好友#${view.partner.gid}` }}</span>
-                <span v-if="view.partner.roleName" class="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] dark:bg-blue-900/40">
-                  {{ view.partner.roleName }}
-                </span>
+
+              <div class="text-right">
+                <div class="text-[11px] text-[var(--muted-text)]">
+                  {{ liveRemainSec > 0 ? '本段剩余倒计时' : '待处理奖励' }}
+                </div>
+                <div v-if="liveRemainSec > 0" class="mt-0.5 text-2xl text-[var(--accent-ink)] font-bold tabular-nums tracking-tight">
+                  {{ formatDuration(liveRemainSec) }}
+                </div>
+                <div v-else class="mt-1 flex flex-wrap justify-end gap-2">
+                  <BaseButton v-if="view.hasPendingInitial" size="sm" variant="primary" :loading="isBusy('initial')" @click="handleClaimInitial">
+                    领初始物资
+                  </BaseButton>
+                  <BaseButton v-if="view.hasPendingSettle" size="sm" variant="success" :loading="isBusy('settle')" @click="handleClaimSettle">
+                    领归来结算
+                  </BaseButton>
+                  <span v-if="!view.hasPendingInitial && !view.hasPendingSettle && view.letters.length === 0" class="text-xs text-[var(--muted-text)]">
+                    空闲待命 · 暂无待领奖励
+                  </span>
+                  <span v-else-if="view.letters.length > 0" class="text-xs text-amber-700 font-medium dark:text-amber-300">
+                    {{ view.letters.length }} 封未领信件
+                  </span>
+                </div>
               </div>
             </div>
 
-            <div class="border border-gray-200 rounded-lg bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900/30">
-              <div class="text-xs text-gray-500 dark:text-gray-400">
-                当前行囊配置
+            <div v-if="liveRemainSec > 0" class="flex flex-wrap items-center gap-2 border-t border-[var(--surface-border)] pt-2.5">
+              <div class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-black/8 dark:bg-white/10">
+                <div class="h-full w-2/3 rounded-full bg-[var(--theme-primary)]" />
               </div>
-              <div class="mt-1 text-sm text-gray-800 dark:text-gray-200">
-                食物：{{ view.luggage.food ? `${view.luggage.food.name}×${view.luggage.food.count}` : '未放置' }}
-              </div>
-              <div class="mt-0.5 text-sm text-gray-800 dark:text-gray-200">
-                玩具：{{ view.luggage.toy ? `${view.luggage.toy.name}×${view.luggage.toy.count}` : '未放置' }}
-              </div>
-            </div>
-
-            <div class="border border-gray-200 rounded-lg bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900/30">
-              <div class="text-xs text-gray-500 dark:text-gray-400">
-                待处理奖励
-              </div>
-              <div class="mt-1 flex flex-wrap gap-2">
-                <BaseButton v-if="view.hasPendingInitial" size="sm" variant="primary" :loading="operating" @click="handleClaimInitial">
-                  领初始物资
-                </BaseButton>
-                <BaseButton v-if="view.hasPendingSettle" size="sm" variant="success" :loading="operating" @click="handleClaimSettle">
-                  领归来结算
-                </BaseButton>
-                <span v-if="!view.hasPendingInitial && !view.hasPendingSettle && view.letters.length === 0" class="text-xs text-gray-500 dark:text-gray-400">
-                  暂无待领奖励
-                </span>
-                <span v-else-if="view.letters.length > 0" class="text-xs text-amber-600 dark:text-amber-400">
-                  {{ view.letters.length }} 封未领信件
-                </span>
-              </div>
+              <BaseButton v-if="view.hasPendingInitial" size="sm" variant="primary" :loading="isBusy('initial')" @click="handleClaimInitial">
+                领初始物资
+              </BaseButton>
+              <BaseButton v-if="view.hasPendingSettle" size="sm" variant="success" :loading="isBusy('settle')" @click="handleClaimSettle">
+                领归来结算
+              </BaseButton>
+              <span v-if="view.letters.length > 0" class="text-xs text-amber-700 font-medium dark:text-amber-300">
+                {{ view.letters.length }} 封未领信件
+              </span>
             </div>
           </div>
 
@@ -690,7 +729,7 @@ onMounted(() => {
                   class="w-full"
                   variant="primary"
                   size="sm"
-                  :loading="operating"
+                  :loading="isBusy('depart')"
                   :disabled="!connected || !selectedDogId || !selectedFoodId || !!view.activeDog"
                   @click="handleManualDepart"
                 >
@@ -718,7 +757,7 @@ onMounted(() => {
                     奖励：{{ letter.items.map(i => `${i.name}×${i.count}`).join('、') || '无道具' }}
                   </div>
                 </div>
-                <BaseButton size="sm" variant="primary" :loading="operating" @click="handleClaimLetter(letter.uid)">
+                <BaseButton size="sm" variant="primary" :loading="isBusy(`letter:${letter.uid}`)" @click="handleClaimLetter(letter.uid)">
                   领取
                 </BaseButton>
               </div>
@@ -854,12 +893,14 @@ onMounted(() => {
                 </span>
               </div>
               <div class="flex items-center gap-2">
-                <input
-                  v-model="inviteFriendSearch"
-                  type="text"
-                  placeholder="搜索好友昵称/GID"
-                  class="w-44 border border-gray-300 rounded px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-700"
-                >
+                <div class="w-48">
+                  <BaseInput
+                    v-model="inviteFriendSearch"
+                    size="sm"
+                    placeholder="搜索好友昵称/GID"
+                    clearable
+                  />
+                </div>
                 <BaseButton
                   v-if="selectedInviteGids.length > 0"
                   size="sm"
@@ -968,19 +1009,21 @@ onMounted(() => {
                   </p>
                 </div>
                 <div class="mt-3 flex items-center gap-2">
-                  <input
-                    :value="getBuyNum(goods.goodsId)"
-                    type="number"
-                    min="1"
-                    max="99"
-                    class="w-16 border border-gray-300 rounded px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-700"
-                    @input="setBuyNum(goods.goodsId, ($event.target as HTMLInputElement).value)"
-                  >
+                  <div class="w-20">
+                    <BaseInput
+                      :model-value="getBuyNum(goods.goodsId)"
+                      type="number"
+                      size="sm"
+                      :min="1"
+                      :max="99"
+                      @update:model-value="val => setBuyNum(goods.goodsId, val)"
+                    />
+                  </div>
                   <BaseButton
                     size="sm"
                     variant="primary"
                     class="flex-1"
-                    :loading="operating"
+                    :loading="isBusy(`buy:${goods.goodsId}`)"
                     :disabled="!connected || !goods.unlocked || goods.soldOut"
                     @click="handleClickBuy(goods)"
                   >
@@ -1017,19 +1060,21 @@ onMounted(() => {
                   </p>
                 </div>
                 <div class="mt-3 flex items-center gap-2">
-                  <input
-                    :value="getBuyNum(goods.goodsId)"
-                    type="number"
-                    min="1"
-                    max="99"
-                    class="w-16 border border-gray-300 rounded px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-700"
-                    @input="setBuyNum(goods.goodsId, ($event.target as HTMLInputElement).value)"
-                  >
+                  <div class="w-20">
+                    <BaseInput
+                      :model-value="getBuyNum(goods.goodsId)"
+                      type="number"
+                      size="sm"
+                      :min="1"
+                      :max="99"
+                      @update:model-value="val => setBuyNum(goods.goodsId, val)"
+                    />
+                  </div>
                   <BaseButton
                     size="sm"
                     variant="secondary"
                     class="flex-1"
-                    :loading="operating"
+                    :loading="isBusy(`buy:${goods.goodsId}`)"
                     :disabled="!connected || !goods.unlocked || goods.soldOut"
                     @click="handleClickBuy(goods)"
                   >
