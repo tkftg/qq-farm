@@ -189,11 +189,22 @@ const recipeAllSlots = computed(() => {
   return [...(slots.main || []), ...(slots.side || [])]
 })
 
-const masteredDishes = computed(() => {
+function resolveRecipeUnlockLevel(r: { unlockLevel?: number, cond?: string }) {
+  const lv = Number(r.unlockLevel || 0)
+  if (lv > 0)
+    return lv
+  const m = String(r.cond || '').match(/(\d+)/)
+  return m ? (Number.parseInt(m[1]!, 10) || 0) : 0
+}
+
+const sortedRecipes = computed(() => {
   return (recipes.value?.recipes || [])
-    .filter(r => r.state === 2)
     .slice()
-    .sort((a, b) => (Number(b.unlockLevel || 0) - Number(a.unlockLevel || 0)) || (b.proficiency - a.proficiency) || (b.dishId - a.dishId))
+    .sort((a, b) => (resolveRecipeUnlockLevel(b) - resolveRecipeUnlockLevel(a)) || (b.proficiency - a.proficiency) || (b.dishId - a.dishId))
+})
+
+const masteredDishes = computed(() => {
+  return sortedRecipes.value.filter(r => r.state === 2)
 })
 
 async function loadTab(tab: SubTabKey) {
@@ -1503,11 +1514,11 @@ onMounted(() => {
 
         <div class="module-card">
           <h4 class="mb-3 text-sm text-[var(--theme-text)] font-semibold">
-            菜谱列表 ({{ recipes?.recipes?.length || 0 }})
+            菜谱列表 ({{ sortedRecipes.length }})
           </h4>
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div
-              v-for="r in (recipes?.recipes || [])"
+              v-for="r in sortedRecipes"
               :key="r.dishId"
               class="ui-subtle-panel flex items-center justify-between gap-2 px-3 py-2 text-xs"
             >

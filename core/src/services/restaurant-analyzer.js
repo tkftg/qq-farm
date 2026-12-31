@@ -458,7 +458,7 @@ function buildRecipesView(recipeOverview, dishSlots, nowMs = Date.now()) {
                 }
                 : null,
         };
-    }).filter(r => r.dishId > 0).sort((a, b) => a.dishId - b.dishId);
+    }).filter(r => r.dishId > 0).sort((a, b) => (b.unlockLevel - a.unlockLevel) || (b.proficiency - a.proficiency) || (b.dishId - a.dishId));
 
     return {
         cuisineId,
