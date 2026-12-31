@@ -207,6 +207,116 @@ const masteredDishes = computed(() => {
   return sortedRecipes.value.filter(r => r.state === 2)
 })
 
+// 菜谱列表筛选与分页状态
+const recipeSearch = ref('')
+const recipeCuisineFilter = ref<string>('all')
+const recipeTypeFilter = ref<'all' | '主餐' | '配餐'>('all')
+const recipePage = ref(1)
+const recipePageSize = ref(12)
+
+const cuisineNameMap = computed(() => {
+  const map = new Map<number, string>()
+  for (const c of cuisineOptions)
+    map.set(c.id, c.name)
+  for (const c of (recipes.value?.availableCuisines || []))
+    map.set(c.id, c.name)
+  return map
+})
+
+function getRecipeCuisineLabel(cuisineId?: number) {
+  const id = Number(cuisineId || 0)
+  if (id <= 0)
+    return '通用'
+  return cuisineNameMap.value.get(id) || `菜系#${id}`
+}
+
+const recipeCuisineFilterOptions = computed(() => {
+  const list = recipes.value?.availableCuisines?.length ? recipes.value.availableCuisines : cuisineOptions
+  return [
+    { label: '全部菜系', value: 'all' },
+    { label: '通用', value: '0' },
+    ...list.map(c => ({ label: c.name, value: String(c.id) })),
+  ]
+})
+
+const recipeTypeFilterOptions = [
+  { label: '全部类型', value: 'all' },
+  { label: '主餐', value: '主餐' },
+  { label: '配餐', value: '配餐' },
+]
+
+const recipePageSizeOptions = [
+  { label: '12 条/页', value: 12 },
+  { label: '24 条/页', value: 24 },
+  { label: '48 条/页', value: 48 },
+]
+
+const hasActiveRecipeFilter = computed(() =>
+  Boolean(recipeSearch.value.trim())
+  || recipeCuisineFilter.value !== 'all'
+  || recipeTypeFilter.value !== 'all',
+)
+
+const filteredRecipes = computed(() => {
+  const kw = recipeSearch.value.trim().toLowerCase()
+  const cuisineVal = recipeCuisineFilter.value
+  const typeVal = recipeTypeFilter.value
+  return sortedRecipes.value.filter((r) => {
+    if (cuisineVal !== 'all' && String(Number(r.cuisineId || 0)) !== cuisineVal)
+      return false
+    if (typeVal !== 'all' && (r.dishType || '') !== typeVal)
+      return false
+    if (kw) {
+      const name = String(r.dishName || '').toLowerCase()
+      const idStr = String(r.dishId || '')
+      const cond = String(r.cond || '').toLowerCase()
+      if (!name.includes(kw) && !idStr.includes(kw) && !cond.includes(kw))
+        return false
+    }
+    return true
+  })
+})
+
+const recipeTotalPages = computed(() =>
+  Math.max(1, Math.ceil(filteredRecipes.value.length / Math.max(1, recipePageSize.value))),
+)
+
+const pagedRecipes = computed(() => {
+  const safePage = Math.min(Math.max(1, recipePage.value), recipeTotalPages.value)
+  const start = (safePage - 1) * recipePageSize.value
+  return filteredRecipes.value.slice(start, start + recipePageSize.value)
+})
+
+const recipePageRangeText = computed(() => {
+  const total = filteredRecipes.value.length
+  if (total === 0)
+    return '共 0 条'
+  const safePage = Math.min(Math.max(1, recipePage.value), recipeTotalPages.value)
+  const start = (safePage - 1) * recipePageSize.value + 1
+  const end = Math.min(total, safePage * recipePageSize.value)
+  return `第 ${start}–${end} 条，共 ${total} 条`
+})
+
+function resetRecipeFilters() {
+  recipeSearch.value = ''
+  recipeCuisineFilter.value = 'all'
+  recipeTypeFilter.value = 'all'
+  recipePage.value = 1
+}
+
+function goRecipePage(page: number) {
+  recipePage.value = Math.min(Math.max(1, page), recipeTotalPages.value)
+}
+
+watch([recipeSearch, recipeCuisineFilter, recipeTypeFilter, recipePageSize], () => {
+  recipePage.value = 1
+})
+
+watch(recipeTotalPages, (total) => {
+  if (recipePage.value > total)
+    recipePage.value = total
+})
+
 async function loadTab(tab: SubTabKey) {
   const accId = currentAccountId.value
   if (!accId)
@@ -714,6 +824,7 @@ watch(currentAccountId, (id) => {
   restaurantStore.clearRestaurantData()
   activeTab.value = resolveTabFromQuery()
   selectedBagTabId.value = 0
+  recipePage.value = 1
   dismissPreview.value = null
   resignPreview.value = null
   studyCandidatesHost.value = null
@@ -1512,23 +1623,85 @@ onMounted(() => {
           </div>
         </div>
 
-        <div class="module-card">
-          <h4 class="mb-3 text-sm text-[var(--theme-text)] font-semibold">
-            菜谱列表 ({{ sortedRecipes.length }})
-          </h4>
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div class="module-card space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-sm text-[var(--theme-text)] font-semibold tabular-nums">
+              菜谱列表 ({{ filteredRecipes.length }}<template v-if="hasActiveRecipeFilter"> / {{ sortedRecipes.length }}</template>)
+            </h4>
+            <span class="text-xs text-[var(--muted-text)] tabular-nums">
+              已按解锁等级倒序 · {{ recipePageRangeText }}
+            </span>
+          </div>
+
+          <!-- 菜谱查询栏：名称 / 菜系 / 主配餐 -->
+          <div class="ui-subtle-panel flex flex-wrap items-center gap-2.5 p-3">
+            <div class="min-w-44 flex-1 sm:max-w-60">
+              <BaseInput
+                v-model="recipeSearch"
+                size="sm"
+                placeholder="按菜品名称搜索..."
+                clearable
+              />
+            </div>
+            <div class="w-32">
+              <BaseSelect
+                v-model="recipeCuisineFilter"
+                size="sm"
+                :options="recipeCuisineFilterOptions"
+                :searchable="false"
+                :page-size="0"
+              />
+            </div>
+            <div class="w-28">
+              <BaseSelect
+                v-model="recipeTypeFilter"
+                size="sm"
+                :options="recipeTypeFilterOptions"
+                :searchable="false"
+                :page-size="0"
+              />
+            </div>
+            <div class="w-28">
+              <BaseSelect
+                v-model="recipePageSize"
+                size="sm"
+                :options="recipePageSizeOptions"
+                :searchable="false"
+                :page-size="0"
+              />
+            </div>
+            <BaseButton
+              v-if="hasActiveRecipeFilter"
+              size="sm"
+              variant="secondary"
+              @click="resetRecipeFilters"
+            >
+              清空筛选
+            </BaseButton>
+          </div>
+
+          <div v-if="!pagedRecipes.length" class="ui-subtle-panel flex flex-col items-center justify-center gap-2 py-8 text-center text-xs text-[var(--muted-text)]">
+            <span>{{ hasActiveRecipeFilter ? '没有符合筛选条件的菜谱' : '暂无菜谱数据' }}</span>
+            <BaseButton v-if="hasActiveRecipeFilter" size="sm" variant="secondary" @click="resetRecipeFilters">
+              重置查询条件
+            </BaseButton>
+          </div>
+
+          <div v-else class="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div
-              v-for="r in sortedRecipes"
+              v-for="r in pagedRecipes"
               :key="r.dishId"
               class="ui-subtle-panel flex items-center justify-between gap-2 px-3 py-2 text-xs"
             >
               <div>
-                <div class="font-medium text-[var(--theme-text)]">
-                  {{ r.dishName || `菜品 #${r.dishId}` }}
-                  <span v-if="r.dishType" class="ml-1 rounded bg-[var(--glass)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]">{{ r.dishType }}</span>
-                  · <span class="text-[var(--accent-ink)]">{{ r.stateLabel }}</span>
+                <div class="flex flex-wrap items-center gap-1 font-medium text-[var(--theme-text)]">
+                  <span>{{ r.dishName || `菜品 #${r.dishId}` }}</span>
+                  <span v-if="r.dishType" class="rounded bg-[var(--glass)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]">{{ r.dishType }}</span>
+                  <span class="rounded bg-[var(--glass)] px-1.5 py-0.5 text-[11px] text-[var(--muted-text)]">{{ getRecipeCuisineLabel(r.cuisineId) }}</span>
+                  <span>·</span>
+                  <span class="text-[var(--accent-ink)]">{{ r.stateLabel }}</span>
                 </div>
-                <div class="text-[var(--text-secondary)] tabular-nums">
+                <div class="mt-0.5 text-[var(--text-secondary)] tabular-nums">
                   熟练度 {{ r.proficiency }}
                   <span v-if="r.cond"> · {{ r.cond }}</span>
                   <span v-if="r.ingredientCount"> · 需试配{{ r.ingredientCount }}种食材</span>
@@ -1567,6 +1740,47 @@ onMounted(() => {
                   揭示配方
                 </BaseButton>
               </div>
+            </div>
+          </div>
+
+          <!-- 分页控件 -->
+          <div v-if="recipeTotalPages > 1" class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--surface-border)] pt-3 text-xs">
+            <span class="text-[var(--muted-text)] tabular-nums">
+              {{ recipePageRangeText }} · 第 {{ recipePage }} / {{ recipeTotalPages }} 页
+            </span>
+            <div class="flex items-center gap-1.5">
+              <BaseButton
+                size="sm"
+                variant="secondary"
+                :disabled="recipePage <= 1"
+                @click="goRecipePage(1)"
+              >
+                首页
+              </BaseButton>
+              <BaseButton
+                size="sm"
+                variant="secondary"
+                :disabled="recipePage <= 1"
+                @click="goRecipePage(recipePage - 1)"
+              >
+                上一页
+              </BaseButton>
+              <BaseButton
+                size="sm"
+                variant="secondary"
+                :disabled="recipePage >= recipeTotalPages"
+                @click="goRecipePage(recipePage + 1)"
+              >
+                下一页
+              </BaseButton>
+              <BaseButton
+                size="sm"
+                variant="secondary"
+                :disabled="recipePage >= recipeTotalPages"
+                @click="goRecipePage(recipeTotalPages)"
+              >
+                末页
+              </BaseButton>
             </div>
           </div>
         </div>
