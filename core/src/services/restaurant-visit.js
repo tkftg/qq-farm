@@ -86,24 +86,33 @@ async function checkFriendRestaurants(options = {}) {
     let studied = 0;
     let visited = 0;
 
+    const runInHostRestaurant = (hostGid, hostType, fn) => (
+        typeof api.withFriendRestaurantVisit === 'function'
+            ? api.withFriendRestaurantVisit(hostGid, hostType, fn)
+            : fn()
+    );
+
     // 1. 帮好友清垃圾
     if (wantClean) {
         for (const friend of candidates) {
             if (visited >= MAX_FRIENDS_PER_ROUND) break;
             if (!friend.restaurant.social || !friend.restaurant.social.can_clean_trash) continue;
             const gid = toNum(friend.gid);
+            const hostType = toNum(friend.host_type);
             visited += 1;
             try {
-                const viewReply = await api.getRestaurantVisitorView(gid, toNum(friend.host_type));
-                const trashes = (viewReply && viewReply.restaurant && viewReply.restaurant.social
-                    && Array.isArray(viewReply.restaurant.social.trashes))
-                    ? viewReply.restaurant.social.trashes
-                    : [];
-                const trashIds = trashes.map(t => toNum(t.trash_id)).filter(id => id > 0);
-                if (!trashIds.length) continue;
-                const cleanReply = await api.cleanTrash(gid, trashIds);
-                const cnt = toNum(cleanReply && cleanReply.cleaned_count) || trashIds.length;
-                cleaned += cnt;
+                await runInHostRestaurant(gid, hostType, async () => {
+                    const viewReply = await api.getRestaurantVisitorView(gid, hostType);
+                    const trashes = (viewReply && viewReply.restaurant && viewReply.restaurant.social
+                        && Array.isArray(viewReply.restaurant.social.trashes))
+                        ? viewReply.restaurant.social.trashes
+                        : [];
+                    const trashIds = trashes.map(t => toNum(t.trash_id)).filter(id => id > 0);
+                    if (!trashIds.length) return;
+                    const cleanReply = await api.cleanTrash(gid, trashIds);
+                    const cnt = toNum(cleanReply && cleanReply.cleaned_count) || trashIds.length;
+                    cleaned += cnt;
+                });
             } catch (err) {
                 if (!isTransientError(err)) {
                     logWarn('餐厅', `帮好友 ${friend.name || gid} 清理餐厅垃圾失败: ${err.message}`);
@@ -118,14 +127,17 @@ async function checkFriendRestaurants(options = {}) {
             if (visited >= MAX_FRIENDS_PER_ROUND) break;
             if (!friend.restaurant.social || !friend.restaurant.social.can_mooch) continue;
             const gid = toNum(friend.gid);
+            const hostType = toNum(friend.host_type);
             visited += 1;
             try {
-                const reply = await api.moochDish(gid);
-                const dishes = Array.isArray(reply && reply.dishes) ? reply.dishes : [];
-                const coin = toNum(reply && reply.coin);
-                if (dishes.length > 0 || coin > 0) {
-                    mooched += 1;
-                }
+                await runInHostRestaurant(gid, hostType, async () => {
+                    const reply = await api.moochDish(gid);
+                    const dishes = Array.isArray(reply && reply.dishes) ? reply.dishes : [];
+                    const coin = toNum(reply && reply.coin);
+                    if (dishes.length > 0 || coin > 0) {
+                        mooched += 1;
+                    }
+                });
             } catch (err) {
                 if (!isTransientError(err)) {
                     logWarn('餐厅', `去好友 ${friend.name || gid} 餐厅蹭饭失败: ${err.message}`);
@@ -143,21 +155,25 @@ async function checkFriendRestaurants(options = {}) {
             const gid = toNum(friend.gid);
             const hostType = toNum(friend.host_type);
             visited += 1;
+            let dispatched = false;
             try {
-                const candReply = await api.getStudyCandidates(gid, hostType);
-                const list = Array.isArray(candReply && candReply.candidates) ? candReply.candidates : [];
-                // 优先选本菜系且未满熟练度的菜品
-                const picked = list
-                    .filter(c => toNum(c.dish_id) > 0 && toNum(c.total_proficiency) < toNum(c.proficiency_cap))
-                    .sort((a, b) => Number(!!b.is_my_cuisine) - Number(!!a.is_my_cuisine)
-                        || toNum(b.preview && b.preview.expected_proficiency) - toNum(a.preview && a.preview.expected_proficiency))[0];
-                if (!picked) continue;
-                await api.dispatchStudy(gid, toNum(picked.dish_id), hostType);
-                studied += 1;
-                logVisit(`已派驻到好友 ${friend.name || gid} 餐厅学艺（${getDishName(picked.dish_id)}）`, {
-                    event: '餐厅派驻学艺', hostGid: gid, dishId: toNum(picked.dish_id),
+                await runInHostRestaurant(gid, hostType, async () => {
+                    const candReply = await api.getStudyCandidates(gid, hostType);
+                    const list = Array.isArray(candReply && candReply.candidates) ? candReply.candidates : [];
+                    // 优先选本菜系且未满熟练度的菜品
+                    const picked = list
+                        .filter(c => toNum(c.dish_id) > 0 && toNum(c.total_proficiency) < toNum(c.proficiency_cap))
+                        .sort((a, b) => Number(!!b.is_my_cuisine) - Number(!!a.is_my_cuisine)
+                            || toNum(b.preview && b.preview.expected_proficiency) - toNum(a.preview && a.preview.expected_proficiency))[0];
+                    if (!picked) return;
+                    await api.dispatchStudy(gid, toNum(picked.dish_id), hostType);
+                    studied += 1;
+                    dispatched = true;
+                    logVisit(`已派驻到好友 ${friend.name || gid} 餐厅学艺（${getDishName(picked.dish_id)}）`, {
+                        event: '餐厅派驻学艺', hostGid: gid, dishId: toNum(picked.dish_id),
+                    });
                 });
-                break;
+                if (dispatched) break;
             } catch (err) {
                 const code = extractCode(err);
                 if (code === api.RESTAURANT_ERROR_CODES.STUDY_LOCKED

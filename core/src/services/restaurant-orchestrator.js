@@ -2166,10 +2166,16 @@ async function doRestaurantSubAction(section, action, payload = {}) {
             throw new Error(`不支持的装修操作: ${action}`);
         }
         case 'study': {
+            const runInHostRestaurant = (hostGid, hostType, fn) => (
+                typeof api.withFriendRestaurantVisit === 'function'
+                    ? api.withFriendRestaurantVisit(hostGid, hostType, fn)
+                    : fn()
+            );
             if (action === 'candidates') {
                 const hostGid = toNum(payload.hostGid);
+                const hostType = toNum(payload.hostType) || 0;
                 if (hostGid <= 0) throw new Error('缺少有效的好友 hostGid');
-                const reply = await api.getStudyCandidates(hostGid, toNum(payload.hostType) || 0);
+                const reply = await runInHostRestaurant(hostGid, hostType, () => api.getStudyCandidates(hostGid, hostType));
                 const list = (Array.isArray(reply && reply.candidates) ? reply.candidates : []).map(c => ({
                     dishId: toNum(c.dish_id),
                     dishName: getDishName(c.dish_id),
@@ -2183,9 +2189,10 @@ async function doRestaurantSubAction(section, action, payload = {}) {
             }
             if (action === 'dispatch') {
                 const hostGid = toNum(payload.hostGid);
+                const hostType = toNum(payload.hostType) || 0;
                 const dishId = toNum(payload.dishId);
                 if (hostGid <= 0 || dishId <= 0) throw new Error('派驻学艺需提供 hostGid 与 dishId');
-                const reply = await api.dispatchStudy(hostGid, dishId, toNum(payload.hostType) || 0);
+                const reply = await runInHostRestaurant(hostGid, hostType, () => api.dispatchStudy(hostGid, dishId, hostType));
                 logRestaurant(`手动派驻到好友 #${hostGid} 餐厅学艺（${getDishName(dishId)}）`);
                 return { dispatchId: toNum(reply && reply.dispatch_id) };
             }

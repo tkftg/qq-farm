@@ -316,6 +316,10 @@ async function performLoad() {
     resolved.EnterHomesteadReply = newRoot.lookupType('gamepb.visitpb.EnterHomesteadReply');
     resolved.VisitLeaveRequest = newRoot.lookupType('gamepb.visitpb.LeaveRequest');
     resolved.VisitLeaveReply = newRoot.lookupType('gamepb.visitpb.LeaveReply');
+    resolved.VisitEnterSceneRequest = newRoot.lookupType('gamepb.visitpb.EnterSceneRequest');
+    resolved.VisitEnterSceneReply = newRoot.lookupType('gamepb.visitpb.EnterSceneReply');
+    resolved.VisitLeaveSceneRequest = newRoot.lookupType('gamepb.visitpb.LeaveSceneRequest');
+    resolved.VisitLeaveSceneReply = newRoot.lookupType('gamepb.visitpb.LeaveSceneReply');
     resolved.BriefDogInfo = newRoot.lookupType('gamepb.visitpb.BriefDogInfo');
     resolved.GetDogInfoRequest = newRoot.lookupType('gamepb.dogpb.GetDogInfoRequest');
     resolved.GetDogInfoReply = newRoot.lookupType('gamepb.dogpb.GetDogInfoReply');

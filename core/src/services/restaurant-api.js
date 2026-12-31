@@ -21,6 +21,7 @@ const SHOP_SERVICE = 'gamepb.shoppb.ShopService';
 const TASK_SERVICE = 'gamepb.taskpb.TaskService';
 const SHARE_SERVICE = 'gamepb.sharepb.ShareService';
 const FRIEND_SERVICE = 'gamepb.friendpb.FriendService';
+const VISIT_SERVICE = 'gamepb.visitpb.VisitService';
 const ITEM_SERVICE = 'gamepb.itempb.ItemService';
 const ACTIVITY_SERVICE = 'gamepb.activitypb.ActivityService';
 
@@ -1037,6 +1038,51 @@ async function getRestaurantFriends(options = {}) {
     return [...merged.values()];
 }
 
+/** 进入好友/NPC 餐厅场景（VisitService.EnterScene global_scene_id=3），服务端校验学艺/偷师前置条件 */
+async function enterRestaurantScene(hostGid, hostType = 0, reason = 2, options = {}) {
+    return sendRestaurantRequest(
+        VISIT_SERVICE, 'EnterScene',
+        types.VisitEnterSceneRequest, types.VisitEnterSceneReply,
+        {
+            host_gid: toLong(hostGid),
+            global_scene_id: RESTAURANT_SCENE_ID,
+            reason: Number(reason) || 2,
+            host_type: Number(hostType) || 0,
+        },
+        options
+    );
+}
+
+/** 离开好友/NPC 餐厅场景（VisitService.LeaveScene global_scene_id=3） */
+async function leaveRestaurantScene(hostGid, hostType = 0, options = {}) {
+    return sendRestaurantRequest(
+        VISIT_SERVICE, 'LeaveScene',
+        types.VisitLeaveSceneRequest, types.VisitLeaveSceneReply,
+        {
+            host_gid: toLong(hostGid),
+            global_scene_id: RESTAURANT_SCENE_ID,
+            host_type: Number(hostType) || 0,
+        },
+        options
+    );
+}
+
+/** 在「进入对方餐厅 → 执行回调 → 确保离开」的访问周期内执行好友/NPC 餐厅操作 */
+async function withFriendRestaurantVisit(hostGid, hostType, fn, options = {}) {
+    const gid = toNum(hostGid);
+    if (gid <= 0 || gid === selfGid()) {
+        return fn();
+    }
+    await enterRestaurantScene(gid, hostType, options.reason || 2, options);
+    try {
+        return await fn();
+    } finally {
+        try {
+            await leaveRestaurantScene(gid, hostType, options);
+        } catch { /* 离开异常不覆盖主流程结果 */ }
+    }
+}
+
 module.exports = {
     RESTAURANT_SERVICE,
     RESTAURANT_RECIPE_SERVICE,
@@ -1135,4 +1181,7 @@ module.exports = {
     reportRestaurantShare,
     claimRestaurantShareReward,
     getRestaurantFriends,
+    enterRestaurantScene,
+    leaveRestaurantScene,
+    withFriendRestaurantVisit,
 };

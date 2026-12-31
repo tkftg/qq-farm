@@ -837,3 +837,43 @@ test('QQ 端 getRestaurantFriends 在 GetAll 为空时通过 GetBriefInfo + 已�
     assert.equal(Boolean(fr.restaurant.study.can_study), true);
     assert.equal(Boolean(fr.restaurant.social.can_mooch), true);
 });
+
+test('withFriendRestaurantVisit 先调 VisitService.EnterScene(scene=3) 再执行业务，最后确保 LeaveScene', async () => {
+    await loadProto();
+    const seq = [];
+    delete require.cache[require.resolve(path.join(SRC, 'services', 'restaurant-api'))];
+    mockModule('services/scene-state', { canPlay: () => true });
+    mockModule('utils/network', {
+        getUserState: () => ({ gid: 10001, accountId: 'acc-visit-1' }),
+        sendMsgAsync: async (svc, method, payload) => {
+            seq.push(`${svc}.${method}`);
+            if (method === 'EnterScene') {
+                const req = types.VisitEnterSceneRequest.decode(payload);
+                assert.equal(Number(req.host_gid), 100001);
+                assert.equal(Number(req.global_scene_id), 3);
+                assert.equal(Number(req.reason), 2);
+                assert.equal(Number(req.host_type), 1);
+                return { body: types.VisitEnterSceneReply.encode(types.VisitEnterSceneReply.create({ global_scene_id: 3 })).finish() };
+            }
+            if (method === 'LeaveScene') {
+                const req = types.VisitLeaveSceneRequest.decode(payload);
+                assert.equal(Number(req.host_gid), 100001);
+                assert.equal(Number(req.global_scene_id), 3);
+                assert.equal(Number(req.host_type), 1);
+                return { body: types.VisitLeaveSceneReply.encode(types.VisitLeaveSceneReply.create({})).finish() };
+            }
+            throw new Error(`unexpected ${svc}.${method}`);
+        },
+    });
+    const rstApi = require(path.join(SRC, 'services', 'restaurant-api'));
+    const ret = await rstApi.withFriendRestaurantVisit(100001, 1, async () => {
+        seq.push('GetStudyCandidates');
+        return { ok: true };
+    });
+    assert.deepEqual(ret, { ok: true });
+    assert.deepEqual(seq, [
+        'gamepb.visitpb.VisitService.EnterScene',
+        'GetStudyCandidates',
+        'gamepb.visitpb.VisitService.LeaveScene',
+    ]);
+});
