@@ -533,3 +533,12 @@ test('自定义补菜阈值与主餐/配餐份数控制 + 面板视图美食金�
     }, null, { coin: 448383 });
     assert.equal(panelView.coin, 448383);
 });
+
+test('升档应用失败时前端透传采购错误并正确展示错误态而非吞错', () => {
+    const cardSrc = fs.readFileSync(path.join(WEB_SRC, 'components/restaurant/RestaurantSmartDecorCard.vue'), 'utf8');
+    const orchSrc = fs.readFileSync(path.resolve(__dirname, '../src/services/restaurant-orchestrator.js'), 'utf8');
+    assert.match(cardSrc, /res\.buyErrors/);
+    assert.match(cardSrc, /lastApplyTone/);
+    assert.match(orchSrc, /inRestaurantScene/);
+    assert.match(orchSrc, /loginGameScene\(api\.RESTAURANT_SCENE_ID\)/);
+});

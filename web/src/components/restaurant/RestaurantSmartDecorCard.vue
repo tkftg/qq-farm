@@ -113,6 +113,7 @@ const applying = ref(false)
 const savingConfig = ref(false)
 const previewResult = ref<SmartDecorPreviewResponse | null>(null)
 const lastApplyMessage = ref('')
+const lastApplyTone = ref<'success' | 'error'>('success')
 
 watch(
   () => props.decorConfig,
@@ -177,15 +178,23 @@ async function handlePreview() {
 async function handleApply() {
   applying.value = true
   lastApplyMessage.value = ''
+  lastApplyTone.value = 'success'
   try {
     const res = await props.onApply(buildPayload())
     if (res) {
+      const buyErrText = Array.isArray(res.buyErrors) && res.buyErrors.length
+        ? `采购失败：${res.buyErrors.join('；')}`
+        : ''
       if (res.applied) {
-        lastApplyMessage.value = `已按「${res.templateName || '官方模板'}」生效：采购 ${res.boughtCount || 0} 件（耗 ${res.totalCoinSpent || 0} 美食金币），新增摆放 ${res.addedFromInventoryCount || 0} 件、重排 ${res.movedCount || 0} 件，装扮分 ${res.beforeScore || 0} → ${res.afterScore || 0}（Lv.${res.afterDecorLevel || 0}）。`
+        const extraWarn = [buyErrText, res.saveError ? `保存布局异常：${res.saveError}` : ''].filter(Boolean).join('；')
+        lastApplyTone.value = extraWarn ? 'error' : 'success'
+        lastApplyMessage.value = `已按「${res.templateName || '官方模板'}」生效：采购 ${res.boughtCount || 0} 件（耗 ${res.totalCoinSpent || 0} 美食金币），新增摆放 ${res.addedFromInventoryCount || 0} 件、重排 ${res.movedCount || 0} 件，装扮分 ${res.beforeScore || 0} → ${res.afterScore || 0}（Lv.${res.afterDecorLevel || 0}）。${extraWarn ? `（${extraWarn}）` : ''}`
         previewResult.value = null
       }
       else {
-        lastApplyMessage.value = res.reason || res.saveError || '当前无需调整布局或未发生变更'
+        const errMsg = res.reason || buyErrText || (res.saveError ? `保存布局失败：${res.saveError}` : '')
+        lastApplyTone.value = errMsg ? 'error' : 'success'
+        lastApplyMessage.value = errMsg || '当前无需调整布局或未发生变更'
       }
     }
   }
@@ -328,7 +337,10 @@ async function handleApply() {
 
     <div
       v-if="lastApplyMessage"
-      class="border border-emerald-200 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-900/20 dark:text-emerald-200"
+      class="border rounded-lg px-3 py-2 text-xs"
+      :class="lastApplyTone === 'error'
+        ? 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/60 dark:bg-rose-900/20 dark:text-rose-200'
+        : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-900/20 dark:text-emerald-200'"
     >
       {{ lastApplyMessage }}
     </div>

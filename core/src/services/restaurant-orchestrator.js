@@ -15,7 +15,8 @@
  */
 
 const { toNum, log, logWarn } = require('../utils/utils');
-const { isConnected, getUserState } = require('../utils/network');
+const { isConnected, getUserState, getWs, loginGameScene, invalidateGameScene } = require('../utils/network');
+const { runExclusiveAutomationTask } = require('./automation-lock');
 const { getAutomation, isAutomationOn, getRestaurantDecorConfig, getRestaurantRestockConfig } = require('../models/store');
 const { types } = require('../utils/proto');
 const { recordEvent } = require('./daily-events');
@@ -1237,6 +1238,56 @@ async function previewSmartDecorPlan(payload = {}) {
     };
 }
 
+/**
+ * 切入餐厅全局场景（global_scene_id = 3）执行强依赖场景上下文的接口（如 ShopService.BuyGoods
+ * 购买 shop_id=9/10 餐厅家具与皮肤，避免农场场景 1 下触发 code=1004008 ShopSceneNotMatch），
+ * 执行结束后自动切回原场景。
+ */
+async function inRestaurantScene(run) {
+    const runDirectly = () => run();
+    const state = typeof getUserState === 'function' ? (getUserState() || {}) : {};
+    const socket = typeof getWs === 'function' ? getWs() : null;
+    const previous = Number(state.globalSceneId) || 1;
+    if (!socket || typeof loginGameScene !== 'function' || previous === api.RESTAURANT_SCENE_ID) {
+        return runDirectly();
+    }
+
+    return runExclusiveAutomationTask('restaurant.scene', async () => {
+        const curState = typeof getUserState === 'function' ? (getUserState() || {}) : {};
+        const curSocket = typeof getWs === 'function' ? getWs() : null;
+        const prevScene = Number(curState.globalSceneId) || 1;
+        const shouldEnter = !!curSocket && prevScene !== api.RESTAURANT_SCENE_ID;
+        let entered = false;
+        try {
+            if (shouldEnter) {
+                try {
+                    await loginGameScene(api.RESTAURANT_SCENE_ID);
+                    entered = true;
+                } catch (err) {
+                    const code = extractServerErrorCode(err);
+                    if (code === api.RESTAURANT_ERROR_CODES.SCENE_LOCKED || /还未解锁/.test(String(err && err.message))) {
+                        logWarn('餐厅', `切入餐厅场景失败（${err.message}），尝试直连执行`);
+                    } else {
+                        throw err;
+                    }
+                }
+            }
+            return await run();
+        } finally {
+            if (entered && typeof getWs === 'function' && getWs() === curSocket) {
+                try {
+                    await loginGameScene(prevScene);
+                } catch (err) {
+                    logWarn('餐厅', `餐厅操作结束后恢复原场景 ${prevScene} 失败：${err.message}`);
+                    if (typeof invalidateGameScene === 'function') {
+                        invalidateGameScene('餐厅操作结束后场景恢复未确认，需要重新登录');
+                    }
+                }
+            }
+        }
+    });
+}
+
 async function applySmartDecorPlan(payload = {}, { auto = false } = {}) {
     const options = mergeDecorPlanOptions(payload);
     const [restRes, invRes, rewRes, coinBalance] = await Promise.all([
@@ -1273,19 +1324,63 @@ async function applySmartDecorPlan(payload = {}, { auto = false } = {}) {
         };
     }
 
-    // 第 1 步：按规划清单购买美食金币家具/皮肤
+    // 第 1 步：在餐厅场景（global_scene_id=3）下按规划清单购买美食金币家具/皮肤（规避 1004008 ShopSceneNotMatch）
     let boughtCount = 0;
     let totalCoinSpent = 0;
     const buyErrors = [];
-    for (const item of plan.purchasePlan) {
+    if (plan.purchasePlan.length > 0) {
         try {
-            await api.buyRestaurantShopGoods(item.goodsId, item.count, item.unitPrice);
-            boughtCount += item.count;
-            totalCoinSpent += item.totalPrice;
+            await inRestaurantScene(async () => {
+                for (const item of plan.purchasePlan) {
+                    try {
+                        await api.buyRestaurantShopGoods(item.goodsId, item.count, item.unitPrice);
+                        boughtCount += item.count;
+                        totalCoinSpent += item.totalPrice;
+                    } catch (err) {
+                        const msg = err && err.message ? err.message : String(err || '未知错误');
+                        buyErrors.push(`${item.name}: ${msg}`);
+                        logWarn('餐厅', `采购餐厅装扮「${item.name}」(#${item.goodsId} ×${item.count}, 单价 ${item.unitPrice}) 失败: ${msg}`);
+                        const code = extractServerErrorCode(err);
+                        if (code === api.RESTAURANT_ERROR_CODES.INSUFFICIENT_BALANCE
+                            || code === 1004008
+                            || isTransientNetworkError(err)) {
+                            break;
+                        }
+                    }
+                }
+            });
         } catch (err) {
-            buyErrors.push(`${item.name}: ${err.message}`);
-            break;
+            const msg = err && err.message ? err.message : String(err || '切入餐厅场景失败');
+            buyErrors.push(`切入餐厅场景失败: ${msg}`);
+            logWarn('餐厅', `采购餐厅装扮前切入餐厅场景失败: ${msg}`);
         }
+    }
+
+    // 若计划需要采购但全部采购失败，不再盲目重排布局（避免丢失分数且掩盖真实采购报错）
+    if (plan.purchasePlan.length > 0 && boughtCount === 0 && buyErrors.length > 0) {
+        const failReason = `采购失败：${buyErrors.join('；')}`;
+        logWarn('餐厅', `${auto ? '自动' : '手动'}按「${plan.template.name}」应用升档布局中止：${failReason}`, {
+            event: '餐厅升档布局失败',
+            templateId: plan.template.id,
+            buyErrors,
+        });
+        return {
+            applied: false,
+            reason: failReason,
+            boughtCount: 0,
+            totalCoinSpent: 0,
+            layoutSaved: false,
+            buyErrors,
+            saveError: '',
+            templateId: plan.template.id,
+            templateName: plan.template.name,
+            beforeScore: plan.summary.currentScore,
+            afterScore: plan.summary.currentScore,
+            beforeDecorLevel: plan.summary.currentLevel,
+            afterDecorLevel: plan.summary.currentLevel,
+            addedFromInventoryCount: 0,
+            movedCount: 0,
+        };
     }
 
     // 第 2 步：重新拉取最新餐厅与库存，使刚购入的家具获得服务端真实 instance_id，并按同一官方模板排布
@@ -1314,6 +1409,7 @@ async function applySmartDecorPlan(payload = {}, { auto = false } = {}) {
             layoutSaved = true;
         } catch (err) {
             saveError = err && err.message ? err.message : '保存布局失败';
+            logWarn('餐厅', `保存餐厅升档布局失败: ${saveError}`);
         }
     }
 
@@ -1325,20 +1421,33 @@ async function applySmartDecorPlan(payload = {}, { auto = false } = {}) {
     const afterScore = toNum(afterScoreObj.total_score) || finalPlan.summary.projectedScore;
     const afterDecorLevel = toNum(afterScoreObj.decor_level) || finalPlan.summary.currentLevel;
 
-    const summaryText = `${auto ? '自动' : '手动'}按「${plan.template.name}」应用升档布局：`
-        + `采购 ${boughtCount} 件（消耗 ${totalCoinSpent} 美食金币），`
-        + `新增摆放 ${finalPlan.summary.addedFromInventoryCount} 件、重排 ${finalPlan.summary.movedCount} 件，`
-        + `装扮分 ${plan.summary.currentScore} → ${afterScore}（Lv.${afterDecorLevel}）`;
+    const applied = boughtCount > 0 || layoutSaved;
+    const failReason = !applied
+        ? (buyErrors.length ? `采购失败：${buyErrors.join('；')}` : (saveError ? `保存布局失败：${saveError}` : '当前无需调整布局或未发生变更'))
+        : '';
+
+    const summaryParts = [
+        `${auto ? '自动' : '手动'}按「${plan.template.name}」应用升档布局：`,
+        `采购 ${boughtCount} 件（消耗 ${totalCoinSpent} 美食金币），`,
+        `新增摆放 ${finalPlan.summary.addedFromInventoryCount} 件、重排 ${finalPlan.summary.movedCount} 件，`,
+        `装扮分 ${plan.summary.currentScore} → ${afterScore}（Lv.${afterDecorLevel}）`,
+    ];
+    if (buyErrors.length) summaryParts.push(`；部分采购失败：${buyErrors.join('；')}`);
+    if (saveError) summaryParts.push(`；布局保存失败：${saveError}`);
+    const summaryText = summaryParts.join('');
     logRestaurant(summaryText, {
         event: '餐厅升档布局',
         templateId: plan.template.id,
         boughtCount,
         totalCoinSpent,
         layoutSaved,
+        buyErrors,
+        saveError,
     });
 
     return {
-        applied: boughtCount > 0 || layoutSaved,
+        applied,
+        reason: failReason,
         boughtCount,
         totalCoinSpent,
         layoutSaved,
@@ -2001,7 +2110,7 @@ async function doRestaurantSubAction(section, action, payload = {}) {
                 const num = Math.max(1, toNum(payload.num) || 1);
                 const price = Math.max(0, toNum(payload.price));
                 if (goodsId <= 0) throw new Error('缺少有效的家具商品 goodsId');
-                const reply = await api.buyRestaurantShopGoods(goodsId, num, price);
+                const reply = await inRestaurantScene(() => api.buyRestaurantShopGoods(goodsId, num, price));
                 logRestaurant(`购买餐厅装修商品 #${goodsId} x${num}`);
                 return { goods: reply && reply.goods, getItems: (reply && reply.get_items) || [], costItems: (reply && reply.cost_items) || [] };
             }
@@ -2146,6 +2255,8 @@ module.exports = {
     planRestockSlots,
     performRestock,
     canRunAutoRestockNow,
+    inRestaurantScene,
+    applySmartDecorPlan,
     autoTrialRecipe,
     researchRecipeWithAutoTrial,
     performRecipeResearch,

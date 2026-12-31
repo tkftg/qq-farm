@@ -283,8 +283,16 @@ async function handleApplySmartDecor(payload: Record<string, any>) {
     ...payload,
   })
   if (result) {
-    if (result.applied)
+    if (result.applied) {
       toast.success(`升档布局已按「${result.templateName || '官方模板'}」应用生效`)
+    }
+    else {
+      const errMsg = result.reason
+        || (Array.isArray(result.buyErrors) && result.buyErrors.length ? `采购失败：${result.buyErrors[0]}` : '')
+        || result.saveError
+      if (errMsg)
+        toast.error(errMsg)
+    }
     await Promise.all([
       restaurantStore.fetchRestaurant(currentAccountId.value),
       restaurantStore.fetchSubPanel(currentAccountId.value, 'build'),
