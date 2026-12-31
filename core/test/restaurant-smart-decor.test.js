@@ -11,7 +11,12 @@ const {
     getRoomBounds,
 } = require('../src/services/restaurant-layout-planner');
 const { SUB_ACTION_WHITELIST, RESTAURANT_OPS } = require('../src/controllers/admin-restaurant-routes');
-const { canRunAutoRestockNow } = require('../src/services/restaurant-orchestrator');
+const {
+    canRunAutoRestockNow,
+    selectDishesForEmptySlots,
+    planRestockSlots,
+} = require('../src/services/restaurant-orchestrator');
+const { buildPanelView } = require('../src/services/restaurant-analyzer');
 const store = require('../src/models/store');
 
 const WEB_SRC = path.resolve(__dirname, '../../web/src');
@@ -258,7 +263,8 @@ test('餐厅自动补菜支持巡查间隔冷却与北京时间起止时段控�
     assert.equal(typeof store.getRestaurantRestockConfig, 'function');
     const panelSrc = fs.readFileSync(path.join(WEB_SRC, 'components/RestaurantPanel.vue'), 'utf8');
     assert.match(panelSrc, /restaurantRestockConfig/);
-    assert.match(panelSrc, /保存补菜节奏/);
+    assert.match(panelSrc, /保存上菜与补菜策略/);
+    assert.match(panelSrc, /空槽位自动上菜/);
 });
 
 test('房间满位时支持自动买高密度家具顶替低密度旧家具，并在金币不足时精确测算金币缺口', () => {
@@ -385,4 +391,145 @@ test('买新换旧支持整块矩形平铺替换（3x2 低分地毯换 3 张 2x1
     assert.equal(plan.summary.projectedScore, 1012);
     assert.equal(plan.budget.totalCoinCost, 48000);
     assert.equal(plan.budget.estimatedExtraCoinNeeded, 0);
+});
+
+test('空槽位自动上菜：严格遵守主餐/配餐槽位上限并按解锁等级最高优先挑选不重复菜品', () => {
+    const recipeOverview = {
+        cuisine_id: 1,
+        recipes: {
+            1901001: { dish_id: 1901001, recipe_state: 2, proficiency: 99 }, // 酸辣土豆丝 主餐 Lv.1
+            1901005: { dish_id: 1901005, recipe_state: 2, proficiency: 10 }, // 虎皮青椒 主餐 Lv.9
+            1901008: { dish_id: 1901008, recipe_state: 2, proficiency: 5 },  // 炝黄瓜 主餐 Lv.15
+            1901009: { dish_id: 1901009, recipe_state: 1, proficiency: 0 },  // 未掌握（可研发），不得选中
+            1900001: { dish_id: 1900001, recipe_state: 2, proficiency: 50 }, // 白开水 配餐 Lv.2
+            1900405: { dish_id: 1900405, recipe_state: 2, proficiency: 20 }, // 绿茶 配餐 Lv.10
+            1900410: { dish_id: 1900410, recipe_state: 2, proficiency: 1 },  // 可乐 配餐 Lv.20
+        },
+    };
+    const emptyThreeMainTwoSide = {
+        main: [
+            { slotId: 1, unlocked: true, slotType: 1, dishId: 0 },
+            { slotId: 2, unlocked: true, slotType: 1, dishId: 0 },
+            { slotId: 3, unlocked: true, slotType: 1, dishId: 0 },
+        ],
+        side: [
+            { slotId: 4, unlocked: true, slotType: 2, dishId: 0 },
+            { slotId: 5, unlocked: true, slotType: 2, dishId: 0 },
+        ],
+    };
+
+    // 开关关闭时绝不自动上菜
+    assert.deepEqual(
+        selectDishesForEmptySlots(emptyThreeMainTwoSide, recipeOverview, {
+            autoFillEmptySlots: false, mainSlotLimit: 1, sideSlotLimit: 1,
+        }),
+        [],
+    );
+
+    // 3 个主餐槽位但只配 1 个上限 + 2 个配餐槽位配 1 个上限 -> 各只上 1 个且均为解锁等级最高
+    const pick1 = selectDishesForEmptySlots(emptyThreeMainTwoSide, recipeOverview, {
+        autoFillEmptySlots: true, mainSlotLimit: 1, sideSlotLimit: 1,
+    });
+    assert.equal(pick1.length, 2);
+    assert.equal(pick1[0].slotId, 1);
+    assert.equal(pick1[0].dishId, 1901008);
+    assert.equal(pick1[0].unlockLevel, 15);
+    assert.equal(pick1[1].slotId, 4);
+    assert.equal(pick1[1].dishId, 1900410);
+    assert.equal(pick1[1].unlockLevel, 20);
+
+    // 已有 1 个主餐槽位上架时，mainSlotLimit=1 不应再填充其余空槽
+    const oneOccupied = {
+        main: [
+            { slotId: 1, unlocked: true, slotType: 1, dishId: 1901008 },
+            { slotId: 2, unlocked: true, slotType: 1, dishId: 0 },
+            { slotId: 3, unlocked: true, slotType: 1, dishId: 0 },
+        ],
+        side: [
+            { slotId: 4, unlocked: true, slotType: 2, dishId: 1900410 },
+            { slotId: 5, unlocked: true, slotType: 2, dishId: 0 },
+        ],
+    };
+    assert.deepEqual(
+        selectDishesForEmptySlots(oneOccupied, recipeOverview, {
+            autoFillEmptySlots: true, mainSlotLimit: 1, sideSlotLimit: 1,
+        }),
+        [],
+    );
+
+    // mainSlotLimit=2 时只补第 2 个槽位，且自动跳过已上架的 1901008 选次高等级 1901005
+    const pick2 = selectDishesForEmptySlots(oneOccupied, recipeOverview, {
+        autoFillEmptySlots: true, mainSlotLimit: 2, sideSlotLimit: 0,
+    });
+    assert.equal(pick2.length, 1);
+    assert.equal(pick2[0].slotId, 2);
+    assert.equal(pick2[0].dishId, 1901005);
+    assert.equal(pick2[0].unlockLevel, 9);
+});
+
+test('自定义补菜阈值与主餐/配餐份数控制 + 面板视图美食金币透传', () => {
+    const dishSlots = {
+        restockRatioThreshold: 0.25,
+        main: [
+            { slotId: 1, unlocked: true, slotType: 1, dishId: 1901008, remaining: 40, capacity: 300 },
+            { slotId: 2, unlocked: true, slotType: 1, dishId: 1901005, remaining: 80, capacity: 300 },
+            { slotId: 3, unlocked: true, slotType: 1, dishId: 0, remaining: 0, capacity: 300 },
+        ],
+        side: [
+            { slotId: 4, unlocked: true, slotType: 2, dishId: 1900410, remaining: 10, capacity: 300 },
+            { slotId: 5, unlocked: true, slotType: 2, dishId: 1900405, remaining: 260, capacity: 300 },
+        ],
+    };
+
+    // 默认规则走一键补满 all=true（40/300 <= 25%, 10/300 <= 25%）
+    const defaultPlan = planRestockSlots(dishSlots, {
+        minStockThreshold: 0, mainRestockAmount: 0, sideRestockAmount: 0,
+    });
+    assert.equal(defaultPlan.useAll, true);
+    assert.deepEqual(defaultPlan.items.map(i => i.slotId), [1, 4]);
+
+    // 少于 50 份才补，主餐每次补 100 份、配餐每次补 80 份
+    const customPlan = planRestockSlots(dishSlots, {
+        minStockThreshold: 50, mainRestockAmount: 100, sideRestockAmount: 80,
+    });
+    assert.equal(customPlan.useAll, false);
+    assert.deepEqual(
+        customPlan.items.map(i => ({ slotId: i.slotId, count: i.count })),
+        [{ slotId: 1, count: 100 }, { slotId: 4, count: 80 }],
+    );
+
+    // 补菜份数超过剩余可补容量时自动截断到 capacity - remaining
+    const cappedPlan = planRestockSlots({
+        restockRatioThreshold: 0.25,
+        main: [{ slotId: 1, unlocked: true, slotType: 1, dishId: 1901008, remaining: 250, capacity: 300 }],
+        side: [],
+    }, { minStockThreshold: 260, mainRestockAmount: 100, sideRestockAmount: 0 });
+    assert.equal(cappedPlan.useAll, false);
+    assert.equal(cappedPlan.items.length, 1);
+    assert.equal(cappedPlan.items[0].count, 50);
+
+    // buildPanelView 正确透传美食金币 coin
+    const panelView = buildPanelView({
+        created: true,
+        status: 1,
+        label: '营业平稳',
+        profile: { name: '测试餐厅', level: 10, exp: 0, progress: null, createdAtMs: 0, characterId: 0 },
+        cuisine: {},
+        score: {},
+        expansion: {},
+        layout: {},
+        forecast: {},
+        offlineSettlement: {},
+        dishSlots: {},
+        orders: { openCount: 0, readyCount: 0, nextCheckoutAtMs: 0 },
+        social: { trashCount: 0, socialItemCount: 0, canCleanTrash: false, trashes: [], socialItems: [] },
+        staffs: [],
+        maxStaffs: 0,
+        learners: [],
+        employment: { hireState: 0, activeCount: 0, unclaimedWageIds: [], unclaimedRewardIds: [], unclaimedWages: [], unclaimedEmploymentRewards: [] },
+        tasks: null,
+        pendingTrustChecks: [],
+        study: {},
+    }, null, { coin: 448383 });
+    assert.equal(panelView.coin, 448383);
 });

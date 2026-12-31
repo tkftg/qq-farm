@@ -36,6 +36,7 @@ const {
     getCuisineName,
     getDishMeta,
     getDishName,
+    getDishUnlockLevel,
     getIngredientName,
     getLayoutSchemeName,
 } = require('./restaurant-analyzer');
@@ -519,32 +520,272 @@ function canRunAutoRestockNow(config, lastAtMs = 0, nowMs = Date.now()) {
     return { allowed: true, reason: '', nextAtMs: 0 };
 }
 
+/**
+ * 根据「空槽位自动上菜」配置与已掌握菜谱，挑选待上架的高等级菜品。
+ * - 主餐（slotType=1）仅从已掌握的 `dishType==='主餐'` 中挑；配餐（slotType=2）仅从 `dishType==='配餐'` 中挑；
+ * - 排序优先级：解锁等级降序 -> 熟练度降序 -> dishId 降序；
+ * - 严格不超过 `mainSlotLimit` / `sideSlotLimit`，且不与同类型已有菜槽重复上同一道菜；不会自动回收已有菜槽。
+ */
+function selectDishesForEmptySlots(dishSlots, recipeOverview, restockConfig) {
+    const cfg = restockConfig && typeof restockConfig === 'object' ? restockConfig : null;
+    if (!cfg || cfg.autoFillEmptySlots !== true) return [];
+    if (!dishSlots || !recipeOverview || !recipeOverview.recipes) return [];
+
+    const rawRecipes = typeof recipeOverview.recipes === 'object'
+        ? Object.values(recipeOverview.recipes)
+        : [];
+    const mainCandidates = [];
+    const sideCandidates = [];
+    for (const r of rawRecipes) {
+        const dishId = toNum(r && r.dish_id);
+        if (dishId <= 0 || toNum(r && r.recipe_state) !== api.RECIPE_STATE.MASTERED) continue;
+        const meta = getDishMeta(dishId);
+        if (!meta) continue;
+        const entry = {
+            dishId,
+            dishName: getDishName(dishId),
+            unlockLevel: getDishUnlockLevel(dishId),
+            proficiency: toNum(r && r.proficiency),
+        };
+        if (meta.dishType === '主餐') mainCandidates.push(entry);
+        else if (meta.dishType === '配餐') sideCandidates.push(entry);
+    }
+
+    const sortByHighestLevel = (a, b) => {
+        if (b.unlockLevel !== a.unlockLevel) return b.unlockLevel - a.unlockLevel;
+        if (b.proficiency !== a.proficiency) return b.proficiency - a.proficiency;
+        return b.dishId - a.dishId;
+    };
+    mainCandidates.sort(sortByHighestLevel);
+    sideCandidates.sort(sortByHighestLevel);
+
+    const planCategory = (slots, candidates, limitRaw, slotType, slotTypeLabel) => {
+        const limit = Math.max(0, Math.min(10, Math.floor(Number(limitRaw) || 0)));
+        if (limit <= 0 || !Array.isArray(slots) || !candidates.length) return [];
+        const unlocked = slots.filter(s => s && s.unlocked && toNum(s.slotId) > 0)
+            .sort((a, b) => toNum(a.slotId) - toNum(b.slotId));
+        const occupied = unlocked.filter(s => toNum(s.dishId) > 0);
+        const needCount = limit - occupied.length;
+        if (needCount <= 0) return [];
+        const emptySlots = unlocked.filter(s => toNum(s.dishId) <= 0);
+        if (!emptySlots.length) return [];
+
+        const usedDishIds = new Set(occupied.map(s => toNum(s.dishId)));
+        const assignments = [];
+        for (const slot of emptySlots) {
+            if (assignments.length >= needCount) break;
+            const pick = candidates.find(c => !usedDishIds.has(c.dishId));
+            if (!pick) break;
+            usedDishIds.add(pick.dishId);
+            assignments.push({
+                slotId: toNum(slot.slotId),
+                slotType,
+                slotTypeLabel,
+                dishId: pick.dishId,
+                dishName: pick.dishName,
+                unlockLevel: pick.unlockLevel,
+                proficiency: pick.proficiency,
+            });
+        }
+        return assignments;
+    };
+
+    return [
+        ...planCategory(dishSlots.main, mainCandidates, cfg.mainSlotLimit, 1, '主餐'),
+        ...planCategory(dishSlots.side, sideCandidates, cfg.sideSlotLimit, 2, '配餐'),
+    ];
+}
+
+/**
+ * 计算本轮自动补菜计划：
+ * - 手动 force 保持官方 all=true 行为；
+ * - 未设置自定义阈值/份数时继续走单次 all=true 高效路径；
+ * - 设置了 `minStockThreshold` 或 `mainRestockAmount` / `sideRestockAmount` 时，按槽位逐个精准补指定份数。
+ */
+function planRestockSlots(dishSlots, restockConfig, options = {}) {
+    const cfg = restockConfig && typeof restockConfig === 'object' ? restockConfig : {};
+    const mainSlots = Array.isArray(dishSlots && dishSlots.main) ? dishSlots.main : [];
+    const sideSlots = Array.isArray(dishSlots && dishSlots.side) ? dishSlots.side : [];
+    const fallbackNeeded = Array.isArray(dishSlots && dishSlots.restockNeededSlots)
+        ? dishSlots.restockNeededSlots
+        : [];
+    const allSlots = (mainSlots.length || sideSlots.length)
+        ? [...mainSlots, ...sideSlots]
+        : fallbackNeeded;
+    const ratioThreshold = Number(dishSlots && dishSlots.restockRatioThreshold) || 0.25;
+
+    if (options.force) {
+        const needed = fallbackNeeded.length
+            ? fallbackNeeded
+            : allSlots.filter(s => s && s.unlocked !== false && s.dishId > 0 && s.capacity > 0 && s.remaining < s.capacity);
+        return {
+            useAll: true,
+            items: needed.map(s => ({
+                slotId: s.slotId,
+                dishId: s.dishId,
+                dishName: s.dishName || getDishName(s.dishId),
+                slotType: s.slotType,
+                remaining: s.remaining,
+                capacity: s.capacity,
+                count: Math.max(0, s.capacity - s.remaining),
+            })).filter(it => it.count > 0),
+        };
+    }
+
+    const minStockThreshold = Math.max(0, Math.min(9999, Math.floor(Number(cfg.minStockThreshold) || 0)));
+    const mainRestockAmount = Math.max(0, Math.min(9999, Math.floor(Number(cfg.mainRestockAmount) || 0)));
+    const sideRestockAmount = Math.max(0, Math.min(9999, Math.floor(Number(cfg.sideRestockAmount) || 0)));
+    const hasCustomRule = minStockThreshold > 0 || mainRestockAmount > 0 || sideRestockAmount > 0;
+
+    const items = [];
+    for (const s of allSlots) {
+        if (!s || s.unlocked === false || s.dishId <= 0 || s.capacity <= 0 || s.remaining >= s.capacity) continue;
+        const shouldRestock = minStockThreshold > 0
+            ? (s.remaining <= 0 || s.remaining < minStockThreshold)
+            : (s.remaining <= 0 || (s.remaining / s.capacity) <= ratioThreshold);
+        if (!shouldRestock) continue;
+
+        const needFull = Math.max(0, s.capacity - s.remaining);
+        const customAmount = s.slotType === 2 ? sideRestockAmount : mainRestockAmount;
+        const count = customAmount > 0 ? Math.min(needFull, customAmount) : needFull;
+        if (count <= 0) continue;
+        items.push({
+            slotId: s.slotId,
+            dishId: s.dishId,
+            dishName: s.dishName || getDishName(s.dishId),
+            slotType: s.slotType,
+            remaining: s.remaining,
+            capacity: s.capacity,
+            count,
+        });
+    }
+
+    return {
+        useAll: !hasCustomRule,
+        items,
+    };
+}
+
+async function performAutoFillEmptySlots(analysis, options = {}) {
+    if (!analysis || !analysis.dishSlots) return 0;
+    const restockCfg = options.restockConfig
+        || (typeof getRestaurantRestockConfig === 'function' ? getRestaurantRestockConfig() : null);
+    if (!restockCfg || restockCfg.autoFillEmptySlots !== true) return 0;
+
+    const checkNeedsFill = (slots, limitRaw) => {
+        const limit = Math.max(0, Math.min(10, Math.floor(Number(limitRaw) || 0)));
+        if (limit <= 0 || !Array.isArray(slots)) return false;
+        const unlocked = slots.filter(s => s && s.unlocked);
+        const occupiedCount = unlocked.filter(s => toNum(s.dishId) > 0).length;
+        const emptyCount = unlocked.filter(s => toNum(s.dishId) <= 0).length;
+        return occupiedCount < limit && emptyCount > 0;
+    };
+
+    const mainNeeds = checkNeedsFill(analysis.dishSlots.main, restockCfg.mainSlotLimit);
+    const sideNeeds = checkNeedsFill(analysis.dishSlots.side, restockCfg.sideSlotLimit);
+    if (!mainNeeds && !sideNeeds) return 0;
+
+    let recipeOverview;
+    try {
+        recipeOverview = await api.getAllRecipeProgress();
+    } catch (err) {
+        if (!isTransientNetworkError(err)) {
+            logWarn('餐厅', `查询菜谱以自动上菜失败: ${err.message}`);
+        }
+        return 0;
+    }
+
+    const assignments = selectDishesForEmptySlots(analysis.dishSlots, recipeOverview, restockCfg);
+    if (!assignments.length) return 0;
+
+    let filled = 0;
+    for (const task of assignments) {
+        try {
+            const reply = await api.replaceDish(task.slotId, task.dishId);
+            filled += 1;
+            const updatedSlot = reply && reply.slot;
+            const targetList = task.slotType === 2 ? analysis.dishSlots.side : analysis.dishSlots.main;
+            const slotObj = Array.isArray(targetList)
+                ? targetList.find(s => toNum(s.slotId) === task.slotId)
+                : null;
+            if (slotObj) {
+                slotObj.dishId = toNum(updatedSlot && updatedSlot.dish_id) || task.dishId;
+                slotObj.dishName = getDishName(slotObj.dishId);
+                slotObj.remaining = updatedSlot && updatedSlot.remaining !== undefined
+                    ? toNum(updatedSlot.remaining)
+                    : 0;
+                slotObj.capacity = toNum(updatedSlot && updatedSlot.capacity) || slotObj.capacity || 300;
+                slotObj.ratio = slotObj.capacity > 0 ? Number((slotObj.remaining / slotObj.capacity).toFixed(3)) : 0;
+                slotObj.soldOut = slotObj.unlocked && slotObj.dishId > 0 && slotObj.remaining <= 0;
+                slotObj.lowStock = slotObj.unlocked && slotObj.dishId > 0 && slotObj.capacity > 0 && slotObj.ratio <= 0.25;
+                if (Array.isArray(analysis.dishSlots.restockNeededSlots)
+                    && !analysis.dishSlots.restockNeededSlots.some(s => toNum(s.slotId) === task.slotId)) {
+                    analysis.dishSlots.restockNeededSlots.push(slotObj);
+                    analysis.dishSlots.restockNeededCount = analysis.dishSlots.restockNeededSlots.length;
+                }
+            }
+            logRestaurant(`空槽自动上菜：${task.slotTypeLabel} #${task.slotId} 上架「${task.dishName}」(Lv.${task.unlockLevel})`, {
+                event: '餐厅自动上菜', slotId: task.slotId, dishId: task.dishId, unlockLevel: task.unlockLevel,
+            });
+            noteEvent('info', `餐厅${task.slotTypeLabel}自动上架 ${task.dishName}`);
+        } catch (err) {
+            if (!isTransientNetworkError(err)) {
+                logWarn('餐厅', `空槽 #${task.slotId} 自动上架「${task.dishName}」失败: ${err.message}`);
+            }
+        }
+    }
+    return filled;
+}
+
 async function performRestock(analysis, options = {}) {
-    if (!analysis) return 0;
+    if (!analysis || !analysis.dishSlots) return 0;
     const now = Date.now();
     if (!options.force && now < restockNoCoinUntilMs) return 0;
+    const restockCfg = options.restockConfig
+        || (typeof getRestaurantRestockConfig === 'function' ? getRestaurantRestockConfig() : null);
     if (!options.force) {
-        const restockCfg = typeof getRestaurantRestockConfig === 'function' ? getRestaurantRestockConfig() : null;
         const gate = canRunAutoRestockNow(restockCfg, lastRestockAtMs, now);
         if (!gate.allowed) return 0;
     }
-    const needed = analysis.dishSlots && Array.isArray(analysis.dishSlots.restockNeededSlots)
-        ? analysis.dishSlots.restockNeededSlots
-        : [];
-    if (!needed.length) return 0;
+
+    const plan = planRestockSlots(analysis.dishSlots, restockCfg, { force: !!options.force });
+    if (!plan.items.length) return 0;
 
     try {
-        const reply = await api.restockDish({ all: true });
-        lastRestockAtMs = Date.now();
-        const slots = Array.isArray(reply && reply.slots) ? reply.slots : [];
-        const costCoin = (Array.isArray(reply && reply.costs) ? reply.costs : [])
-            .reduce((sum, item) => sum + toNum(item && item.count), 0);
-        const count = slots.length || needed.length;
-        logRestaurant(`一键补菜完成（${count} 个菜槽${costCoin > 0 ? `，消耗 ${costCoin}` : ''}）`, {
-            event: '餐厅补菜', count, costCoin,
-        });
-        noteEvent('info', `餐厅一键补菜 ${count} 个菜槽`);
-        return count;
+        if (plan.useAll) {
+            const reply = await api.restockDish({ all: true });
+            lastRestockAtMs = Date.now();
+            const slots = Array.isArray(reply && reply.slots) ? reply.slots : [];
+            const costCoin = (Array.isArray(reply && reply.costs) ? reply.costs : [])
+                .reduce((sum, item) => sum + toNum(item && item.count), 0);
+            const count = slots.length || plan.items.length;
+            logRestaurant(`一键补菜完成（${count} 个菜槽${costCoin > 0 ? `，消耗 ${costCoin}` : ''}）`, {
+                event: '餐厅补菜', count, costCoin,
+            });
+            noteEvent('info', `餐厅一键补菜 ${count} 个菜槽`);
+            return count;
+        }
+
+        let restockedCount = 0;
+        let totalPortions = 0;
+        let totalCostCoin = 0;
+        for (const item of plan.items) {
+            const reply = await api.restockDish({
+                slot: { slotId: item.slotId, dishId: item.dishId, count: item.count },
+            });
+            restockedCount += 1;
+            totalPortions += item.count;
+            totalCostCoin += (Array.isArray(reply && reply.costs) ? reply.costs : [])
+                .reduce((sum, c) => sum + toNum(c && c.count), 0);
+        }
+        if (restockedCount > 0) {
+            lastRestockAtMs = Date.now();
+            logRestaurant(`按策略补菜完成（${restockedCount} 个菜槽，共补 ${totalPortions} 份${totalCostCoin > 0 ? `，消耗 ${totalCostCoin}` : ''}）`, {
+                event: '餐厅补菜', count: restockedCount, totalPortions, costCoin: totalCostCoin,
+            });
+            noteEvent('info', `餐厅补菜 ${restockedCount} 个菜槽（共 ${totalPortions} 份）`);
+        }
+        return restockedCount;
     } catch (err) {
         const code = extractServerErrorCode(err);
         if (code === api.RESTAURANT_ERROR_CODES.INSUFFICIENT_BALANCE || /不足/.test(String(err.message || ''))) {
@@ -553,7 +794,7 @@ async function performRestock(analysis, options = {}) {
             return 0;
         }
         if (!isTransientNetworkError(err)) {
-            logWarn('餐厅', `一键补菜失败: ${err.message}`);
+            logWarn('餐厅', `补菜失败: ${err.message}`);
         }
         return 0;
     }
@@ -1155,7 +1396,8 @@ async function runRestaurantOperation(opType = 'all', options = {}) {
     }
 
     const restaurant = reply && reply.restaurant;
-    const analysis = analyzeRestaurant(restaurant, {}, nowMs);
+    const restockCfg = typeof getRestaurantRestockConfig === 'function' ? getRestaurantRestockConfig() : null;
+    const analysis = analyzeRestaurant(restaurant, { restockConfig: restockCfg }, nowMs);
     if (!analysis.created) {
         notReadyUntilMs = nowMs + NOT_READY_BACKOFF_MS;
         if (nowMs - lastNotReadyLogAtMs >= NOT_READY_BACKOFF_MS) {
@@ -1190,8 +1432,16 @@ async function runRestaurantOperation(opType = 'all', options = {}) {
         if (n > 0) actions.push('clean');
     }
 
+    if (opType === 'all' && restockCfg && restockCfg.autoFillEmptySlots === true) {
+        const filled = await performAutoFillEmptySlots(analysis, { restockConfig: restockCfg });
+        if (filled > 0) actions.push('auto_fill_slots');
+    }
+
     if (want('restock', 'restaurant_restock', false)) {
-        const n = await performRestock(analysis, { force: !!options.force || opType === 'restock' });
+        const n = await performRestock(analysis, {
+            force: !!options.force || opType === 'restock',
+            restockConfig: restockCfg,
+        });
         if (n > 0) actions.push('restock');
     }
 
@@ -1318,17 +1568,20 @@ async function getRestaurantPanelData() {
     }
 
     // 并行读取补充信息（单项接口受限时容错降级，不阻断主面板）
-    const [employRes, recordsRes, recipeRes, taskRes, dispatchesRes, learnersRes] = await Promise.allSettled([
+    const [employRes, recordsRes, recipeRes, taskRes, dispatchesRes, learnersRes, bagRes] = await Promise.allSettled([
         api.getEmployOverview(),
         api.getEmploymentRecords(),
         api.getAllRecipeProgress(),
         api.getRestaurantTasks(),
         api.getStudyDispatches(),
         api.getHostLearners(),
+        api.getRestaurantBag(0),
     ]);
 
+    const restockCfg = typeof getRestaurantRestockConfig === 'function' ? getRestaurantRestockConfig() : null;
     const analysis = analyzeRestaurant(restaurant, {
         basic: getUserState(),
+        restockConfig: restockCfg,
         employOverview: employRes.status === 'fulfilled' ? employRes.value : null,
         employmentRecords: recordsRes.status === 'fulfilled' ? recordsRes.value : null,
         recipeOverview: recipeRes.status === 'fulfilled' ? recipeRes.value : null,
@@ -1337,7 +1590,8 @@ async function getRestaurantPanelData() {
         hostLearners: learnersRes.status === 'fulfilled' ? learnersRes.value : null,
     }, Date.now());
 
-    return buildPanelView(analysis, getRestaurantDailyState());
+    const coin = bagRes.status === 'fulfilled' ? extractCoinBalanceFromBag(bagRes.value) : null;
+    return buildPanelView(analysis, getRestaurantDailyState(), { coin });
 }
 
 /** 餐厅子面板按需查询（活动 / 任务 / 仓库 / 菜谱 / 工作 / 装修） */
@@ -1887,6 +2141,9 @@ module.exports = {
     isRestaurantAutomationEnabled,
     performCheckoutOrders,
     performClean,
+    performAutoFillEmptySlots,
+    selectDishesForEmptySlots,
+    planRestockSlots,
     performRestock,
     canRunAutoRestockNow,
     autoTrialRecipe,

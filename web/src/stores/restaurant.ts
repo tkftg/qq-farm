@@ -90,6 +90,7 @@ export interface RestaurantPanelData {
   created: boolean
   status?: number
   label: string
+  coin?: number | null
   error?: string
   profile?: {
     name: string
@@ -369,6 +370,7 @@ export interface RestaurantRecipesData {
     dishType?: string
     cuisineId?: number
     cond?: string
+    unlockLevel?: number
     researchCost?: string
     hintCost?: string
     ingredientCount?: number

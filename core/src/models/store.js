@@ -513,6 +513,12 @@ const DEFAULT_RESTAURANT_RESTOCK_CONFIG = {
     windowEnabled: false,
     windowStart: '08:00',
     windowEnd: '23:00',
+    minStockThreshold: 0,
+    mainRestockAmount: 0,
+    sideRestockAmount: 0,
+    autoFillEmptySlots: false,
+    mainSlotLimit: 1,
+    sideSlotLimit: 1,
 };
 
 function normalizeClockHHMM(raw, fallback) {
@@ -524,17 +530,26 @@ function normalizeClockHHMM(raw, fallback) {
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+function normalizeClampedInt(val, fallbackVal, min, max) {
+    const raw = val !== undefined && val !== null ? val : fallbackVal;
+    const num = Math.floor(Number(raw) || 0);
+    return Math.max(min, Math.min(max, num));
+}
+
 function normalizeRestaurantRestockConfig(raw, fallback = DEFAULT_RESTAURANT_RESTOCK_CONFIG) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const base = fallback && typeof fallback === 'object' ? fallback : DEFAULT_RESTAURANT_RESTOCK_CONFIG;
-    const intervalMinutes = src.intervalMinutes !== undefined && src.intervalMinutes !== null
-        ? Math.max(0, Math.min(1440, Math.floor(Number(src.intervalMinutes) || 0)))
-        : Math.max(0, Math.min(1440, Math.floor(Number(base.intervalMinutes) || 0)));
     return {
-        intervalMinutes,
+        intervalMinutes: normalizeClampedInt(src.intervalMinutes, base.intervalMinutes, 0, 1440),
         windowEnabled: src.windowEnabled !== undefined ? src.windowEnabled === true : base.windowEnabled === true,
         windowStart: normalizeClockHHMM(src.windowStart, base.windowStart || '08:00'),
         windowEnd: normalizeClockHHMM(src.windowEnd, base.windowEnd || '23:00'),
+        minStockThreshold: normalizeClampedInt(src.minStockThreshold, base.minStockThreshold, 0, 9999),
+        mainRestockAmount: normalizeClampedInt(src.mainRestockAmount, base.mainRestockAmount, 0, 9999),
+        sideRestockAmount: normalizeClampedInt(src.sideRestockAmount, base.sideRestockAmount, 0, 9999),
+        autoFillEmptySlots: src.autoFillEmptySlots !== undefined ? src.autoFillEmptySlots === true : base.autoFillEmptySlots === true,
+        mainSlotLimit: normalizeClampedInt(src.mainSlotLimit, base.mainSlotLimit !== undefined ? base.mainSlotLimit : 1, 0, 10),
+        sideSlotLimit: normalizeClampedInt(src.sideSlotLimit, base.sideSlotLimit !== undefined ? base.sideSlotLimit : 1, 0, 10),
     };
 }
 

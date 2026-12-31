@@ -301,6 +301,8 @@ const { data: restaurantData, bag: restaurantBag } = storeToRefs(restaurantStore
 
 const restaurantLevel = computed(() => Number(restaurantData.value?.profile?.level || 0))
 const restaurantCoinCount = computed(() => {
+  if (typeof restaurantData.value?.coin === 'number' && Number.isFinite(restaurantData.value.coin))
+    return restaurantData.value.coin
   const bagLists = [
     restaurantBag.value?.virtualItems,
     restaurantBag.value?.physicalItems,
@@ -1336,7 +1338,7 @@ watch(realtimeConnected, (v) => {
               {{ (status?.sessionPineconeGained || 0) > 0 ? '+' : '' }}{{ formatCouponAmount(status?.sessionPineconeGained || 0) }}
             </div>
           </div>
-          <div v-if="viewTab === 'restaurant'" class="min-w-0">
+          <div v-if="viewTab === 'restaurant' || (showRestaurant && restaurantData?.created)" class="min-w-0">
             <div class="flex items-center gap-2 text-xs text-gray-500">
               <div class="i-carbon-restaurant text-amber-500" />
               美食金币

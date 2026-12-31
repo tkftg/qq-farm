@@ -187,6 +187,12 @@ export interface RestaurantRestockConfig {
   windowEnabled: boolean
   windowStart: string
   windowEnd: string
+  minStockThreshold: number
+  mainRestockAmount: number
+  sideRestockAmount: number
+  autoFillEmptySlots: boolean
+  mainSlotLimit: number
+  sideSlotLimit: number
 }
 
 export interface SettingsState {
@@ -273,6 +279,12 @@ function createDefaultRestaurantRestockConfig(): RestaurantRestockConfig {
     windowEnabled: false,
     windowStart: '08:00',
     windowEnd: '23:00',
+    minStockThreshold: 0,
+    mainRestockAmount: 0,
+    sideRestockAmount: 0,
+    autoFillEmptySlots: false,
+    mainSlotLimit: 1,
+    sideSlotLimit: 1,
   }
 }
 

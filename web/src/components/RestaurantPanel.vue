@@ -128,7 +128,10 @@ const recipeAllSlots = computed(() => {
 })
 
 const masteredDishes = computed(() => {
-  return (recipes.value?.recipes || []).filter(r => r.state === 2)
+  return (recipes.value?.recipes || [])
+    .filter(r => r.state === 2)
+    .slice()
+    .sort((a, b) => (Number(b.unlockLevel || 0) - Number(a.unlockLevel || 0)) || (b.proficiency - a.proficiency) || (b.dishId - a.dishId))
 })
 
 async function loadTab(tab: SubTabKey) {
@@ -184,11 +187,17 @@ const currentDecorConfig = computed(() => {
   }
 })
 
-// 自动补菜节奏与时间范围配置
+// 自动补菜节奏、份数阈值与空槽自动上菜配置
 const restockIntervalMinutes = ref(0)
 const restockWindowEnabled = ref(false)
 const restockWindowStart = ref('08:00')
 const restockWindowEnd = ref('23:00')
+const restockMinStockThreshold = ref(0)
+const restockMainAmount = ref(0)
+const restockSideAmount = ref(0)
+const restockAutoFillEmpty = ref(false)
+const restockMainSlotLimit = ref(1)
+const restockSideSlotLimit = ref(1)
 const savingRestockConfig = ref(false)
 
 watch(
@@ -200,16 +209,28 @@ watch(
     restockWindowEnabled.value = cfg.windowEnabled === true
     restockWindowStart.value = cfg.windowStart || '08:00'
     restockWindowEnd.value = cfg.windowEnd || '23:00'
+    restockMinStockThreshold.value = Math.max(0, Math.min(9999, Number(cfg.minStockThreshold) || 0))
+    restockMainAmount.value = Math.max(0, Math.min(9999, Number(cfg.mainRestockAmount) || 0))
+    restockSideAmount.value = Math.max(0, Math.min(9999, Number(cfg.sideRestockAmount) || 0))
+    restockAutoFillEmpty.value = cfg.autoFillEmptySlots === true
+    restockMainSlotLimit.value = Math.max(0, Math.min(10, Number(cfg.mainSlotLimit ?? 1)))
+    restockSideSlotLimit.value = Math.max(0, Math.min(10, Number(cfg.sideSlotLimit ?? 1)))
   },
   { immediate: true, deep: true },
 )
 
 const restockRuleSummary = computed(() => {
   const parts: string[] = []
-  if (restockIntervalMinutes.value > 0)
-    parts.push(`每 ${restockIntervalMinutes.value} 分钟一轮`)
+  if (restockMinStockThreshold.value > 0)
+    parts.push(`少于 ${restockMinStockThreshold.value} 份补`)
   else
-    parts.push('按库存阈值实时补')
+    parts.push('官方默认 25% 阈值')
+  if (restockMainAmount.value > 0 || restockSideAmount.value > 0)
+    parts.push(`主${restockMainAmount.value > 0 ? `${restockMainAmount.value}份` : '补满'}/配${restockSideAmount.value > 0 ? `${restockSideAmount.value}份` : '补满'}`)
+  if (restockAutoFillEmpty.value)
+    parts.push(`空槽自动上(主${restockMainSlotLimit.value}/配${restockSideSlotLimit.value})`)
+  if (restockIntervalMinutes.value > 0)
+    parts.push(`每 ${restockIntervalMinutes.value} 分钟`)
   if (restockWindowEnabled.value)
     parts.push(`${restockWindowStart.value}-${restockWindowEnd.value}`)
   return parts.join(' · ')
@@ -227,10 +248,16 @@ async function handleSaveRestockConfig() {
         windowEnabled: restockWindowEnabled.value,
         windowStart: restockWindowStart.value || '08:00',
         windowEnd: restockWindowEnd.value || '23:00',
+        minStockThreshold: Math.max(0, Math.min(9999, Math.floor(Number(restockMinStockThreshold.value) || 0))),
+        mainRestockAmount: Math.max(0, Math.min(9999, Math.floor(Number(restockMainAmount.value) || 0))),
+        sideRestockAmount: Math.max(0, Math.min(9999, Math.floor(Number(restockSideAmount.value) || 0))),
+        autoFillEmptySlots: restockAutoFillEmpty.value,
+        mainSlotLimit: Math.max(0, Math.min(10, Math.floor(Number(restockMainSlotLimit.value) || 0))),
+        sideSlotLimit: Math.max(0, Math.min(10, Math.floor(Number(restockSideSlotLimit.value) || 0))),
       },
     })
     if (res.ok)
-      toast.success('自动补菜间隔与时间段已保存')
+      toast.success('自动上菜与补菜策略已保存')
     else
       toast.error(res.error || '保存补菜设置失败')
   }
@@ -585,7 +612,18 @@ onMounted(() => {
       />
 
       <div class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-5 sm:grid-cols-3">
+          <div class="rounded-lg bg-amber-50/70 p-3 dark:bg-amber-900/20">
+            <div class="text-xs text-amber-700 dark:text-amber-300">
+              美食金币
+            </div>
+            <div class="mt-1 text-base text-amber-600 font-bold dark:text-amber-400">
+              {{ typeof data.coin === 'number' ? data.coin.toLocaleString() : '—' }}
+              <span class="block text-xs text-emerald-600 font-normal dark:text-emerald-400">
+                +{{ (data.forecast?.coinPerHour || 0).toLocaleString() }} / 时
+              </span>
+            </div>
+          </div>
           <div class="rounded-lg bg-gray-50 p-3 dark:bg-gray-700/50">
             <div class="text-xs text-gray-500 dark:text-gray-400">
               餐厅等级 / 菜系
@@ -869,17 +907,100 @@ onMounted(() => {
             <BaseSwitch :model-value="isAutoOn('restaurant_auto_decor', false)" label="金币足够时自动按模板升档重排" @update:model-value="v => toggleRestaurantAuto('restaurant_auto_decor', v)" />
           </div>
 
-          <!-- 自动补菜节奏与时间范围控制 -->
-          <div class="mt-3 rounded-lg border border-amber-200/70 bg-amber-50/40 p-3 text-xs space-y-2.5 dark:border-amber-800/40 dark:bg-amber-900/10">
+          <!-- 自动上菜与补菜策略控制 -->
+          <div class="mt-3 rounded-lg border border-amber-200/70 bg-amber-50/40 p-3 text-xs space-y-3 dark:border-amber-800/40 dark:bg-amber-900/10">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="font-semibold text-amber-800 dark:text-amber-300">
-                自动补菜间隔与时段控制（仅限制后台自动补菜，手动点击「一键补菜」不受限）
+              <span class="text-amber-800 font-semibold dark:text-amber-300">
+                自动上菜与补菜策略（仅限制后台自动执行，手动点击「一键补菜」不受限）
               </span>
               <span class="text-[11px] text-gray-500 dark:text-gray-400">
                 当前规则：{{ restockRuleSummary }}
               </span>
             </div>
+
+            <!-- 补菜份数与阈值 -->
             <div class="flex flex-wrap items-center gap-3">
+              <label class="inline-flex items-center gap-1.5 text-gray-700 dark:text-gray-200">
+                <span>少于</span>
+                <input
+                  v-model.number="restockMinStockThreshold"
+                  type="number"
+                  min="0"
+                  max="9999"
+                  step="10"
+                  class="w-20 border border-gray-200 rounded bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                >
+                <span class="text-gray-500">份时自动补菜（0 = 官方默认 25%）</span>
+              </label>
+
+              <label class="inline-flex items-center gap-1.5 text-gray-700 dark:text-gray-200">
+                <span>主餐补菜数量</span>
+                <input
+                  v-model.number="restockMainAmount"
+                  type="number"
+                  min="0"
+                  max="9999"
+                  step="10"
+                  class="w-20 border border-gray-200 rounded bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                >
+                <span class="text-gray-500">份（0 = 补满）</span>
+              </label>
+
+              <label class="inline-flex items-center gap-1.5 text-gray-700 dark:text-gray-200">
+                <span>配餐补菜数量</span>
+                <input
+                  v-model.number="restockSideAmount"
+                  type="number"
+                  min="0"
+                  max="9999"
+                  step="10"
+                  class="w-20 border border-gray-200 rounded bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                >
+                <span class="text-gray-500">份（0 = 补满）</span>
+              </label>
+            </div>
+
+            <!-- 空槽位自动上菜（按最高等级优先） -->
+            <div class="flex flex-wrap items-center gap-3 border-t border-amber-200/50 pt-2.5 dark:border-amber-800/30">
+              <label class="inline-flex cursor-pointer items-center gap-1.5 text-gray-700 font-medium dark:text-gray-200">
+                <input v-model="restockAutoFillEmpty" type="checkbox" class="rounded">
+                <span>空槽位自动上菜（按已掌握菜谱最高等级优先）</span>
+              </label>
+
+              <template v-if="restockAutoFillEmpty">
+                <label class="inline-flex items-center gap-1.5 text-gray-700 dark:text-gray-200">
+                  <span>主餐最多上</span>
+                  <input
+                    v-model.number="restockMainSlotLimit"
+                    type="number"
+                    min="0"
+                    max="10"
+                    step="1"
+                    class="w-16 border border-gray-200 rounded bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                  >
+                  <span class="text-gray-500">个槽位</span>
+                </label>
+
+                <label class="inline-flex items-center gap-1.5 text-gray-700 dark:text-gray-200">
+                  <span>配餐最多上</span>
+                  <input
+                    v-model.number="restockSideSlotLimit"
+                    type="number"
+                    min="0"
+                    max="10"
+                    step="1"
+                    class="w-16 border border-gray-200 rounded bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                  >
+                  <span class="text-gray-500">个槽位</span>
+                </label>
+              </template>
+            </div>
+            <div v-if="restockAutoFillEmpty" class="text-[11px] text-gray-500 dark:text-gray-400">
+              例：有 3 个主餐槽位但只填 1，则只自动保持 1 个主餐有菜（挑解锁等级最高的未上架菜品），其余空槽留空；不会自动回收已有菜槽。
+            </div>
+
+            <!-- 巡查间隔与北京时间时段 -->
+            <div class="flex flex-wrap items-center gap-3 border-t border-amber-200/50 pt-2.5 dark:border-amber-800/30">
               <label class="inline-flex items-center gap-1.5 text-gray-700 dark:text-gray-200">
                 <span>巡查补菜间隔</span>
                 <input
@@ -888,7 +1009,7 @@ onMounted(() => {
                   min="0"
                   max="1440"
                   step="5"
-                  class="w-20 rounded border border-gray-200 bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                  class="w-20 border border-gray-200 rounded bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
                 >
                 <span class="text-gray-500">分钟（0 = 每轮按阈值实时补）</span>
               </label>
@@ -902,13 +1023,13 @@ onMounted(() => {
                 <input
                   v-model="restockWindowStart"
                   type="time"
-                  class="rounded border border-gray-200 bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                  class="border border-gray-200 rounded bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
                 >
                 <span class="text-gray-400">至</span>
                 <input
                   v-model="restockWindowEnd"
                   type="time"
-                  class="rounded border border-gray-200 bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                  class="border border-gray-200 rounded bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
                 >
               </div>
 
@@ -918,7 +1039,7 @@ onMounted(() => {
                 :loading="savingRestockConfig"
                 @click="handleSaveRestockConfig"
               >
-                保存补菜节奏
+                保存上菜与补菜策略
               </BaseButton>
             </div>
           </div>
@@ -1109,19 +1230,108 @@ onMounted(() => {
             </div>
           </div>
 
+          <!-- 自动上菜与补菜策略快捷配置（与「自动开关」页实时同步） -->
+          <div class="mt-3 rounded-lg border border-amber-200/70 bg-amber-50/40 p-3 text-xs space-y-2.5 dark:border-amber-800/40 dark:bg-amber-900/10">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-3">
+                <span class="text-amber-800 font-semibold dark:text-amber-300">自动上菜与补菜控制</span>
+                <BaseSwitch
+                  :model-value="isAutoOn('restaurant_restock', false)"
+                  label="自动补菜"
+                  @update:model-value="v => toggleRestaurantAuto('restaurant_restock', v)"
+                />
+                <label class="inline-flex cursor-pointer items-center gap-1.5 text-gray-700 font-medium dark:text-gray-200">
+                  <input v-model="restockAutoFillEmpty" type="checkbox" class="rounded">
+                  <span>空槽自动上最高等级菜</span>
+                </label>
+              </div>
+              <span class="text-[11px] text-gray-500 dark:text-gray-400">{{ restockRuleSummary }}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="inline-flex items-center gap-1.5 text-gray-700 dark:text-gray-200">
+                <span>主餐槽位上限</span>
+                <input
+                  v-model.number="restockMainSlotLimit"
+                  type="number"
+                  min="0"
+                  max="10"
+                  step="1"
+                  class="w-14 border border-gray-200 rounded bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                >
+                <span class="text-gray-500">个</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-gray-700 dark:text-gray-200">
+                <span>配餐槽位上限</span>
+                <input
+                  v-model.number="restockSideSlotLimit"
+                  type="number"
+                  min="0"
+                  max="10"
+                  step="1"
+                  class="w-14 border border-gray-200 rounded bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                >
+                <span class="text-gray-500">个</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-gray-700 dark:text-gray-200">
+                <span>少于</span>
+                <input
+                  v-model.number="restockMinStockThreshold"
+                  type="number"
+                  min="0"
+                  max="9999"
+                  step="10"
+                  class="w-16 border border-gray-200 rounded bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                >
+                <span class="text-gray-500">份补</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-gray-700 dark:text-gray-200">
+                <span>主餐补</span>
+                <input
+                  v-model.number="restockMainAmount"
+                  type="number"
+                  min="0"
+                  max="9999"
+                  step="10"
+                  class="w-16 border border-gray-200 rounded bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                >
+                <span class="text-gray-500">份</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-gray-700 dark:text-gray-200">
+                <span>配餐补</span>
+                <input
+                  v-model.number="restockSideAmount"
+                  type="number"
+                  min="0"
+                  max="9999"
+                  step="10"
+                  class="w-16 border border-gray-200 rounded bg-white px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                >
+                <span class="text-gray-500">份（0=满）</span>
+              </label>
+              <BaseButton
+                size="sm"
+                variant="primary"
+                :loading="savingRestockConfig"
+                @click="handleSaveRestockConfig"
+              >
+                保存策略
+              </BaseButton>
+            </div>
+          </div>
+
           <!-- 菜槽换菜 / 回收 -->
           <div v-if="recipeAllSlots.length" class="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3 text-xs dark:border-gray-700">
             <span class="text-gray-500">换菜上架：</span>
-            <select v-model.number="selectedReplaceSlotId" class="rounded border border-gray-200 px-2 py-1 dark:border-gray-600 dark:bg-gray-700">
+            <select v-model.number="selectedReplaceSlotId" class="border border-gray-200 rounded px-2 py-1 dark:border-gray-600 dark:bg-gray-700">
               <option :value="0">选择菜槽</option>
               <option v-for="s in recipeAllSlots.filter(x => x.unlocked)" :key="s.slotId" :value="s.slotId">
                 {{ s.slotTypeLabel }} #{{ s.slotId }} (当前：{{ s.dishId > 0 ? (s.dishName || `#${s.dishId}`) : '空' }})
               </option>
             </select>
-            <select v-model.number="selectedReplaceDishId" class="rounded border border-gray-200 px-2 py-1 dark:border-gray-600 dark:bg-gray-700">
+            <select v-model.number="selectedReplaceDishId" class="border border-gray-200 rounded px-2 py-1 dark:border-gray-600 dark:bg-gray-700">
               <option :value="0">选择已掌握菜品</option>
               <option v-for="d in masteredDishes" :key="d.dishId" :value="d.dishId">
-                {{ d.dishName || `菜品 #${d.dishId}` }} (熟练度 {{ d.proficiency }})
+                {{ d.dishName || `菜品 #${d.dishId}` }} ({{ d.dishType || '菜品' }}{{ d.unlockLevel ? ` · Lv.${d.unlockLevel}` : '' }} · 熟练度 {{ d.proficiency }})
               </option>
             </select>
             <BaseButton

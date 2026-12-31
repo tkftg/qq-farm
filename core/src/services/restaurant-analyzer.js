@@ -127,6 +127,16 @@ function getDishName(dishId) {
     return (meta && meta.name) || `菜品 #${id}`;
 }
 
+function parseDishUnlockLevel(cond) {
+    const m = String(cond || '').match(/(\d+)/);
+    return m ? (Number.parseInt(m[1], 10) || 0) : 0;
+}
+
+function getDishUnlockLevel(dishId) {
+    const meta = getDishMeta(dishId);
+    return parseDishUnlockLevel(meta && meta.cond);
+}
+
 function getIngredientName(ingredientId) {
     const id = toNum(ingredientId);
     if (id <= 0) return '';
@@ -420,6 +430,7 @@ function buildRecipesView(recipeOverview, dishSlots, nowMs = Date.now()) {
             dishType: (meta && meta.dishType) || '',
             cuisineId: (meta && meta.cuisineId) || 0,
             cond: (meta && meta.cond) || '',
+            unlockLevel: parseDishUnlockLevel(meta && meta.cond),
             researchCost: (meta && meta.researchCost) || '',
             hintCost: (meta && meta.hintCost) || '',
             ingredientCount: (meta && meta.ingredientCount) || 0,
@@ -1098,8 +1109,12 @@ function analyzeRestaurant(restaurant, extras = {}, nowMs = Date.now()) {
     const totalCapacity = allSlots.reduce((sum, s) => sum + s.capacity, 0);
     const soldOutCount = allSlots.filter(s => s.soldOut).length;
     const lowStockCount = allSlots.filter(s => s.lowStock).length;
-    const restockNeededSlots = allSlots.filter(s => s.unlocked && s.dishId > 0 && s.capacity > 0
-        && (s.remaining <= 0 || (s.remaining / s.capacity) <= restockRatioThreshold));
+    const minStockThreshold = Math.max(0, toNum(extras.restockConfig && extras.restockConfig.minStockThreshold));
+    const restockNeededSlots = allSlots.filter((s) => {
+        if (!s.unlocked || s.dishId <= 0 || s.capacity <= 0 || s.remaining >= s.capacity) return false;
+        if (minStockThreshold > 0) return s.remaining <= 0 || s.remaining < minStockThreshold;
+        return s.remaining <= 0 || (s.remaining / s.capacity) <= restockRatioThreshold;
+    });
 
     const readyOrderIds = readyOrders.map(o => o.orderId);
     const trashIds = trashes.map(t => t.trashId);
@@ -1180,6 +1195,7 @@ function analyzeRestaurant(restaurant, extras = {}, nowMs = Date.now()) {
             totalCapacity,
             soldOutCount,
             lowStockCount,
+            restockRatioThreshold,
             restockNeededCount: restockNeededSlots.length,
             restockNeededSlots,
         },
@@ -1247,6 +1263,7 @@ function buildPanelView(analysis, dailyState = null, meta = {}) {
         created: analysis.created,
         status: analysis.status,
         label: analysis.label,
+        coin: typeof meta.coin === 'number' && Number.isFinite(meta.coin) ? Math.max(0, Math.floor(meta.coin)) : null,
         profile: analysis.profile,
         cuisine: analysis.cuisine,
         score: analysis.score,
@@ -1295,6 +1312,8 @@ module.exports = {
     getCuisineName,
     getDishMeta,
     getDishName,
+    parseDishUnlockLevel,
+    getDishUnlockLevel,
     getDishImage,
     resolveFurnitureVisualMeta,
     getIngredientName,
