@@ -1067,19 +1067,30 @@ async function performStudyAndLearners(options = {}) {
             const records = Array.isArray(dispReply && dispReply.records) ? dispReply.records : [];
             for (const rec of records) {
                 const state = toNum(rec.state);
-                if (state !== api.STUDY_STATE.LEARNING) continue;
+                if (state !== api.STUDY_STATE.LEARNING && state !== api.STUDY_STATE.DONE) continue;
                 activeStudyCount += 1;
                 const dispatchId = toNum(rec.dispatch_id);
+                const tuitionCount = toNum(rec.tuition && rec.tuition.count);
+                // 被房主驱逐开出学费账单时绝不自动扣费，留给用户手动确认交学费
+                if (tuitionCount > 0) continue;
                 const learnedSec = toNum(rec.learned_sec);
                 const planStudySec = toNum(rec.plan_study_sec);
+                const startAt = toNum(rec.start_at);
+                const startAtMs = startAt > 0 && startAt < 100_000_000_000 ? startAt * 1000 : startAt;
                 const recallReadyAt = toNum(rec.recall_ready_at);
                 const recallReadyMs = recallReadyAt > 0 && recallReadyAt < 100_000_000_000 ? recallReadyAt * 1000 : recallReadyAt;
-                if (dispatchId > 0 && planStudySec > 0 && learnedSec >= planStudySec && (recallReadyMs === 0 || recallReadyMs <= now)) {
+                const studyFinished = state === api.STUDY_STATE.DONE
+                    || (planStudySec > 0 && learnedSec >= planStudySec)
+                    || (startAtMs > 0 && planStudySec > 0 && now >= startAtMs + planStudySec * 1000);
+                const canAutoRecall = dispatchId > 0
+                    && studyFinished
+                    && (state === api.STUDY_STATE.DONE || recallReadyMs === 0 || recallReadyMs <= now);
+                if (canAutoRecall) {
                     try {
                         await api.recallStudy(dispatchId);
                         recalled += 1;
                         activeStudyCount = Math.max(0, activeStudyCount - 1);
-                        logRestaurant(`学艺已满，自动召回（派驻 #${dispatchId}，${getDishName(rec.dish_id)}）`, {
+                        logRestaurant(`${state === api.STUDY_STATE.DONE ? '学艺待结算' : '学艺已满'}，自动召回结算（派驻 #${dispatchId}，${getDishName(rec.dish_id)}）`, {
                             event: '餐厅学艺召回', dispatchId,
                         });
                     } catch (err) {
@@ -1721,11 +1732,52 @@ async function getRestaurantSubPanel(section, params = {}) {
             if (dispRes.status === 'rejected' && hostRes.status === 'rejected') {
                 throw dispRes.reason;
             }
+            const dispValue = dispRes.status === 'fulfilled' ? dispRes.value : null;
+            const extraFriendNames = new Map();
+            try {
+                const storeMod = require('../models/store');
+                const acctId = (getUserState() || {}).accountId;
+                if (acctId && typeof storeMod.readFriendListCache === 'function') {
+                    const cached = storeMod.readFriendListCache(acctId);
+                    if (Array.isArray(cached)) {
+                        for (const f of cached) {
+                            const fgid = toNum(f && f.gid);
+                            const fname = String((f && (f.remark || f.name || f.nick)) || '').trim();
+                            if (fgid > 0 && fname) extraFriendNames.set(fgid, fname);
+                        }
+                    }
+                }
+            } catch { /* ignore */ }
+            try {
+                const { getRosterSnapshot } = require('./friend-api');
+                const snap = typeof getRosterSnapshot === 'function' ? getRosterSnapshot() : null;
+                if (snap && snap.names && typeof snap.names === 'object') {
+                    for (const [gidStr, fname] of Object.entries(snap.names)) {
+                        const fgid = toNum(gidStr);
+                        const cleaned = String(fname || '').trim();
+                        if (fgid > 0 && cleaned) extraFriendNames.set(fgid, cleaned);
+                    }
+                }
+            } catch { /* ignore */ }
+            try {
+                const { getCachedFriendName } = require('./friend-activity');
+                if (typeof getCachedFriendName === 'function') {
+                    const recs = Array.isArray(dispValue && dispValue.records) ? dispValue.records : [];
+                    for (const r of recs) {
+                        const fgid = toNum(r && r.host_gid);
+                        if (fgid > 0 && !extraFriendNames.has(fgid)) {
+                            const fname = String(getCachedFriendName(fgid) || '').trim();
+                            if (fname) extraFriendNames.set(fgid, fname);
+                        }
+                    }
+                }
+            } catch { /* ignore */ }
             return buildStudyView(
-                dispRes.status === 'fulfilled' ? dispRes.value : null,
+                dispValue,
                 hostRes.status === 'fulfilled' ? hostRes.value : null,
                 friendsRes.status === 'fulfilled' ? friendsRes.value : [],
                 Date.now(),
+                extraFriendNames,
             );
         }
         case 'mall': {

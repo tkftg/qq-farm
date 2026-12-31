@@ -916,17 +916,125 @@ async function claimRestaurantShareReward(shareId = RESTAURANT_DAY_SHARE_ID, opt
 }
 
 /**
- * 拉取好友餐厅摘要（FriendService.GetAll global_scene_id=3），
- * 回包每条 GameFriend.restaurant 直接携带 can_mooch / can_clean_trash / can_study。
+ * 拉取好友与 NPC 餐厅摘要（global_scene_id=3），
+ * 回包每条 GameFriend.restaurant 直接携带 restaurant(名称/等级) / study(can_study/reception_free) / social(can_mooch/can_clean_trash)。
+ *
+ * 兼容双平台：
+ *   - 微信端：FriendService.GetAll(global_scene_id=3) 直接返回全量好友与 NPC；
+ *   - QQ 端：GetAll 常为空或不全，需额外通过 GetBriefInfo(scene=3) + 已知好友 GID / 名册快照 / 本地好友缓存，
+ *     分批调用 FriendService.GetGameFriends({ gids, global_scene_id: 3 }) 补全全部好友与 NPC 餐厅摘要。
  */
 async function getRestaurantFriends(options = {}) {
-    const reply = await sendRestaurantRequest(
-        FRIEND_SERVICE, 'GetAll',
-        types.GetAllFriendsRequest, types.GetAllFriendsReply,
-        { global_scene_id: RESTAURANT_SCENE_ID },
-        options
-    );
-    return Array.isArray(reply && reply.game_friends) ? reply.game_friends : [];
+    const self = selfGid();
+    const merged = new Map();
+    const addFriends = (list) => {
+        for (const f of (Array.isArray(list) ? list : [])) {
+            const gid = toNum(f && f.gid);
+            if (gid <= 0 || (self > 0 && gid === self)) continue;
+            const prev = merged.get(gid);
+            if (!prev || (!prev.restaurant && f.restaurant) || (!prev.name && f.name)) {
+                merged.set(gid, f);
+            }
+        }
+    };
+
+    let isQq = false;
+    try {
+        const { CONFIG } = require('../config/config');
+        isQq = !!(CONFIG && CONFIG.platform === 'qq');
+    } catch { /* ignore */ }
+
+    // 1) FriendService.GetAll(global_scene_id=3)
+    let getAllErr = null;
+    try {
+        const reply = await sendRestaurantRequest(
+            FRIEND_SERVICE, 'GetAll',
+            types.GetAllFriendsRequest, types.GetAllFriendsReply,
+            { global_scene_id: RESTAURANT_SCENE_ID },
+            options
+        );
+        addFriends(reply && reply.game_friends);
+    } catch (err) {
+        getAllErr = err;
+    }
+
+    // 2) QQ 端（或 GetAll 未拿到数据时）用 GetBriefInfo + 已知好友 GID 分批走 GetGameFriends(global_scene_id=3)
+    if (isQq || merged.size === 0) {
+        const gidSet = new Set();
+        const collectGids = (arr) => {
+            for (const raw of (Array.isArray(arr) ? arr : [])) {
+                const g = toNum(raw);
+                if (g <= 0 || (self > 0 && g === self)) continue;
+                const existing = merged.get(g);
+                if (!existing || !existing.restaurant) {
+                    gidSet.add(g);
+                }
+            }
+        };
+
+        // 2a) 纯读 GetBriefInfo(global_scene_id=3)（可补充服务端已知好友及系统 NPC GID）
+        if (types.FriendGetBriefInfoRequest && types.FriendGetBriefInfoReply) {
+            try {
+                const brief = await sendRestaurantRequest(
+                    FRIEND_SERVICE, 'GetBriefInfo',
+                    types.FriendGetBriefInfoRequest, types.FriendGetBriefInfoReply,
+                    { global_scene_id: RESTAURANT_SCENE_ID },
+                    options
+                );
+                collectGids(brief && (brief.friend_gids || brief.friendGids));
+            } catch { /* ignore */ }
+        }
+
+        // 2b) 从 friend-api 已知 QQ 好友 GID、内存名册快照与本地好友列表缓存补充
+        try {
+            const friendApi = require('./friend-api');
+            if (typeof friendApi.getEffectiveKnownQqFriendGids === 'function') {
+                collectGids(friendApi.getEffectiveKnownQqFriendGids());
+            }
+            if (typeof friendApi.getRosterSnapshot === 'function') {
+                const snap = friendApi.getRosterSnapshot();
+                if (snap && Array.isArray(snap.gids)) collectGids(snap.gids);
+            }
+        } catch { /* ignore */ }
+
+        try {
+            const storeMod = require('../models/store');
+            const acctId = (getUserState() || {}).accountId;
+            if (acctId && typeof storeMod.readFriendListCache === 'function') {
+                const cached = storeMod.readFriendListCache(acctId);
+                if (Array.isArray(cached)) {
+                    collectGids(cached.map(f => f && f.gid));
+                }
+            }
+        } catch { /* ignore */ }
+
+        const gids = [...gidSet];
+        if (gids.length > 0 && types.GetGameFriendsRequest && types.GetAllFriendsReply) {
+            const BATCH_SIZE = 35;
+            const capped = gids.slice(0, BATCH_SIZE * 10);
+            for (let i = 0; i < capped.length; i += BATCH_SIZE) {
+                const batch = capped.slice(i, i + BATCH_SIZE);
+                try {
+                    const reply = await sendRestaurantRequest(
+                        FRIEND_SERVICE, 'GetGameFriends',
+                        types.GetGameFriendsRequest, types.GetAllFriendsReply,
+                        { gids: batch.map(g => toLong(g)), global_scene_id: RESTAURANT_SCENE_ID },
+                        options
+                    );
+                    addFriends(reply && (reply.game_friends || reply.friends));
+                } catch { /* 单批失败不影响其他批次 */ }
+                if (i + BATCH_SIZE < capped.length) {
+                    await new Promise(resolve => setTimeout(resolve, 150));
+                }
+            }
+        }
+    }
+
+    if (merged.size === 0 && getAllErr) {
+        throw getAllErr;
+    }
+
+    return [...merged.values()];
 }
 
 module.exports = {

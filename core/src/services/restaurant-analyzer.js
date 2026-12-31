@@ -737,8 +737,21 @@ const STUDY_STATE_LABELS = {
 };
 
 /** 构造独立「学艺/偷师」子面板视图 */
-function buildStudyView(dispatchesReply, hostLearnersReply, friendsList = [], nowMs = Date.now()) {
+function buildStudyView(dispatchesReply, hostLearnersReply, friendsList = [], nowMs = Date.now(), extraFriendNames = null) {
     const friendNameMap = new Map();
+    if (extraFriendNames instanceof Map) {
+        for (const [k, v] of extraFriendNames.entries()) {
+            const fgid = toNum(k);
+            const fname = String(v || '').trim();
+            if (fgid > 0 && fname) friendNameMap.set(fgid, fname);
+        }
+    } else if (extraFriendNames && typeof extraFriendNames === 'object') {
+        for (const [k, v] of Object.entries(extraFriendNames)) {
+            const fgid = toNum(k);
+            const fname = String(v || '').trim();
+            if (fgid > 0 && fname) friendNameMap.set(fgid, fname);
+        }
+    }
     for (const f of (Array.isArray(friendsList) ? friendsList : [])) {
         const fgid = toNum(f && f.gid);
         const fname = String((f && (f.remark || f.name)) || '').trim();
@@ -752,10 +765,22 @@ function buildStudyView(dispatchesReply, hostLearnersReply, friendsList = [], no
         const dishId = toNum(r.dish_id);
         const learnedSec = toNum(r.learned_sec);
         const planStudySec = toNum(r.plan_study_sec);
+        const startAtMs = normalizeMs(r.start_at);
         const recallReadyAtMs = normalizeMs(r.recall_ready_at);
         const tuitionCost = formatItemBrief(r.tuition);
-        const canRecall = state === STUDY_STATE.LEARNING && (recallReadyAtMs === 0 || recallReadyAtMs <= nowMs);
-        const canPayTuition = state === STUDY_STATE.DONE && tuitionCost.count > 0;
+        // 对齐官方客户端 rstboot：LEARNING(1)/DONE(2) 且无学费账单时，DONE 或学满或过冷却均可走 RecallStudy 召回结算；
+        // 有学费账单（被驱逐计费）则只能走 PayStudyTuition 交学费结算。
+        const isActive = state === STUDY_STATE.LEARNING || state === STUDY_STATE.DONE;
+        const hasTuition = tuitionCost.count > 0;
+        const studyTimeFinished = (planStudySec > 0 && learnedSec >= planStudySec)
+            || (startAtMs > 0 && planStudySec > 0 && nowMs >= startAtMs + planStudySec * 1000);
+        const canRecall = isActive && !hasTuition && (
+            state === STUDY_STATE.DONE
+            || studyTimeFinished
+            || recallReadyAtMs === 0
+            || recallReadyAtMs <= nowMs
+        );
+        const canPayTuition = isActive && hasTuition;
         return {
             dispatchId,
             state,
@@ -804,21 +829,34 @@ function buildStudyView(dispatchesReply, hostLearnersReply, friendsList = [], no
 
     const studyFriends = (Array.isArray(friendsList) ? friendsList : [])
         .map(f => {
+            const gid = toNum(f && f.gid);
+            const hostType = toNum(f && f.host_type);
+            const isNpc = hostType === 1 || hostType === 3;
             const rst = f && f.restaurant;
+            const rstBrief = (rst && rst.restaurant) || null;
             const study = rst && rst.study;
             const social = rst && rst.social;
+            const rawName = String((f && (f.remark || f.name)) || friendNameMap.get(gid) || '').trim();
+            const restaurantName = String((rstBrief && rstBrief.name) || '').trim();
+            const restaurantLevel = toNum((rstBrief && rstBrief.level) || (rst && rst.level));
             return {
-                gid: toNum(f && f.gid),
-                name: String((f && (f.remark || f.name)) || `好友 #${toNum(f && f.gid)}`),
-                restaurantLevel: toNum(rst && rst.level),
+                gid,
+                hostType,
+                isNpc,
+                name: rawName || (isNpc ? `NPC 餐厅 #${gid}` : `好友 #${gid}`),
+                restaurantName,
+                restaurantLevel,
                 canStudy: !!(study && study.can_study),
                 receptionFree: toNum(study && study.reception_free),
                 canMooch: !!(social && social.can_mooch),
                 canCleanTrash: !!(social && social.can_clean_trash),
             };
         })
-        .filter(f => f.gid > 0 && (f.canStudy || f.canMooch || f.canCleanTrash))
-        .sort((a, b) => Number(b.canStudy) - Number(a.canStudy) || b.restaurantLevel - a.restaurantLevel);
+        .filter(f => f.gid > 0 && (f.canStudy || f.receptionFree > 0 || f.canMooch || f.canCleanTrash || (f.isNpc && f.restaurantLevel > 0)))
+        .sort((a, b) => Number(b.canStudy) - Number(a.canStudy)
+            || Number(b.receptionFree > 0) - Number(a.receptionFree > 0)
+            || b.restaurantLevel - a.restaurantLevel
+            || Number(a.isNpc) - Number(b.isNpc));
 
     return {
         dispatches,
@@ -1118,11 +1156,15 @@ function analyzeRestaurant(restaurant, extras = {}, nowMs = Date.now()) {
         const state = toNum(r.state);
         const learnedSec = toNum(r.learned_sec);
         const planStudySec = toNum(r.plan_study_sec);
+        const startAtMs = normalizeMs(r.start_at);
         const recallReadyAtMs = normalizeMs(r.recall_ready_at);
-        const canRecallNow = state === STUDY_STATE.LEARNING
-            && planStudySec > 0
-            && learnedSec >= planStudySec
-            && (recallReadyAtMs === 0 || recallReadyAtMs <= nowMs);
+        const hasTuition = toNum(r.tuition && r.tuition.count) > 0;
+        const studyTimeFinished = (planStudySec > 0 && learnedSec >= planStudySec)
+            || (startAtMs > 0 && planStudySec > 0 && nowMs >= startAtMs + planStudySec * 1000);
+        const canRecallNow = !hasTuition && (
+            state === STUDY_STATE.DONE
+            || (state === STUDY_STATE.LEARNING && studyTimeFinished && (recallReadyAtMs === 0 || recallReadyAtMs <= nowMs))
+        );
         return {
             dispatchId: toNum(r.dispatch_id),
             state,
@@ -1130,10 +1172,11 @@ function analyzeRestaurant(restaurant, extras = {}, nowMs = Date.now()) {
             dishId: toNum(r.dish_id),
             learnedSec,
             planStudySec,
+            hasTuition,
             canRecallNow,
         };
     }).filter(r => r.dispatchId > 0);
-    const activeStudyCount = studyDispatches.filter(r => r.state === STUDY_STATE.LEARNING).length;
+    const activeStudyCount = studyDispatches.filter(r => r.state === STUDY_STATE.LEARNING || r.state === STUDY_STATE.DONE).length;
     const recallableDispatchIds = studyDispatches.filter(r => r.canRecallNow).map(r => r.dispatchId);
 
     const hostLearnersRaw = Array.isArray(extras.hostLearners && extras.hostLearners.learners)

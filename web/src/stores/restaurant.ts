@@ -536,7 +536,10 @@ export interface RestaurantStudyData {
   }>
   studyFriends: Array<{
     gid: number
+    hostType?: number
+    isNpc?: boolean
     name: string
+    restaurantName?: string
     restaurantLevel: number
     canStudy: boolean
     receptionFree: number

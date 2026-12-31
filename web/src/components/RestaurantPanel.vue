@@ -68,7 +68,11 @@ function formatStaffBuffText(b: RestaurantStaffBuff) {
   return detail && detail !== b.name ? `${b.name}（${detail}${scope}）` : `${b.name}${scope}`
 }
 
-function canRecallDispatch(d: { state: number, recallReadyAtMs?: number, canRecall?: boolean }) {
+function canRecallDispatch(d: { state: number, recallReadyAtMs?: number, canRecall?: boolean, canPayTuition?: boolean, tuition?: { count?: number } | null }) {
+  if (d.canPayTuition || (d.tuition && (d.tuition.count || 0) > 0))
+    return false
+  if (d.state === 2)
+    return true
   if (d.state !== 1)
     return false
   if (d.recallReadyAtMs && d.recallReadyAtMs > 0)
@@ -173,8 +177,19 @@ const renameLayoutName = ref('')
 const dismissPreview = ref<{ employmentId: number, name: string, refundCount: number, penaltyBp: number } | null>(null)
 const resignPreview = ref<{ employmentId: number, shopName: string, lostWage: number } | null>(null)
 
-// 学艺好友候选菜谱
-const studyCandidatesHost = ref<{ gid: number, name: string, candidates: Array<{ dishId: number, dishName: string, totalProficiency: number, proficiencyCap: number, isMyCuisine: boolean, planStudySec: number }> } | null>(null)
+// 学艺好友候选菜谱与筛选
+const studyFriendFilter = ref<'all' | 'study' | 'npc' | 'interact'>('all')
+const studyCandidatesHost = ref<{ gid: number, hostType: number, name: string, candidates: Array<{ dishId: number, dishName: string, totalProficiency: number, proficiencyCap: number, isMyCuisine: boolean, planStudySec: number }> } | null>(null)
+const filteredStudyFriends = computed(() => {
+  const list = study.value?.studyFriends || []
+  if (studyFriendFilter.value === 'study')
+    return list.filter(f => f.canStudy || f.receptionFree > 0)
+  if (studyFriendFilter.value === 'npc')
+    return list.filter(f => f.isNpc || f.hostType === 1 || f.hostType === 3)
+  if (studyFriendFilter.value === 'interact')
+    return list.filter(f => f.canMooch || f.canCleanTrash)
+  return list
+})
 
 const cuisineOptions = [
   { id: 1, name: '川菜' },
@@ -844,18 +859,20 @@ async function confirmResign() {
   await runAction('staff', '/api/restaurant/staff/action', { action: 'resign', employmentId: target.employmentId }, '辞去打工')
 }
 
-async function loadStudyCandidates(f: { gid: number, name: string }) {
+async function loadStudyCandidates(f: { gid: number, hostType?: number, name: string }) {
   if (!currentAccountId.value)
     return
+  const hostType = f.hostType || 0
   const res = await restaurantStore.callPost(currentAccountId.value, '/api/restaurant/study/action', {
     action: 'candidates',
     hostGid: f.gid,
+    hostType,
   })
   if (!res) {
     toast.error(error.value || '查询可学菜谱失败')
     return
   }
-  studyCandidatesHost.value = { gid: f.gid, name: f.name, candidates: res.candidates || [] }
+  studyCandidatesHost.value = { gid: f.gid, hostType, name: f.name, candidates: res.candidates || [] }
 }
 
 async function submitRenameLayout() {
@@ -2323,18 +2340,18 @@ onMounted(() => {
                     {{ d.dishName }} · <span class="text-[var(--accent-ink)]">{{ d.stateLabel }}</span>
                   </div>
                   <div class="text-[var(--text-secondary)] tabular-nums">
-                    {{ d.hostName ? `${d.hostName} 的餐厅` : `好友餐厅（ID ${d.hostGid}）` }} · 已学 {{ Math.floor(d.learnedSec / 60) }}/{{ Math.floor(d.planStudySec / 60) }} 分钟 · 熟练度 +{{ d.pendingProficiency || d.gainedProficiency || d.expectedProficiency }}
+                    {{ d.hostName ? `${d.hostName} 的餐厅` : (d.hostType === 1 || d.hostType === 3 ? `NPC 餐厅（ID ${d.hostGid}）` : `好友餐厅（ID ${d.hostGid}）`) }} · 已学 {{ Math.floor(d.learnedSec / 60) }}/{{ Math.floor(d.planStudySec / 60) }} 分钟 · 熟练度 +{{ d.pendingProficiency || d.gainedProficiency || d.expectedProficiency }}
                   </div>
                 </div>
                 <div class="flex items-center gap-1.5">
                   <BaseButton
                     v-if="canRecallDispatch(d)"
                     size="sm"
-                    :variant="d.planStudySec > 0 && d.learnedSec >= d.planStudySec ? 'primary' : 'secondary'"
+                    :variant="d.state === 2 || (d.planStudySec > 0 && d.learnedSec >= d.planStudySec) ? 'primary' : 'secondary'"
                     :loading="isBusy(`study:recall:${d.dispatchId}`)"
                     @click="runAction('study', '/api/restaurant/study/action', { action: 'recall', dispatchId: d.dispatchId }, `召回学艺 ${d.dishName}`, `study:recall:${d.dispatchId}`)"
                   >
-                    {{ d.planStudySec > 0 && d.learnedSec >= d.planStudySec ? '召回领奖' : '提前召回' }}
+                    {{ d.state === 2 || (d.planStudySec > 0 && d.learnedSec >= d.planStudySec) ? '召回结算' : '提前召回' }}
                   </BaseButton>
                   <BaseButton
                     v-else-if="d.state === 1 && formatRecallCooldown(d)"
@@ -2413,27 +2430,63 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- 好友餐厅学艺候选 -->
+        <!-- 好友/NPC 餐厅学艺候选 -->
         <div class="module-card">
-          <h3 class="mb-3 text-sm text-[var(--theme-text)] font-semibold">
-            可学艺/互动好友餐厅 ({{ study?.studyFriends?.length || 0 }})
-          </h3>
-          <div v-if="study?.studyFriends?.length" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm text-[var(--theme-text)] font-semibold">
+              可学艺/互动好友与 NPC 餐厅 ({{ filteredStudyFriends.length }}/{{ study?.studyFriends?.length || 0 }})
+            </h3>
+            <div v-if="study?.studyFriends?.length" class="flex flex-wrap items-center gap-1 text-xs">
+              <button
+                v-for="tab in ([
+                  { key: 'all', label: '全部' },
+                  { key: 'study', label: '可偷师' },
+                  { key: 'npc', label: 'NPC' },
+                  { key: 'interact', label: '蹭饭/清垃圾' },
+                ] as const)"
+                :key="tab.key"
+                type="button"
+                class="rounded-full px-2.5 py-1 transition-colors"
+                :class="studyFriendFilter === tab.key
+                  ? 'bg-emerald-600 text-white font-medium'
+                  : 'bg-[var(--surface-soft)] text-[var(--text-secondary)] hover:text-[var(--theme-text)]'"
+                @click="studyFriendFilter = tab.key"
+              >
+                {{ tab.label }}
+              </button>
+            </div>
+          </div>
+          <div v-if="filteredStudyFriends.length" class="max-h-96 grid grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
             <div
-              v-for="f in study.studyFriends"
-              :key="f.gid"
-              class="ui-subtle-panel flex items-center justify-between px-3 py-2 text-xs"
+              v-for="f in filteredStudyFriends"
+              :key="`${f.gid}:${f.hostType || 0}`"
+              class="ui-subtle-panel flex items-center justify-between gap-2 px-3 py-2 text-xs"
             >
-              <div>
-                <div class="font-medium text-[var(--theme-text)]">{{ f.name }}（Lv.{{ f.restaurantLevel }}）</div>
-                <div class="text-[var(--text-secondary)]">
-                  {{ f.canStudy ? '可学艺' : '' }} {{ f.canMooch ? '可蹭饭' : '' }} {{ f.canCleanTrash ? '可清垃圾' : '' }}
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5 font-medium text-[var(--theme-text)]">
+                  <span class="truncate">{{ f.name }}</span>
+                  <span
+                    v-if="f.isNpc || f.hostType === 1 || f.hostType === 3"
+                    class="rounded border border-amber-400/45 bg-amber-500/14 px-1.5 py-0.2 text-[10px] text-amber-800 dark:text-amber-200"
+                  >
+                    NPC
+                  </span>
+                  <span class="text-[var(--text-secondary)] font-normal tabular-nums">Lv.{{ f.restaurantLevel }}</span>
+                </div>
+                <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[var(--text-secondary)]">
+                  <span v-if="f.restaurantName" class="truncate text-[11px] opacity-85">{{ f.restaurantName }}</span>
+                  <span v-if="f.canStudy" class="text-emerald-700 dark:text-emerald-300">
+                    可偷师{{ f.receptionFree > 0 ? `（余${f.receptionFree}位）` : '' }}
+                  </span>
+                  <span v-else-if="f.receptionFree > 0">余{{ f.receptionFree }}学艺位</span>
+                  <span v-if="f.canMooch">可蹭饭</span>
+                  <span v-if="f.canCleanTrash">可清垃圾</span>
                 </div>
               </div>
               <BaseButton
-                v-if="f.canStudy"
+                v-if="f.canStudy || f.receptionFree > 0 || f.isNpc || f.hostType === 1 || f.hostType === 3"
                 size="sm"
-                variant="secondary"
+                :variant="f.canStudy ? 'primary' : 'secondary'"
                 :loading="operating"
                 @click="loadStudyCandidates(f)"
               >
@@ -2442,7 +2495,7 @@ onMounted(() => {
             </div>
           </div>
           <div v-else class="text-xs text-[var(--muted-text)]">
-            暂无可学艺好友餐厅
+            {{ study?.studyFriends?.length ? '当前筛选条件下无匹配餐厅' : '暂无可学艺好友或 NPC 餐厅' }}
           </div>
 
           <div v-if="studyCandidatesHost" class="mt-3.5 space-y-2 border-t border-[var(--surface-border)] pt-3.5">
@@ -2450,7 +2503,7 @@ onMounted(() => {
               <span class="font-medium text-[var(--theme-text)]">{{ studyCandidatesHost.name }} 餐厅可学菜谱 ({{ studyCandidatesHost.candidates.length }})</span>
               <BaseButton size="sm" variant="secondary" @click="studyCandidatesHost = null">关闭</BaseButton>
             </div>
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div v-if="studyCandidatesHost.candidates.length" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div
                 v-for="c in studyCandidatesHost.candidates"
                 :key="c.dishId"
@@ -2465,11 +2518,14 @@ onMounted(() => {
                   size="sm"
                   variant="primary"
                   :loading="isBusy(`study:dispatch:${c.dishId}`)"
-                  @click="runAction('study', '/api/restaurant/study/action', { action: 'dispatch', hostGid: studyCandidatesHost.gid, dishId: c.dishId }, `派驻学艺 ${c.dishName}`, `study:dispatch:${c.dishId}`)"
+                  @click="runAction('study', '/api/restaurant/study/action', { action: 'dispatch', hostGid: studyCandidatesHost.gid, hostType: studyCandidatesHost.hostType, dishId: c.dishId }, `派驻学艺 ${c.dishName}`, `study:dispatch:${c.dishId}`)"
                 >
                   派驻学艺
                 </BaseButton>
               </div>
+            </div>
+            <div v-else class="text-xs text-[var(--muted-text)]">
+              该餐厅暂无可偷师菜品（可能菜谱已全部满熟练度或对方暂无对应菜谱）
             </div>
           </div>
         </div>

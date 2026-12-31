@@ -595,16 +595,38 @@ test('扩展功能闭环：开店/改名/形象、爆单赠礼、相聚关系、
     assert.equal(staffView.candidates[0].buffs[0].desc, '全店厨师效率+3%');
 
     const studyView = buildStudyView(
-        { records: [{ dispatch_id: 77, state: 2, host_gid: 4001, dish_id: 1901001, learned_sec: 120, plan_study_sec: 300, tuition: { id: 1034, count: 100 } }] },
+        {
+            records: [
+                { dispatch_id: 77, state: 2, host_gid: 4001, dish_id: 1901001, learned_sec: 120, plan_study_sec: 300, tuition: { id: 1034, count: 100 } },
+                { dispatch_id: 78, state: 2, host_gid: 4002, dish_id: 1901001, learned_sec: 2160, plan_study_sec: 2160, tuition: null },
+            ],
+        },
         { learners: [{ learner: { dispatch_id: 88, dish_id: 1901002, protection_end_at: 0, can_expose: true, profile: { gid: 3001, name: '小王' } }, payable_tuition: { id: 1034, count: 50 } }] },
-        [{ gid: 4001, name: '老李', restaurant: { level: 5, study: { can_study: true, reception_free: 1 }, social: { can_mooch: true } } }],
+        [
+            { gid: 4001, name: '老李', host_type: 0, restaurant: { restaurant: { name: '老李川味馆', level: 12 }, study: { can_study: true, reception_free: 2 }, social: { can_mooch: true } } },
+            { gid: 100001, name: '大厨老王', host_type: 1, restaurant: { restaurant: { name: '系统示范馆', level: 8 }, study: { can_study: true, reception_free: 3 }, social: { can_mooch: false } } },
+        ],
+        Date.now(),
+        new Map([[4002, '缓存好友阿强']]),
     );
     assert.equal(studyView.dispatches[0].dishName, '酸辣土豆丝');
     assert.equal(studyView.dispatches[0].hostName, '老李');
+    assert.equal(studyView.dispatches[0].canRecall, false);
     assert.equal(studyView.dispatches[0].canPayTuition, true);
+    assert.equal(studyView.dispatches[1].hostName, '缓存好友阿强');
+    assert.equal(studyView.dispatches[1].canRecall, true);
+    assert.equal(studyView.dispatches[1].canPayTuition, false);
     assert.equal(studyView.hostLearners[0].canEvict, true);
     assert.equal(studyView.hostLearners[0].canExpose, true);
+    assert.equal(studyView.studyFriends.length, 2);
     assert.equal(studyView.studyFriends[0].name, '老李');
+    assert.equal(studyView.studyFriends[0].restaurantLevel, 12);
+    assert.equal(studyView.studyFriends[0].restaurantName, '老李川味馆');
+    assert.equal(studyView.studyFriends[0].isNpc, false);
+    assert.equal(studyView.studyFriends[1].name, '大厨老王');
+    assert.equal(studyView.studyFriends[1].hostType, 1);
+    assert.equal(studyView.studyFriends[1].isNpc, true);
+    assert.equal(studyView.studyFriends[1].restaurantLevel, 8);
 
     const mallView = buildMallView(
         { goods: [{ goods_id: 801, name: '每日免费礼', is_free: true, item_ids: [{ id: 1034, count: 500 }], limit: { bought_count: 0, limit_count: 1 } }] },
@@ -716,4 +738,102 @@ test('新手红包(2026123100, field 124 / cmd=82) 解析领奖与 activity.js �
     assert.equal(res.newbieRedpack, 1);
     assert.equal(ops.length, 1);
     assert.equal(ops[0].cmd, 82);
+});
+
+test('学艺待结算（STUDY_STATE.DONE）无学费时自动召回结算，有学费账单时不自动扣费', async () => {
+    const called = [];
+    const orch = loadFreshOrchestrator({
+        apiMock: {
+            getStudyDispatches: async () => ({
+                records: [
+                    // 学满后转为待结算（DONE=2）且无学费：必须自动调 RecallStudy 结算
+                    { dispatch_id: 201, state: 2, host_gid: 1182175870, dish_id: 1901001, learned_sec: 2160, plan_study_sec: 2160, tuition: null },
+                    // 被房主驱逐转为待结算（DONE=2）且有学费账单：绝不自动召回或交学费
+                    { dispatch_id: 202, state: 2, host_gid: 28087, dish_id: 1901002, learned_sec: 600, plan_study_sec: 2160, tuition: { id: 1034, count: 500 } },
+                    // 已结算（SETTLED=3）：跳过
+                    { dispatch_id: 203, state: 3, host_gid: 28087, dish_id: 1901001, learned_sec: 2160, plan_study_sec: 2160 },
+                ],
+            }),
+            recallStudy: async (did) => {
+                called.push(['recall', did]);
+                return { end_reason: 3, learned_sec: 2160 };
+            },
+            payStudyTuition: async (did) => {
+                called.push(['pay_tuition', did]);
+                return {};
+            },
+            getHostLearners: async () => ({ learners: [] }),
+        },
+        activityMock: {
+            runRestaurantActivitiesAutomation: async () => ({ signin: 0, boomPlan: 0, reunion: 0 }),
+            resetRestaurantActivityStateForTests: () => {},
+        },
+    });
+
+    const res = await orch.performStudyAndLearners({ force: true });
+    assert.equal(res.recalled, 1);
+    assert.equal(res.activeStudyCount, 1); // 201 已结算释放，仅剩 202 待用户交学费
+    assert.deepEqual(called, [['recall', 201]]);
+});
+
+test('QQ 端 getRestaurantFriends 在 GetAll 为空时通过 GetBriefInfo + 已知好友分批走 GetGameFriends(scene=3) 补齐好友与 NPC', async () => {
+    await loadProto();
+    const calls = [];
+    delete require.cache[require.resolve(path.join(SRC, 'services', 'restaurant-api'))];
+    mockModule('config/config', { CONFIG: { platform: 'qq' } });
+    mockModule('services/scene-state', { canPlay: () => true });
+    mockModule('services/friend-api', {
+        getEffectiveKnownQqFriendGids: () => [5001, 5002],
+        getRosterSnapshot: () => ({ gids: [5002, 5003] }),
+    });
+    mockModule('models/store', {
+        readFriendListCache: () => [{ gid: 5003, name: '老三' }],
+    });
+    mockModule('utils/network', {
+        getUserState: () => ({ gid: 10001, accountId: 'acc-qq-1' }),
+        sendMsgAsync: async (svc, method, payload) => {
+            calls.push([svc, method]);
+            if (method === 'GetAll') {
+                return { body: types.GetAllFriendsReply.encode(types.GetAllFriendsReply.create({ game_friends: [] })).finish() };
+            }
+            if (method === 'GetBriefInfo') {
+                const req = types.FriendGetBriefInfoRequest.decode(payload);
+                assert.equal(Number(req.global_scene_id), 3);
+                return {
+                    body: types.FriendGetBriefInfoReply.encode(types.FriendGetBriefInfoReply.create({
+                        friend_gids: [100001, 5001],
+                    })).finish(),
+                };
+            }
+            if (method === 'GetGameFriends') {
+                const req = types.GetGameFriendsRequest.decode(payload);
+                assert.equal(Number(req.global_scene_id), 3);
+                const reqGids = req.gids.map(Number);
+                assert.ok(reqGids.includes(100001));
+                assert.ok(reqGids.includes(5001));
+                assert.ok(reqGids.includes(5002));
+                assert.ok(reqGids.includes(5003));
+                return {
+                    body: types.GetAllFriendsReply.encode(types.GetAllFriendsReply.create({
+                        game_friends: [
+                            { gid: 100001, name: '系统NPC小厨', host_type: 1, restaurant: { restaurant: { name: 'NPC示范店', level: 10 }, study: { can_study: true, reception_free: 2 } } },
+                            { gid: 5001, name: 'QQ好友A', host_type: 0, restaurant: { restaurant: { name: 'A餐馆', level: 15 }, study: { can_study: true, reception_free: 1 }, social: { can_mooch: true } } },
+                        ],
+                    })).finish(),
+                };
+            }
+            throw new Error(`unexpected ${svc}.${method}`);
+        },
+    });
+    const rstApi = require(path.join(SRC, 'services', 'restaurant-api'));
+    const list = await rstApi.getRestaurantFriends();
+    assert.equal(list.length, 2);
+    assert.ok(calls.some(([, m]) => m === 'GetBriefInfo'));
+    assert.ok(calls.some(([, m]) => m === 'GetGameFriends'));
+    const npc = list.find(f => Number(f.gid) === 100001);
+    const fr = list.find(f => Number(f.gid) === 5001);
+    assert.equal(Number(npc.host_type), 1);
+    assert.equal(Number(npc.restaurant.restaurant.level), 10);
+    assert.equal(Boolean(fr.restaurant.study.can_study), true);
+    assert.equal(Boolean(fr.restaurant.social.can_mooch), true);
 });
