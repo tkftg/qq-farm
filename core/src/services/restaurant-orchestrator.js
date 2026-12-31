@@ -44,6 +44,7 @@ const {
 const { checkFriendRestaurants, resetRestaurantVisitForTests } = require('./restaurant-visit');
 const {
     RESTAURANT_COIN_ID,
+    getSkinRule,
     planRestaurantDecorUpgrade,
 } = require('./restaurant-layout-planner');
 const {
@@ -1210,9 +1211,12 @@ async function previewSmartDecorPlan(payload = {}) {
 
     let serverPreview = null;
     let serverPreviewError = '';
-    if (plan.summary.hasLayoutDelta) {
+    const previewBatch = (Array.isArray(plan.layoutChangeBatches) && plan.layoutChangeBatches[0])
+        || plan.fullLayoutChange
+        || plan.ownedLayoutChange;
+    if (plan.summary.hasLayoutDelta && previewBatch) {
         try {
-            const reply = await api.previewSaveLayout(plan.layoutId, plan.ownedLayoutChange);
+            const reply = await api.previewSaveLayout(plan.layoutId, previewBatch);
             const sp = (reply && reply.score_preview) || null;
             serverPreview = {
                 verified: true,
@@ -1324,115 +1328,61 @@ async function applySmartDecorPlan(payload = {}, { auto = false } = {}) {
         };
     }
 
-    // 第 1 步：在餐厅场景（global_scene_id=3）下按规划清单购买美食金币家具/皮肤（规避 1004008 ShopSceneNotMatch）
-    let boughtCount = 0;
-    let totalCoinSpent = 0;
-    const buyErrors = [];
-    if (plan.purchasePlan.length > 0) {
-        try {
-            await inRestaurantScene(async () => {
-                for (const item of plan.purchasePlan) {
-                    try {
-                        await api.buyRestaurantShopGoods(item.goodsId, item.count, item.unitPrice);
-                        boughtCount += item.count;
-                        totalCoinSpent += item.totalPrice;
-                    } catch (err) {
-                        const msg = err && err.message ? err.message : String(err || '未知错误');
-                        buyErrors.push(`${item.name}: ${msg}`);
-                        logWarn('餐厅', `采购餐厅装扮「${item.name}」(#${item.goodsId} ×${item.count}, 单价 ${item.unitPrice}) 失败: ${msg}`);
-                        const code = extractServerErrorCode(err);
-                        if (code === api.RESTAURANT_ERROR_CODES.INSUFFICIENT_BALANCE
-                            || code === 1004008
-                            || isTransientNetworkError(err)) {
-                            break;
-                        }
-                    }
-                }
-            });
-        } catch (err) {
-            const msg = err && err.message ? err.message : String(err || '切入餐厅场景失败');
-            buyErrors.push(`切入餐厅场景失败: ${msg}`);
-            logWarn('餐厅', `采购餐厅装扮前切入餐厅场景失败: ${msg}`);
-        }
-    }
-
-    // 若计划需要采购但全部采购失败，不再盲目重排布局（避免丢失分数且掩盖真实采购报错）
-    if (plan.purchasePlan.length > 0 && boughtCount === 0 && buyErrors.length > 0) {
-        const failReason = `采购失败：${buyErrors.join('；')}`;
-        logWarn('餐厅', `${auto ? '自动' : '手动'}按「${plan.template.name}」应用升档布局中止：${failReason}`, {
-            event: '餐厅升档布局失败',
-            templateId: plan.template.id,
-            buyErrors,
-        });
-        return {
-            applied: false,
-            reason: failReason,
-            boughtCount: 0,
-            totalCoinSpent: 0,
-            layoutSaved: false,
-            buyErrors,
-            saveError: '',
-            templateId: plan.template.id,
-            templateName: plan.template.name,
-            beforeScore: plan.summary.currentScore,
-            afterScore: plan.summary.currentScore,
-            beforeDecorLevel: plan.summary.currentLevel,
-            afterDecorLevel: plan.summary.currentLevel,
-            addedFromInventoryCount: 0,
-            movedCount: 0,
-        };
-    }
-
-    // 第 2 步：重新拉取最新餐厅与库存，使刚购入的家具获得服务端真实 instance_id，并按同一官方模板排布
-    const [freshRestRes, freshInvRes] = boughtCount > 0
-        ? await Promise.all([api.getRestaurant(), api.getBuildInventory()])
-        : [restRes, invRes];
-    const freshRestaurant = freshRestRes && freshRestRes.restaurant;
-    const finalPlan = planRestaurantDecorUpgrade({
-        restaurant: freshRestaurant,
-        inventoryReply: freshInvRes,
-        rewardsReply: rewRes,
-        availableCoin: Math.max(0, coinBalance - totalCoinSpent),
-        options: {
-            ...options,
-            buyFurnitures: false,
-            buySkins: false,
-        },
-    });
+    // 官方餐厅家具与皮肤商店（shop_id=9/10）统一通过 PreviewSaveLayout + SaveLayout 原子扣费购买并生效
+    const batches = Array.isArray(plan.layoutChangeBatches) && plan.layoutChangeBatches.length > 0
+        ? plan.layoutChangeBatches
+        : (plan.summary.hasLayoutDelta ? [plan.fullLayoutChange || plan.ownedLayoutChange] : []);
 
     let layoutSaved = false;
+    let totalCoinSpent = 0;
     let saveError = '';
-    if (finalPlan.summary.hasLayoutDelta) {
+    const buyErrors = [];
+
+    for (let i = 0; i < batches.length; i += 1) {
+        const batch = batches[i];
         try {
-            await api.previewSaveLayout(finalPlan.layoutId, finalPlan.ownedLayoutChange);
-            await api.saveLayout(finalPlan.layoutId, finalPlan.ownedLayoutChange);
+            const prevReply = await api.previewSaveLayout(plan.layoutId, batch);
+            const saveReply = await api.saveLayout(plan.layoutId, batch);
             layoutSaved = true;
+            const rawCosts = Array.isArray(saveReply && saveReply.costs) && saveReply.costs.length > 0
+                ? saveReply.costs
+                : (Array.isArray(prevReply && prevReply.costs) ? prevReply.costs : []);
+            const batchCoin = rawCosts
+                .filter(c => toNum(c && c.id) === RESTAURANT_COIN_ID)
+                .reduce((sum, c) => sum + toNum(c && c.count), 0);
+            totalCoinSpent += batchCoin;
         } catch (err) {
-            saveError = err && err.message ? err.message : '保存布局失败';
+            const msg = err && err.message ? err.message : '保存布局失败';
+            saveError = batches.length > 1 ? `第 ${i + 1} 批保存失败：${msg}` : msg;
             logWarn('餐厅', `保存餐厅升档布局失败: ${saveError}`);
+            break;
         }
     }
 
-    // 第 3 步：刷新最新装扮分回报结果
-    const afterRestRes = (boughtCount > 0 || layoutSaved)
+    const boughtCount = layoutSaved ? (plan.summary.buyCount || 0) : 0;
+    if (layoutSaved && totalCoinSpent === 0 && plan.budget.totalCoinCost > 0) {
+        totalCoinSpent = plan.budget.totalCoinCost;
+    }
+
+    // 刷新最新装扮分回报结果
+    const afterRestRes = layoutSaved
         ? await api.getRestaurant().catch(() => null)
         : null;
     const afterScoreObj = (afterRestRes && afterRestRes.restaurant && afterRestRes.restaurant.score) || {};
-    const afterScore = toNum(afterScoreObj.total_score) || finalPlan.summary.projectedScore;
-    const afterDecorLevel = toNum(afterScoreObj.decor_level) || finalPlan.summary.currentLevel;
+    const afterScore = toNum(afterScoreObj.total_score) || (layoutSaved ? plan.summary.projectedScore : plan.summary.currentScore);
+    const afterDecorLevel = toNum(afterScoreObj.decor_level) || plan.summary.currentLevel;
 
-    const applied = boughtCount > 0 || layoutSaved;
+    const applied = layoutSaved;
     const failReason = !applied
-        ? (buyErrors.length ? `采购失败：${buyErrors.join('；')}` : (saveError ? `保存布局失败：${saveError}` : '当前无需调整布局或未发生变更'))
+        ? (saveError ? `应用失败：${saveError}` : '当前无需调整布局或未发生变更')
         : '';
 
     const summaryParts = [
         `${auto ? '自动' : '手动'}按「${plan.template.name}」应用升档布局：`,
         `采购 ${boughtCount} 件（消耗 ${totalCoinSpent} 美食金币），`,
-        `新增摆放 ${finalPlan.summary.addedFromInventoryCount} 件、重排 ${finalPlan.summary.movedCount} 件，`,
+        `新增摆放 ${plan.summary.addedFromInventoryCount} 件、重排 ${plan.summary.movedCount} 件，`,
         `装扮分 ${plan.summary.currentScore} → ${afterScore}（Lv.${afterDecorLevel}）`,
     ];
-    if (buyErrors.length) summaryParts.push(`；部分采购失败：${buyErrors.join('；')}`);
     if (saveError) summaryParts.push(`；布局保存失败：${saveError}`);
     const summaryText = summaryParts.join('');
     logRestaurant(summaryText, {
@@ -1459,8 +1409,8 @@ async function applySmartDecorPlan(payload = {}, { auto = false } = {}) {
         afterScore,
         beforeDecorLevel: plan.summary.currentLevel,
         afterDecorLevel,
-        addedFromInventoryCount: finalPlan.summary.addedFromInventoryCount,
-        movedCount: finalPlan.summary.movedCount,
+        addedFromInventoryCount: plan.summary.addedFromInventoryCount,
+        movedCount: plan.summary.movedCount,
     };
 }
 
@@ -2107,9 +2057,50 @@ async function doRestaurantSubAction(section, action, payload = {}) {
             }
             if (action === 'buy_furniture_good') {
                 const goodsId = toNum(payload.goodsId);
+                const itemId = toNum(payload.itemId);
+                const kind = String(payload.kind || '');
                 const num = Math.max(1, toNum(payload.num) || 1);
                 const price = Math.max(0, toNum(payload.price));
                 if (goodsId <= 0) throw new Error('缺少有效的家具商品 goodsId');
+
+                // 餐厅皮肤商店（shop_id=10）需通过 SaveLayout 装备到对应家具/地板触发官方原子购买
+                const skinMeta = (kind === 'skin' || itemId > 1_000_000_000) ? getSkinRule(itemId) : null;
+                if (skinMeta) {
+                    const restRes = await api.getRestaurant();
+                    const rest = restRes && restRes.restaurant;
+                    const layout = (rest && rest.layout) || {};
+                    const layoutId = toNum(layout.layout_id) || 1;
+                    const change = { added: [], updated: [], removed_instance_ids: [], covers: [] };
+                    if (skinMeta.furnitureId === 18040001) {
+                        const cellIds = [];
+                        for (const c of Array.isArray(layout.covers) ? layout.covers : []) {
+                            for (const cid of Array.isArray(c && c.cell_ids) ? c.cell_ids : []) cellIds.push(toNum(cid));
+                        }
+                        if (!cellIds.length) throw new Error('当前布局缺少地板覆盖格，无法购买地板皮肤');
+                        change.covers.push({ item_id: itemId, cell_ids: cellIds });
+                    } else {
+                        const inst = (Array.isArray(layout.furnitures) ? layout.furnitures : [])
+                            .find(f => toNum(f && f.item_id) === skinMeta.furnitureId && toNum(f && f.instance_id) > 0);
+                        if (!inst) throw new Error('当前餐厅未摆放对应家具，无法直接购买该皮肤');
+                        const p = inst.placement || {};
+                        change.updated.push({
+                            instance_id: toNum(inst.instance_id),
+                            item_id: toNum(inst.item_id),
+                            placement: {
+                                zone_id: toNum(p.zone_id),
+                                position_x: toNum(p.position_x),
+                                position_y: toNum(p.position_y),
+                                direction: Number(p.direction) || 1,
+                            },
+                            skin: { skin_id: itemId },
+                        });
+                    }
+                    await api.previewSaveLayout(layoutId, change);
+                    const saveReply = await api.saveLayout(layoutId, change);
+                    logRestaurant(`通过布局保存购买并装备餐厅皮肤 #${itemId}`);
+                    return { layout: saveReply && saveReply.layout, costItems: (saveReply && saveReply.costs) || [] };
+                }
+
                 const reply = await inRestaurantScene(() => api.buyRestaurantShopGoods(goodsId, num, price));
                 logRestaurant(`购买餐厅装修商品 #${goodsId} x${num}`);
                 return { goods: reply && reply.goods, getItems: (reply && reply.get_items) || [], costItems: (reply && reply.cost_items) || [] };

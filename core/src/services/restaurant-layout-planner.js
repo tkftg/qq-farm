@@ -618,6 +618,7 @@ function planRestaurantDecorUpgrade({
         remainingQuotaByType.set(typeKey, Math.max(0, toNum(lim) - owned));
     }
 
+    const placedFurnitureIds = new Set(nextPlacedOwned.map(item => item.itemId));
     const pushGoodsCandidates = (rawList, kind) => {
         for (const g of Array.isArray(rawList) ? rawList : []) {
             const goodsId = toNum(g && g.id);
@@ -642,9 +643,13 @@ function planRestaurantDecorUpgrade({
 
             let scorePerUnit = 0;
             let rule = null;
+            let skinMeta = null;
             if (kind === 'skin') {
-                const skinMeta = getSkinRule(itemId);
-                scorePerUnit = skinMeta ? Number(skinMeta.score) || 0 : 0;
+                skinMeta = getSkinRule(itemId);
+                if (!skinMeta || skinMeta.disabled) continue;
+                // 皮肤通过 SaveLayout 装备到对应家具（或 covers 地板）触发官方购买；无对应家具则跳过
+                if (skinMeta.furnitureId !== 18040001 && !placedFurnitureIds.has(skinMeta.furnitureId)) continue;
+                scorePerUnit = Number(skinMeta.score) || 0;
             } else {
                 rule = getFurnitureRule(itemId);
                 if (!rule.canDrag || FIXED_TYPE_IDS.has(rule.typeId)) continue;
@@ -916,14 +921,135 @@ function planRestaurantDecorUpgrade({
     const activeOwnedForPreview = nextPlacedOwned.filter(item => !item.replacedByUpgrade);
     const purchasePlan = [...purchasePlanMap.values()];
     const ownedLayoutChange = buildLayoutChange(baselinePlaced, nextPlacedOwned);
+
+    // 4. 构造官方 SaveLayout 原子变更批次（腾讯官方餐厅家具/皮肤商店 9/10 不支持 ShopService.BuyGoods，
+    //    而是通过 LayoutChange 一次性提交：新购家具 instance_id=0 进 added，旧换新家具进 removed_instance_ids，
+    //    新购家具皮肤写入对应家具 updated.skin，新购地板皮肤写入 covers，由 SaveLayout 原子扣费并生效）
+    const floorCellIdSet = new Set();
+    for (const c of Array.isArray(layout.covers) ? layout.covers : []) {
+        for (const cid of Array.isArray(c && (c.cell_ids || c.cellIds)) ? (c.cell_ids || c.cellIds) : []) {
+            floorCellIdSet.add(toNum(cid));
+        }
+    }
+    if (floorCellIdSet.size === 0) {
+        for (let y = 0; y < room.rows; y += 1) {
+            for (let x = 0; x < room.cols; x += 1) {
+                floorCellIdSet.add(y * 10000 + x);
+            }
+        }
+    }
+    const allFloorCellIds = [...floorCellIdSet].sort((a, b) => a - b);
+
+    const wave0Owned = activeOwnedForPreview.map(item => ({ ...item }));
+    const usedForSkinInWave0 = new Set();
+    let wave0FloorSkinId = 0;
+    const overflowSkins = [];
+
+    for (const p of purchasePlan) {
+        if (p.kind !== 'skin') continue;
+        const skinMeta = getSkinRule(p.itemId);
+        if (!skinMeta) continue;
+        if (skinMeta.furnitureId === 18040001) {
+            if (!wave0FloorSkinId) {
+                wave0FloorSkinId = p.itemId;
+            } else {
+                overflowSkins.push({ kind: 'floor', skinId: p.itemId });
+            }
+            continue;
+        }
+        const targetInst = wave0Owned.find(
+            item => item.itemId === skinMeta.furnitureId && !usedForSkinInWave0.has(item.instanceId),
+        );
+        if (targetInst) {
+            targetInst.rawSkinId = p.itemId;
+            usedForSkinInWave0.add(targetInst.instanceId);
+        } else {
+            overflowSkins.push({ kind: 'furniture', furnitureId: skinMeta.furnitureId, skinId: p.itemId });
+        }
+    }
+
+    const fullLayoutChange = buildLayoutChange(baselinePlaced, wave0Owned);
+    for (const vf of plannedVirtualFurnitures) {
+        fullLayoutChange.added.push({
+            instance_id: 0,
+            item_id: vf.itemId,
+            placement: {
+                zone_id: vf.zoneId,
+                position_x: vf.positionX,
+                position_y: vf.positionY,
+                direction: vf.direction || 1,
+            },
+        });
+    }
+    if (wave0FloorSkinId > 0 && allFloorCellIds.length > 0) {
+        fullLayoutChange.covers.push({
+            item_id: wave0FloorSkinId,
+            cell_ids: allFloorCellIds,
+        });
+    }
+
+    const hasChangeInBatch = (batch) => (
+        batch.added.length > 0
+        || batch.updated.length > 0
+        || batch.removed_instance_ids.length > 0
+        || batch.covers.length > 0
+    );
+
+    const layoutChangeBatches = [];
+    if (hasChangeInBatch(fullLayoutChange)) {
+        layoutChangeBatches.push(fullLayoutChange);
+    }
+
+    // 若同一种单实例家具（如地板/门/招牌）一次性买了多款新皮肤，拆成后续轻量化波次依次装备购买
+    let pendingOverflow = overflowSkins.slice();
+    while (pendingOverflow.length > 0) {
+        const nextRemaining = [];
+        const batch = { added: [], updated: [], removed_instance_ids: [], covers: [] };
+        let batchHasFloor = false;
+        const batchUsedInstIds = new Set();
+        for (const sk of pendingOverflow) {
+            if (sk.kind === 'floor') {
+                if (!batchHasFloor && allFloorCellIds.length > 0) {
+                    batch.covers.push({ item_id: sk.skinId, cell_ids: allFloorCellIds });
+                    batchHasFloor = true;
+                } else {
+                    nextRemaining.push(sk);
+                }
+            } else {
+                const inst = wave0Owned.find(
+                    item => item.itemId === sk.furnitureId && !batchUsedInstIds.has(item.instanceId),
+                );
+                if (inst) {
+                    batchUsedInstIds.add(inst.instanceId);
+                    batch.updated.push({
+                        instance_id: inst.instanceId,
+                        item_id: inst.itemId,
+                        placement: {
+                            zone_id: inst.zoneId,
+                            position_x: inst.positionX,
+                            position_y: inst.positionY,
+                            direction: inst.direction || 1,
+                        },
+                        skin: { skin_id: sk.skinId },
+                    });
+                } else {
+                    nextRemaining.push(sk);
+                }
+            }
+        }
+        if (hasChangeInBatch(batch)) {
+            layoutChangeBatches.push(batch);
+        }
+        if (nextRemaining.length >= pendingOverflow.length) break;
+        pendingOverflow = nextRemaining;
+    }
+
     const projectedScore = scoreAfterOwned + purchaseScoreGain;
     const targetReached = targetInfo.targetScore <= 0 || projectedScore >= targetInfo.targetScore;
-    const hasLayoutDelta = ownedLayoutChange.added.length > 0
-        || ownedLayoutChange.updated.length > 0
-        || ownedLayoutChange.removed_instance_ids.length > 0;
+    const hasLayoutDelta = hasChangeInBatch(fullLayoutChange) || layoutChangeBatches.length > 0;
 
     const previewFurnitures = [
-        ...activeOwnedForPreview.map(item => toPreviewFurnitureView(item, false)),
+        ...wave0Owned.map(item => toPreviewFurnitureView(item, false)),
         ...plannedVirtualFurnitures.map(item => toPreviewFurnitureView(item, true)),
     ];
 
@@ -962,13 +1088,15 @@ function planRestaurantDecorUpgrade({
             placedCount: previewFurnitures.length,
             addedFromInventoryCount,
             movedCount: ownedLayoutChange.updated.length,
-            removedCount: ownedLayoutChange.removed_instance_ids.length,
+            removedCount: fullLayoutChange.removed_instance_ids.length,
             buyCount: purchasePlan.reduce((sum, p) => sum + p.count, 0),
             hasLayoutDelta,
             canApply: hasLayoutDelta || purchasePlan.length > 0,
         },
         purchasePlan,
         ownedLayoutChange,
+        fullLayoutChange,
+        layoutChangeBatches,
         previewFurnitures,
         unplacedOwnedCount: unplacedOwned.length,
     };

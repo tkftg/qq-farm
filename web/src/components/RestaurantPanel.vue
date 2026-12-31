@@ -1778,7 +1778,7 @@ onMounted(() => {
                   size="sm"
                   variant="secondary"
                   :loading="operating"
-                  @click="runAction('build', '/api/restaurant/build/action', { action: 'buy_furniture_good', goodsId: g.goodsId, num: 1, price: g.price }, `购买 ${g.name}`)"
+                  @click="runAction('build', '/api/restaurant/build/action', { action: 'buy_furniture_good', goodsId: g.goodsId, itemId: g.itemId, kind: g.kind, num: 1, price: g.price }, `购买 ${g.name}`)"
                 >
                   购买
                 </BaseButton>

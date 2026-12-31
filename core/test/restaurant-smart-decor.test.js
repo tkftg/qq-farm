@@ -94,6 +94,7 @@ test('升档规划按性价比优先采购美食金币商品，严格遵守 maxC
             layout_id: 1,
             furnitures: [
                 { instance_id: 1, item_id: 18060001, level: 1, placement: { zone_id: 105, position_x: 8, position_y: 2, direction: 1 } },
+                { instance_id: 2, item_id: 18010001, level: 1, placement: { zone_id: 102, position_x: 8, position_y: 5, direction: 1 } },
             ],
         },
     };
@@ -385,7 +386,7 @@ test('买新换旧支持整块矩形平铺替换（3x2 低分地毯换 3 张 2x1
         availableCoin: 60000,
         options: { templateId: 2, buyFurnitures: true, buySkins: false },
     });
-    assert.equal(plan.summary.removedCount, 0);
+    assert.equal(plan.summary.removedCount, 1, '被换旧的 1 张 3x2 煎蛋地毯应进入 removed_instance_ids');
     assert.equal(plan.summary.targetReached, true);
     assert.equal(plan.summary.replaceCount, 3);
     assert.equal(plan.summary.projectedScore, 1012);
@@ -534,11 +535,56 @@ test('自定义补菜阈值与主餐/配餐份数控制 + 面板视图美食金�
     assert.equal(panelView.coin, 448383);
 });
 
-test('升档应用失败时前端透传采购错误并正确展示错误态而非吞错', () => {
+test('升档方案生成官方 SaveLayout 原子购买载荷（新家具 instance_id=0、旧家具移除、皮肤 updated/covers）', () => {
+    const mockRestaurant = {
+        status: 1,
+        score: { total_score: 500, decor_level: 1, next_decor_level_score: 1200 },
+        expansion: { x: 14, y: 14, count: 0 },
+        layout: {
+            layout_id: 1,
+            name: '方案1',
+            active: true,
+            covers: [{ item_id: 180400010001, cell_ids: [0, 1, 2, 10000] }],
+            furnitures: [
+                { instance_id: 1, item_id: 18060001, level: 1, placement: { zone_id: 105, position_x: 8, position_y: 2, direction: 1 } },
+                { instance_id: 2, item_id: 18030001, level: 1, placement: { zone_id: 103, position_x: 6, position_y: 5, direction: 1 } },
+                { instance_id: 3, item_id: 18070001, level: 1, placement: { zone_id: 107, position_x: 4, position_y: 3, direction: 1 } },
+            ],
+        },
+    };
+    const mockInventory = {
+        furnitures: [],
+        furniture_goods: [
+            { id: 40036, item_id: 18100021, price: 8000, discount_price: 0, limit_count: 99, bought_num: 0, unlocked: true },
+        ],
+        skin_goods: [
+            { id: 50037, item_id: 180700010006, price: 4300, discount_price: 0, limit_count: 1, bought_num: 0, unlocked: true, owned: false },
+            { id: 50023, item_id: 180400010004, price: 350000, discount_price: 0, limit_count: 1, bought_num: 0, unlocked: true, owned: false },
+        ],
+    };
+
+    const plan = planRestaurantDecorUpgrade({
+        restaurant: mockRestaurant,
+        inventoryReply: mockInventory,
+        availableCoin: 500000,
+        options: { templateId: 2, buyFurnitures: true, buySkins: true },
+    });
+
+    assert.equal(plan.summary.targetReached, true);
+    assert.ok(plan.fullLayoutChange, '应生成完整 fullLayoutChange');
+    assert.ok(plan.layoutChangeBatches.length >= 1);
+    // 新购家具以 instance_id=0 写入 added
+    const newFurns = plan.fullLayoutChange.added.filter(a => a.instance_id === 0);
+    assert.equal(newFurns.length, 0 + plan.purchasePlan.filter(p => p.kind === 'furniture').reduce((s, p) => s + p.count, 0));
+    // 藤编学艺台皮肤写入 instance_id=3 的 updated.skin
+    const studyUpd = plan.fullLayoutChange.updated.find(u => u.instance_id === 3);
+    assert.ok(studyUpd && studyUpd.skin && studyUpd.skin.skin_id === 180700010006);
+    // 深蓝地板皮肤写入 covers
+    assert.equal(plan.fullLayoutChange.covers.length, 1);
+    assert.equal(plan.fullLayoutChange.covers[0].item_id, 180400010004);
+    assert.deepEqual(plan.fullLayoutChange.covers[0].cell_ids, [0, 1, 2, 10000]);
+
     const cardSrc = fs.readFileSync(path.join(WEB_SRC, 'components/restaurant/RestaurantSmartDecorCard.vue'), 'utf8');
-    const orchSrc = fs.readFileSync(path.resolve(__dirname, '../src/services/restaurant-orchestrator.js'), 'utf8');
     assert.match(cardSrc, /res\.buyErrors/);
     assert.match(cardSrc, /lastApplyTone/);
-    assert.match(orchSrc, /inRestaurantScene/);
-    assert.match(orchSrc, /loginGameScene\(api\.RESTAURANT_SCENE_ID\)/);
 });
