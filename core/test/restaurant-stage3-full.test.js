@@ -570,14 +570,37 @@ test('管理端路由：全部 14 个餐厅子端点鉴权、白名单拦截与�
 });
 
 test('扩展功能闭环：开店/改名/形象、爆单赠礼、相聚关系、装修买家具、学艺交学费/揭发与餐厅商城', async () => {
-    const { buildStudyView, buildMallView } = require(path.join(SRC, 'services', 'restaurant-analyzer'));
+    const { buildStudyView, buildMallView, buildStaffView } = require(path.join(SRC, 'services', 'restaurant-analyzer'));
+
+    const staffView = buildStaffView(
+        {
+            employer_state: {
+                max_staffs: 3,
+                staffs: [{ staff_id: 1, employment_id: 11, job: 1, profile: { gid: 5001, name: '张三' }, buffs: [{ cfg_id: 3, type: 1, grade: 3, effect_value: 500 }] }],
+            },
+            active_buffs: [{ cfg_id: 3, type: 1, grade: 3, effect_value: 500 }],
+        },
+        { records: [] },
+        {
+            candidates: [
+                { target: { gid: 6001, name: '小明', source: 2 }, state: 1, buffs: [{ cfg_id: 1, type: 1, grade: 1, effect_value: 100 }] },
+                { target: { gid: 6002, name: '大厨老王', source: 2 }, state: 1, buffs: [{ cfg_id: 9, type: 3, grade: 3, effect_value: 300 }] },
+            ],
+        },
+    );
+    assert.equal(staffView.staffs[0].buffs[0].name, '日进斗金');
+    assert.equal(staffView.staffs[0].buffs[0].desc, '全店金币收入+5%');
+    assert.equal(staffView.candidates[0].name, '大厨老王'); // 高阶词条候选人优先排在前面
+    assert.equal(staffView.candidates[0].buffs[0].name, '厨神附体');
+    assert.equal(staffView.candidates[0].buffs[0].desc, '全店厨师效率+3%');
 
     const studyView = buildStudyView(
-        { records: [{ dispatch_id: 77, state: 2, host_gid: 2001, dish_id: 1901001, learned_sec: 120, plan_study_sec: 300, tuition: { id: 1034, count: 100 } }] },
+        { records: [{ dispatch_id: 77, state: 2, host_gid: 4001, dish_id: 1901001, learned_sec: 120, plan_study_sec: 300, tuition: { id: 1034, count: 100 } }] },
         { learners: [{ learner: { dispatch_id: 88, dish_id: 1901002, protection_end_at: 0, can_expose: true, profile: { gid: 3001, name: '小王' } }, payable_tuition: { id: 1034, count: 50 } }] },
         [{ gid: 4001, name: '老李', restaurant: { level: 5, study: { can_study: true, reception_free: 1 }, social: { can_mooch: true } } }],
     );
     assert.equal(studyView.dispatches[0].dishName, '酸辣土豆丝');
+    assert.equal(studyView.dispatches[0].hostName, '老李');
     assert.equal(studyView.dispatches[0].canPayTuition, true);
     assert.equal(studyView.hostLearners[0].canEvict, true);
     assert.equal(studyView.hostLearners[0].canExpose, true);

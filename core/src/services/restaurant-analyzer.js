@@ -479,6 +479,43 @@ function buildRecipesView(recipeOverview, dishSlots, nowMs = Date.now()) {
     };
 }
 
+function formatStaffBuff(b) {
+    const cfgId = toNum(b && b.cfg_id);
+    const type = toNum(b && b.type);
+    const effectValue = toNum(b && b.effect_value);
+    const scopeRole = toNum(b && b.scope_role);
+    const meta = cfgId > 0 ? BUFF_CATALOG[String(cfgId)] : null;
+    const typeLabel = BUFF_TYPE_LABELS[type] || (meta && meta.attrType) || `增益 #${type || cfgId}`;
+    const name = String((b && b.name) || (meta && meta.name) || typeLabel);
+    const rawGrade = toNum(b && b.grade);
+    const inferredGrade = rawGrade > 0
+        ? rawGrade
+        : (cfgId >= 1 && cfgId <= 15 ? (((cfgId - 1) % 3) + 1) : 1);
+    let desc = (meta && meta.desc) ? String(meta.desc) : '';
+    if (!desc && effectValue > 0) {
+        if (type === 5) {
+            desc = `${typeLabel}${effectValue >= 100 ? `${(effectValue / 100).toFixed(effectValue % 100 === 0 ? 0 : 1)}%` : `+${effectValue}%`}`;
+        } else if (effectValue >= 100) {
+            const pct = effectValue / 100;
+            desc = `${typeLabel}+${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
+        } else {
+            desc = `${typeLabel}+${effectValue}`;
+        }
+    }
+    return {
+        cfgId,
+        type,
+        typeLabel,
+        attrType: (meta && meta.attrType) || typeLabel,
+        name,
+        desc,
+        grade: inferredGrade,
+        effectValue,
+        scopeRole,
+        scopeRoleLabel: scopeRole > 0 ? (STAFF_JOB_LABELS[scopeRole] || '') : '',
+    };
+}
+
 /** 构造工作/员工子面板完整视图 */
 function buildStaffView(employOverview, employmentRecords, candidatesReply) {
     const employer = (employOverview && employOverview.employer_state) || {};
@@ -497,12 +534,7 @@ function buildStaffView(employOverview, employmentRecords, candidatesReply) {
             jobLabel: STAFF_JOB_LABELS[job] || '未分配',
             canChangeJob: !!s.can_change_job,
             endAtMs: normalizeMs(s.end_at),
-            buffs: (Array.isArray(s.buffs) ? s.buffs : []).map(b => ({
-                type: toNum(b.type),
-                typeLabel: BUFF_TYPE_LABELS[toNum(b.type)] || `增益 #${toNum(b.type)}`,
-                name: String(b.name || getBuffName(b.cfg_id, b.type)),
-                effectValue: toNum(b.effect_value),
-            })),
+            buffs: (Array.isArray(s.buffs) ? s.buffs : []).map(formatStaffBuff),
             trustChecks: (Array.isArray(s.trust_checks) ? s.trust_checks : []).map(tc => ({
                 checkId: toNum(tc.check_id),
                 nextAction: toNum(tc.next_action),
@@ -531,10 +563,13 @@ function buildStaffView(employOverview, employmentRecords, candidatesReply) {
         actualWage: toNum(e.actual_wage),
         settledWage: toNum(e.settled_wage),
         workSec: toNum(e.work_sec),
+        buffs: (Array.isArray(e.buffs) ? e.buffs : []).map(formatStaffBuff),
     });
 
     const activeEmployments = (Array.isArray(employee.active) ? employee.active : []).map(normalizeEmp);
     const historyEmployments = (Array.isArray(employee.history) ? employee.history : []).map(normalizeEmp);
+    const todayBuffs = (Array.isArray(employee.today_buffs) ? employee.today_buffs : []).map(formatStaffBuff);
+    const activeBuffs = (Array.isArray(employOverview && employOverview.active_buffs) ? employOverview.active_buffs : []).map(formatStaffBuff);
     const records = (Array.isArray(employmentRecords && employmentRecords.records) ? employmentRecords.records : []).map(r => ({
         employmentId: toNum(r.employment_id),
         name: (r.profile && r.profile.name) || '',
@@ -555,18 +590,29 @@ function buildStaffView(employOverview, employmentRecords, candidatesReply) {
         workingJob: toNum(c.working_job),
         shopName: (c.shop && c.shop.name) || '',
         shopLevel: toNum(c.shop && c.shop.level),
+        buffs: (Array.isArray(c.buffs) ? c.buffs : []).map(formatStaffBuff),
         hireCosts: (Array.isArray(c.hire_costs) ? c.hire_costs : []).map(h => ({
             tierId: toNum(h.tier_id),
             tierName: getStaffTierName(h.tier_id),
             wage: toNum(h.wage),
             hireSec: toNum(h.hire_sec),
         })),
-    }));
+    })).sort((a, b) => {
+        const aAvail = a.state === 1 ? 1 : 0;
+        const bAvail = b.state === 1 ? 1 : 0;
+        if (bAvail !== aAvail) return bAvail - aAvail;
+        const aMaxGrade = a.buffs.reduce((m, x) => Math.max(m, x.grade || 0), 0);
+        const bMaxGrade = b.buffs.reduce((m, x) => Math.max(m, x.grade || 0), 0);
+        if (bMaxGrade !== aMaxGrade) return bMaxGrade - aMaxGrade;
+        return (b.buffs.length - a.buffs.length);
+    });
 
     return {
         maxStaffs: toNum(employer.max_staffs),
         quotas,
         staffs,
+        activeBuffs,
+        todayBuffs,
         hireState: toNum(employee.hire_state),
         activeEmployments,
         historyEmployments,
@@ -692,9 +738,17 @@ const STUDY_STATE_LABELS = {
 
 /** 构造独立「学艺/偷师」子面板视图 */
 function buildStudyView(dispatchesReply, hostLearnersReply, friendsList = [], nowMs = Date.now()) {
+    const friendNameMap = new Map();
+    for (const f of (Array.isArray(friendsList) ? friendsList : [])) {
+        const fgid = toNum(f && f.gid);
+        const fname = String((f && (f.remark || f.name)) || '').trim();
+        if (fgid > 0 && fname) friendNameMap.set(fgid, fname);
+    }
+
     const dispatches = (Array.isArray(dispatchesReply && dispatchesReply.records) ? dispatchesReply.records : []).map(r => {
         const dispatchId = toNum(r.dispatch_id);
         const state = toNum(r.state);
+        const hostGid = toNum(r.host_gid);
         const dishId = toNum(r.dish_id);
         const learnedSec = toNum(r.learned_sec);
         const planStudySec = toNum(r.plan_study_sec);
@@ -706,7 +760,8 @@ function buildStudyView(dispatchesReply, hostLearnersReply, friendsList = [], no
             dispatchId,
             state,
             stateLabel: STUDY_STATE_LABELS[state] || '未知',
-            hostGid: toNum(r.host_gid),
+            hostGid,
+            hostName: friendNameMap.get(hostGid) || '',
             hostType: toNum(r.host_type),
             dishId,
             dishName: getDishName(dishId),

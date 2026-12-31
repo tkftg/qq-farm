@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { RestaurantSubSection } from '@/stores/restaurant'
+import type { RestaurantStaffBuff, RestaurantSubSection } from '@/stores/restaurant'
+import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -47,6 +48,55 @@ const selectedReplaceSlotId = ref(0)
 const selectedReplaceDishId = ref(0)
 const selectedHireJob = ref(1)
 const operatingKey = ref('')
+const nowMs = ref(Date.now())
+
+useIntervalFn(() => {
+  nowMs.value = Date.now()
+}, 1000)
+
+function staffBuffBadgeClass(grade?: number) {
+  if ((grade || 0) >= 3)
+    return 'border-amber-400/45 bg-amber-500/14 text-amber-800 dark:text-amber-200'
+  if (grade === 2)
+    return 'border-violet-400/40 bg-violet-500/14 text-violet-800 dark:text-violet-200'
+  return 'border-sky-400/35 bg-sky-500/12 text-sky-800 dark:text-sky-200'
+}
+
+function formatStaffBuffText(b: RestaurantStaffBuff) {
+  const detail = b.desc || b.typeLabel
+  const scope = b.scopeRoleLabel ? `·仅${b.scopeRoleLabel}` : ''
+  return detail && detail !== b.name ? `${b.name}（${detail}${scope}）` : `${b.name}${scope}`
+}
+
+function canRecallDispatch(d: { state: number, recallReadyAtMs?: number, canRecall?: boolean }) {
+  if (d.state !== 1)
+    return false
+  if (d.recallReadyAtMs && d.recallReadyAtMs > 0)
+    return d.recallReadyAtMs <= nowMs.value
+  return Boolean(d.canRecall)
+}
+
+function formatRecallCooldown(d: { state: number, recallReadyAtMs?: number }) {
+  if (d.state !== 1 || !d.recallReadyAtMs || d.recallReadyAtMs <= nowMs.value)
+    return ''
+  const sec = Math.max(1, Math.ceil((d.recallReadyAtMs - nowMs.value) / 1000))
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  const s = sec % 60
+  if (h > 0)
+    return `${h}时${m}分后可召回`
+  if (m > 0)
+    return `${m}分${String(s).padStart(2, '0')}秒后可召回`
+  return `${s}秒后可召回`
+}
+
+function formatClockTime(ms?: number) {
+  if (!ms || ms <= 0)
+    return ''
+  const dt = new Date(ms)
+  const pad = (v: number) => String(v).padStart(2, '0')
+  return `${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`
+}
 
 // 通用高风险/消耗确认弹窗状态
 const confirmModal = ref<{
@@ -1822,15 +1872,39 @@ onMounted(() => {
             </div>
           </div>
 
+          <div v-if="staff?.activeBuffs?.length" class="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--surface-border)] pt-2.5 text-xs">
+            <span class="text-[var(--muted-text)]">当前生效员工词条：</span>
+            <span
+              v-for="(b, idx) in staff.activeBuffs"
+              :key="`ab-${idx}-${b.cfgId}-${b.type}`"
+              class="rounded-md border px-2 py-0.5 text-[11px] font-medium"
+              :class="staffBuffBadgeClass(b.grade)"
+            >
+              {{ formatStaffBuffText(b) }}
+            </span>
+          </div>
+
           <div v-if="staff?.staffs?.length" class="mt-3.5 space-y-2">
             <div
               v-for="s in staff.staffs"
               :key="s.employmentId"
               class="ui-subtle-panel flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
             >
-              <div>
-                <span class="font-medium text-[var(--theme-text)]">{{ s.name }}</span>
-                <span class="ml-2 rounded bg-sky-500/14 px-1.5 py-0.5 text-sky-800 dark:text-sky-200">{{ s.jobLabel }}</span>
+              <div class="min-w-0 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-medium text-[var(--theme-text)]">{{ s.name }}</span>
+                  <span class="rounded bg-sky-500/14 px-1.5 py-0.5 text-sky-800 dark:text-sky-200">{{ s.jobLabel }}</span>
+                </div>
+                <div v-if="s.buffs?.length" class="flex flex-wrap gap-1">
+                  <span
+                    v-for="(b, idx) in s.buffs"
+                    :key="`sb-${s.employmentId}-${idx}-${b.cfgId}`"
+                    class="rounded border px-1.5 py-0.5 text-[11px] font-medium"
+                    :class="staffBuffBadgeClass(b.grade)"
+                  >
+                    {{ formatStaffBuffText(b) }}
+                  </span>
+                </div>
               </div>
               <div class="flex items-center gap-1.5">
                 <div v-if="s.canChangeJob" class="w-24">
@@ -1926,14 +2000,35 @@ onMounted(() => {
                 />
               </div>
             </div>
-            <div class="max-h-60 space-y-2 overflow-y-auto pr-1">
+            <div class="max-h-96 space-y-2 overflow-y-auto pr-1">
               <div
                 v-for="c in (staff?.candidates || [])"
                 :key="`${c.source}-${c.gid}-${c.cfgId}`"
-                class="ui-subtle-panel flex items-center justify-between px-3 py-2 text-xs"
+                class="ui-subtle-panel flex items-start justify-between gap-2 px-3 py-2.5 text-xs"
               >
-                <div>
-                  <div class="font-medium text-[var(--theme-text)]">{{ c.name }}</div>
+                <div class="min-w-0 space-y-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-medium text-[var(--theme-text)]">{{ c.name }}</span>
+                    <span class="rounded bg-[var(--glass)] px-1.5 py-0.5 text-[10px] text-[var(--muted-text)]">
+                      {{ c.source === 1 ? 'NPC' : '好友' }}
+                    </span>
+                    <span v-if="c.shopLevel > 0" class="text-[11px] text-[var(--muted-text)] tabular-nums">
+                      Lv.{{ c.shopLevel }}
+                    </span>
+                  </div>
+                  <div v-if="c.buffs?.length" class="flex flex-wrap gap-1">
+                    <span
+                      v-for="(b, idx) in c.buffs"
+                      :key="`cb-${c.gid}-${c.cfgId}-${idx}-${b.cfgId}`"
+                      class="rounded border px-1.5 py-0.5 text-[11px] font-medium"
+                      :class="staffBuffBadgeClass(b.grade)"
+                    >
+                      {{ formatStaffBuffText(b) }}
+                    </span>
+                  </div>
+                  <div v-else class="text-[11px] text-[var(--muted-text)]">
+                    无特殊词条
+                  </div>
                   <div class="text-[var(--text-secondary)]">
                     {{ c.state === 1 ? '空闲可雇' : (c.state === 2 ? '工作中' : '冷却中') }}
                     <span v-if="c.hireCosts?.[0]"> · {{ c.hireCosts[0].tierName || `${Math.round(c.hireCosts[0].hireSec / 3600)}小时` }} · 起薪 {{ c.hireCosts[0].wage }}</span>
@@ -1942,6 +2037,7 @@ onMounted(() => {
                 <BaseButton
                   size="sm"
                   variant="secondary"
+                  class="shrink-0"
                   :loading="isBusy(`staff:hire:${c.gid}:${c.cfgId}`)"
                   :disabled="c.state !== 1"
                   @click="runAction('staff', '/api/restaurant/staff/action', {
@@ -2227,18 +2323,27 @@ onMounted(() => {
                     {{ d.dishName }} · <span class="text-[var(--accent-ink)]">{{ d.stateLabel }}</span>
                   </div>
                   <div class="text-[var(--text-secondary)] tabular-nums">
-                    好友餐厅（ID {{ d.hostGid }}） · 已学 {{ Math.floor(d.learnedSec / 60) }}/{{ Math.floor(d.planStudySec / 60) }} 分钟 · 熟练度 +{{ d.pendingProficiency || d.gainedProficiency || d.expectedProficiency }}
+                    {{ d.hostName ? `${d.hostName} 的餐厅` : `好友餐厅（ID ${d.hostGid}）` }} · 已学 {{ Math.floor(d.learnedSec / 60) }}/{{ Math.floor(d.planStudySec / 60) }} 分钟 · 熟练度 +{{ d.pendingProficiency || d.gainedProficiency || d.expectedProficiency }}
                   </div>
                 </div>
-                <div class="flex gap-1.5">
+                <div class="flex items-center gap-1.5">
                   <BaseButton
-                    v-if="d.canRecall"
+                    v-if="canRecallDispatch(d)"
                     size="sm"
-                    variant="secondary"
+                    :variant="d.planStudySec > 0 && d.learnedSec >= d.planStudySec ? 'primary' : 'secondary'"
                     :loading="isBusy(`study:recall:${d.dispatchId}`)"
                     @click="runAction('study', '/api/restaurant/study/action', { action: 'recall', dispatchId: d.dispatchId }, `召回学艺 ${d.dishName}`, `study:recall:${d.dispatchId}`)"
                   >
-                    召回
+                    {{ d.planStudySec > 0 && d.learnedSec >= d.planStudySec ? '召回领奖' : '提前召回' }}
+                  </BaseButton>
+                  <BaseButton
+                    v-else-if="d.state === 1 && formatRecallCooldown(d)"
+                    size="sm"
+                    variant="secondary"
+                    disabled
+                    :title="`官方最短学艺冷却中，预计 ${formatClockTime(d.recallReadyAtMs)} 后可提前召回`"
+                  >
+                    {{ formatRecallCooldown(d) }}
                   </BaseButton>
                   <BaseButton
                     v-if="d.canPayTuition"

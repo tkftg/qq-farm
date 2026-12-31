@@ -389,6 +389,19 @@ export interface RestaurantRecipesData {
   dishSlots: { main: RestaurantDishSlotView[], side: RestaurantDishSlotView[] }
 }
 
+export interface RestaurantStaffBuff {
+  cfgId: number
+  type: number
+  typeLabel: string
+  attrType?: string
+  name: string
+  desc?: string
+  grade?: number
+  effectValue: number
+  scopeRole?: number
+  scopeRoleLabel?: string
+}
+
 export interface RestaurantStaffData {
   maxStaffs: number
   quotas: Array<{ job: number, jobLabel: string, count: number, max: number }>
@@ -397,11 +410,15 @@ export interface RestaurantStaffData {
     employmentId: number
     gid: number
     name: string
+    source?: number
     job: number
     jobLabel: string
     canChangeJob: boolean
     endAtMs: number
+    buffs?: RestaurantStaffBuff[]
   }>
+  activeBuffs?: RestaurantStaffBuff[]
+  todayBuffs?: RestaurantStaffBuff[]
   activeEmployments: Array<{
     employmentId: number
     employerName: string
@@ -409,6 +426,7 @@ export interface RestaurantStaffData {
     jobLabel: string
     expectWage: number
     workSec: number
+    buffs?: RestaurantStaffBuff[]
   }>
   historyEmployments: Array<{
     employmentId: number
@@ -427,6 +445,7 @@ export interface RestaurantStaffData {
     state: number
     shopName: string
     shopLevel: number
+    buffs?: RestaurantStaffBuff[]
     hireCosts: Array<{ tierId: number, tierName?: string, wage: number, hireSec: number }>
   }>
 }
@@ -487,6 +506,7 @@ export interface RestaurantStudyData {
     state: number
     stateLabel: string
     hostGid: number
+    hostName?: string
     hostType: number
     dishId: number
     dishName: string
@@ -495,6 +515,8 @@ export interface RestaurantStudyData {
     expectedProficiency: number
     pendingProficiency: number
     gainedProficiency: number
+    protectionEndAtMs?: number
+    recallReadyAtMs?: number
     tuition: RestaurantItemBrief | null
     canRecall: boolean
     canPayTuition: boolean
