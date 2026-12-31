@@ -37,9 +37,37 @@ function emptyLocalReport() {
   };
 }
 
+function filterSavedReportAgainstKnownIds(value, knownIds) {
+  if (!value || typeof value !== 'object') return value;
+  const known = new Set((knownIds || []).map(Number).filter(Number.isFinite));
+  if (known.size === 0 || !Array.isArray(value.unknownActivityIds)) return value;
+  const filteredUnknown = value.unknownActivityIds
+    .map(Number)
+    .filter(id => Number.isFinite(id) && id > 0 && !known.has(id));
+  if (filteredUnknown.length === value.unknownActivityIds.length) return value;
+  const online = value.online && typeof value.online === 'object'
+    ? {
+        ...value.online,
+        unknownActivityIds: Array.isArray(value.online.unknownActivityIds)
+          ? value.online.unknownActivityIds.map(Number).filter(id => Number.isFinite(id) && id > 0 && !known.has(id))
+          : filteredUnknown,
+      }
+    : value.online;
+  const endedIds = Array.isArray(value.endedActivityIds) ? value.endedActivityIds : [];
+  return {
+    ...value,
+    status: value.status === 'unavailable'
+      ? 'unavailable'
+      : (filteredUnknown.length ? 'update-found' : 'up-to-date'),
+    unknownActivityIds: filteredUnknown,
+    hasChanges: filteredUnknown.length > 0 || endedIds.length > 0,
+    online,
+  };
+}
+
 function readSavedReport() {
   try {
-    return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+    return filterSavedReportAgainstKnownIds(JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')), knownActivityIds);
   } catch {
     return null;
   }
@@ -211,7 +239,7 @@ function startActivityUpdateMonitor(options = {}) {
   localScanEnabled = options.localScanEnabled === true
     || String(process.env.ACTIVITY_LOCAL_SCAN_ENABLED || '').toLowerCase() === 'true';
   intervalMs = Math.max(MIN_INTERVAL_MS, Number(options.intervalMs) || Number(process.env.ACTIVITY_UPDATE_INTERVAL_MS) || DEFAULT_INTERVAL_MS);
-  report = report || readSavedReport();
+  report = filterSavedReportAgainstKnownIds(report || readSavedReport(), knownActivityIds);
   // 路由注册早于账号 Worker 完成登录。首扫稍作抖动等待，避免启动瞬间把旧报告
   // 覆盖为 unavailable；若账号仍离线，只检查连接状态后低频重试，不发协议请求。
   scheduleNextScan(nextInitialScanDelayMs());
@@ -222,7 +250,7 @@ function getActivityUpdateState() {
     running,
     intervalMs,
     nextScanAt,
-    report: report || readSavedReport(),
+    report: filterSavedReportAgainstKnownIds(report || readSavedReport(), knownActivityIds),
   };
 }
 

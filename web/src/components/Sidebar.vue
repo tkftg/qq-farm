@@ -28,10 +28,29 @@ const { status, realtimeConnected } = storeToRefs(statusStore)
 const { mysteryOffer, mysteryOfferAccountId } = storeToRefs(shopStore)
 const { loginPageConfig, sidebarOpen } = storeToRefs(appStore)
 
+const UNADAPTED_ACTIVITY_NOTIFIED_STORAGE_KEY = 'qq_farm_notified_unadapted_activity_sig'
+function loadNotifiedActivitySignature() {
+  try {
+    return localStorage.getItem(UNADAPTED_ACTIVITY_NOTIFIED_STORAGE_KEY) || ''
+  }
+  catch {
+    return ''
+  }
+}
+function saveNotifiedActivitySignature(sig: string) {
+  try {
+    if (sig)
+      localStorage.setItem(UNADAPTED_ACTIVITY_NOTIFIED_STORAGE_KEY, sig)
+    else
+      localStorage.removeItem(UNADAPTED_ACTIVITY_NOTIFIED_STORAGE_KEY)
+  }
+  catch { /* ignore */ }
+}
+
 const wsErrorNotifiedAt = ref<Record<string, number>>({})
 const hasUnadaptedActivities = ref(false)
 const unadaptedActivityIds = ref<number[]>([])
-const notifiedActivitySignature = ref('')
+const notifiedActivitySignature = ref(loadNotifiedActivitySignature())
 const brandLogoFailed = ref(false)
 
 const systemConnected = ref(true)
@@ -93,10 +112,18 @@ async function refreshActivityUpdateReminder() {
     unadaptedActivityIds.value = ids
     hasUnadaptedActivities.value = ids.length > 0
     const signature = ids.join(',')
+    if (!signature && notifiedActivitySignature.value) {
+      notifiedActivitySignature.value = ''
+      saveNotifiedActivitySignature('')
+    }
     if (signature && signature !== notifiedActivitySignature.value) {
       notifiedActivitySignature.value = signature
+      saveNotifiedActivitySignature(signature)
+      const idSet = new Set(ids)
       const groups = Array.isArray(data?.report?.online?.groups) ? data.report.online.groups : []
-      const titles = [...new Set(groups.map((item: any) => String(item?.title || '').trim()).filter(Boolean))]
+      // 仅提取真正未适配的 candidate 活动标题，不把 known-active 复核活动混入弹窗
+      const candidateGroups = groups.filter((item: any) => item?.reviewKind === 'candidate' || idSet.has(Number(item?.id)))
+      const titles = [...new Set(candidateGroups.map((item: any) => String(item?.title || '').trim()).filter(Boolean))]
       toast.warning(`发现未适配活动：${titles.join('、') || `${ids.length} 个活动组`}`, 8000)
     }
   }

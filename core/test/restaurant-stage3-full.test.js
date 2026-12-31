@@ -673,6 +673,8 @@ test('扩展功能闭环：开店/改名/形象、爆单赠礼、相聚关系、
     await orch.doRestaurantSubAction('build', 'buy_furniture_good', { goodsId: 501, num: 1, price: 300 });
     const cand = await orch.doRestaurantSubAction('study', 'candidates', { hostGid: 4001 });
     assert.equal(cand.candidates[0].dishName, '酸辣土豆丝');
+    assert.equal(cand.candidates[0].cuisineName, '川菜');
+    assert.ok(cand.candidates[0].unlockLevel >= 0);
     await orch.doRestaurantSubAction('study', 'dispatch', { hostGid: 4001, dishId: 1901001 });
     await orch.doRestaurantSubAction('study', 'recall', { dispatchId: 101 });
     await orch.doRestaurantSubAction('study', 'pay_tuition', { dispatchId: 77 });

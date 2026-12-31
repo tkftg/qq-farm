@@ -2176,15 +2176,29 @@ async function doRestaurantSubAction(section, action, payload = {}) {
                 const hostType = toNum(payload.hostType) || 0;
                 if (hostGid <= 0) throw new Error('缺少有效的好友 hostGid');
                 const reply = await runInHostRestaurant(hostGid, hostType, () => api.getStudyCandidates(hostGid, hostType));
-                const list = (Array.isArray(reply && reply.candidates) ? reply.candidates : []).map(c => ({
-                    dishId: toNum(c.dish_id),
-                    dishName: getDishName(c.dish_id),
-                    totalProficiency: toNum(c.total_proficiency),
-                    proficiencyCap: toNum(c.proficiency_cap),
-                    isMyCuisine: !!c.is_my_cuisine,
-                    planStudySec: toNum(c.preview && c.preview.plan_study_sec),
-                    expectedProficiency: toNum(c.preview && c.preview.expected_proficiency),
-                }));
+                const list = (Array.isArray(reply && reply.candidates) ? reply.candidates : []).map(c => {
+                    const dishId = toNum(c.dish_id);
+                    const meta = getDishMeta(dishId);
+                    const unlockLevel = getDishUnlockLevel(dishId);
+                    const cuisineId = toNum(meta && meta.cuisineId);
+                    return {
+                        dishId,
+                        dishName: getDishName(dishId),
+                        unlockLevel,
+                        cond: (meta && meta.cond) || '',
+                        dishType: (meta && meta.dishType) || '',
+                        cuisineId,
+                        cuisineName: cuisineId > 0 ? getCuisineName(cuisineId) : '通用',
+                        totalProficiency: toNum(c.total_proficiency),
+                        proficiencyCap: toNum(c.proficiency_cap),
+                        isMyCuisine: !!c.is_my_cuisine,
+                        planStudySec: toNum(c.preview && c.preview.plan_study_sec),
+                        expectedProficiency: toNum(c.preview && c.preview.expected_proficiency),
+                    };
+                }).sort((a, b) => Number(b.isMyCuisine) - Number(a.isMyCuisine)
+                    || b.unlockLevel - a.unlockLevel
+                    || b.proficiencyCap - a.proficiencyCap
+                    || b.dishId - a.dishId);
                 return { hostGid, candidates: list };
             }
             if (action === 'dispatch') {

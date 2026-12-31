@@ -179,7 +179,7 @@ const resignPreview = ref<{ employmentId: number, shopName: string, lostWage: nu
 
 // 学艺好友候选菜谱与筛选
 const studyFriendFilter = ref<'all' | 'study' | 'npc' | 'interact'>('all')
-const studyCandidatesHost = ref<{ gid: number, hostType: number, name: string, candidates: Array<{ dishId: number, dishName: string, totalProficiency: number, proficiencyCap: number, isMyCuisine: boolean, planStudySec: number }> } | null>(null)
+const studyCandidatesHost = ref<{ gid: number, hostType: number, name: string, candidates: Array<{ dishId: number, dishName: string, unlockLevel?: number, cond?: string, dishType?: string, cuisineName?: string, totalProficiency: number, proficiencyCap: number, isMyCuisine: boolean, planStudySec: number, expectedProficiency?: number }> } | null>(null)
 const filteredStudyFriends = computed(() => {
   const list = study.value?.studyFriends || []
   if (studyFriendFilter.value === 'study')
@@ -2507,12 +2507,34 @@ onMounted(() => {
               <div
                 v-for="c in studyCandidatesHost.candidates"
                 :key="c.dishId"
-                class="ui-subtle-panel flex items-center justify-between px-3 py-2 text-xs"
+                class="ui-subtle-panel flex items-center justify-between gap-2 px-3 py-2 text-xs"
               >
-                <div>
-                  <span class="font-medium text-[var(--theme-text)]">{{ c.dishName }}</span>
-                  <span v-if="c.isMyCuisine" class="ml-1 rounded bg-emerald-500/14 px-1.5 py-0.5 text-[11px] text-emerald-700 dark:text-emerald-300">本菜系</span>
-                  <div class="text-[var(--text-secondary)] tabular-nums">熟练度 {{ c.totalProficiency }}/{{ c.proficiencyCap }} · 预计 {{ Math.round(c.planStudySec / 60) }} 分钟</div>
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-medium text-[var(--theme-text)]">{{ c.dishName }}</span>
+                    <span
+                      v-if="(c.unlockLevel || 0) > 0"
+                      class="rounded bg-[var(--surface-soft)] px-1.5 py-0.5 text-[11px] text-[var(--theme-text)] tabular-nums"
+                    >
+                      Lv.{{ c.unlockLevel }}
+                    </span>
+                    <span
+                      v-if="c.dishType"
+                      class="rounded bg-[var(--surface-soft)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]"
+                    >
+                      {{ c.dishType }}
+                    </span>
+                    <span
+                      v-if="c.cuisineName"
+                      class="text-[11px] text-[var(--text-secondary)]"
+                    >
+                      {{ c.cuisineName }}
+                    </span>
+                    <span v-if="c.isMyCuisine" class="rounded bg-emerald-500/14 px-1.5 py-0.5 text-[11px] text-emerald-700 dark:text-emerald-300">本菜系</span>
+                  </div>
+                  <div class="mt-0.5 text-[var(--text-secondary)] tabular-nums">
+                    熟练度 {{ c.totalProficiency }}/{{ c.proficiencyCap }} · 预计 {{ Math.round(c.planStudySec / 60) }} 分钟<span v-if="c.expectedProficiency"> · 预期 +{{ c.expectedProficiency }}</span>
+                  </div>
                 </div>
                 <BaseButton
                   size="sm"
